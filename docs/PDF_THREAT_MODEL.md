@@ -145,19 +145,23 @@ PDFium image-codec path is contained to the isolated renderer process. The
 process has no DB, no Keystore session, no filesystem write outside its
 bitmap output, and no network. The blast radius of a crash is "the user
 re-taps to view the document; the rendering service rebinds." An exploit that
-keeps the process running is handed the documents rendered after it while the
+keeps the process running is handed the documents rendered after it while a
 binding lasts (Status).
 
 C1: PDFium ships in MediaProvider Mainline on Android 14+ (API 34), so
 codec fixes flow via Play System Updates without a Walt release on devices
 that receive MediaProvider Mainline updates.
 
-**Status.** Mitigated against lateral movement: the renderer holds no app
-data, keys or network. Not mitigated against persistence while bound: every
-PDF session binds the same service, so they share one renderer process for as
-long as any binding to it is held, and a renderer compromised by one document
-sees every document rendered after it in that time. The render watchdog runs
-inside that process, so it bounds a hung renderer, not a compromised one.
+**Status.** Mitigated against lateral movement: the renderer has no
+database, keys or network. Not mitigated against persistence while bound:
+every PDF session binds the same service, so they share one renderer process
+for as long as any binding to it is held. A renderer compromised by one
+document sees, and can forge the raster for, every document rendered after it
+in that time, including the thumbnail stored at a later import. How long a
+display binding lasts is the host's: `DocumentView` takes a host-supplied
+`PdfRendererBinder` and binds nothing itself. The render watchdog runs inside
+that process, so it bounds a hung renderer, not a compromised one. The image
+decoder (`passes-image`) has the same shape and the same residual.
 CVE-window exposure in the renderer process itself is the residual risk; it is
 not quantified. Builds without Play System Updates (no MediaProvider Mainline
 updates) receive PDFium fixes only with OS releases, which widens that window.
@@ -207,8 +211,10 @@ OOM-crash the host or exhaust the device.
 - 4 MP per-page rasterized-bitmap ceiling
 - 5 s render-call watchdog with `Process.killProcess` on timeout
 
-The 25 MB ceiling is enforced in the app process by the importer's bounded
-read, before the renderer sees any byte. The page and 4 MP ceilings are
+The byte ceiling is enforced in the app process by the importer's bounded
+read, before the renderer sees any byte; 25 MB is the importer's default
+(`PdfImportConfig.maxBytes`), which a host can raise, and storage's fixed
+`DocumentBounds.MAX_BYTES` is the 25 MB no config moves. The page and 4 MP ceilings are
 enforced in the renderer service, and the host checks both again on the reply
 before it allocates from it. The 5 s watchdog runs in the renderer. Storage
 re-checks the byte and page ceilings at insert (defense in depth, so a future
@@ -230,7 +236,9 @@ Keystore, and cannot bind network sockets. A successful PDFium exploit
 inside the isolated process can corrupt the rendered bitmap; it cannot
 read SQLCipher pages because they are not in that process's memory.
 
-**Status.** Mitigated structurally (the data is not reachable).
+**Status.** Mitigated structurally for app data (it is not reachable). Other
+documents rendered by a compromised renderer while it stays bound are the
+residual of threat 7.
 
 ### 12. Phishing-barcode at the gate
 
@@ -284,7 +292,7 @@ verify it, and the consumer pins it with its own test.
 | `TelemetryGuard` PII discipline                 | `DocumentTelemetryGuard` mirrors the discipline (enums / counts / durations)  |
 | `application/vnd.apple.pkpass` intent filter    | `application/pdf` intent filter, registered in walt-android                  |
 | Encrypted-at-rest (SQLCipher) + Auto Backup off | Same database, same XML rules apply automatically                             |
-| Irreversible delete with cache wipe             | Same `ON DELETE CASCADE` and unwind contract                                  |
+| Irreversible delete, `secure_delete` on         | Same `ON DELETE CASCADE` and unwind contract                                  |
 | (n/a)                                           | New: isolated-process renderer (C2)                                           |
 
 ## Explicit non-features

@@ -11,8 +11,8 @@ import org.junit.runner.RunWith
 import java.io.File
 
 /**
- * SECURITY.md says deleted content is overwritten in the database file. The kernel sets no
- * pragma for it: SQLCipher turns `secure_delete` on for every keyed connection.
+ * SECURITY.md's deletion wording rests on SQLCipher forcing `secure_delete` on every keyed
+ * connection and on the rollback journal (`delete`), not WAL; the kernel sets neither.
  */
 @RunWith(AndroidJUnit4::class)
 class SecureDeleteInstrumentedTest {
@@ -28,7 +28,7 @@ class SecureDeleteInstrumentedTest {
     }
 
     @Test
-    fun keyedConnectionHasSecureDeleteOn() {
+    fun keyedConnectionHasSecureDeleteOnAndARollbackJournal() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val opened = SqlCipherDatabaseFactory.openOrCreate(context, DatabaseKey(ByteArray(32) { it.toByte() }))
         check(opened is StorageResult.Success) { "Open failed: $opened" }
@@ -38,7 +38,12 @@ class SecureDeleteInstrumentedTest {
                 check(c.moveToNext()) { "PRAGMA secure_delete returned no row" }
                 c.getInt(0)
             }
+            val journalMode = db.rawQuery("PRAGMA journal_mode", arrayOf<String>()).use { c ->
+                check(c.moveToNext()) { "PRAGMA journal_mode returned no row" }
+                c.getString(0)
+            }
             assertThat(secureDelete).isEqualTo(1)
+            assertThat(journalMode).isEqualTo("delete")
         } finally {
             db.close()
             keyHandle.close()

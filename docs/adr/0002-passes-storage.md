@@ -8,7 +8,7 @@
 `passes-storage` is the Android-only Gradle module that owns the at-rest representation of imported passes. Its scope is limited and deliberate:
 
 - **Persist** parsed `Pass` values from `passes-core` so the wallet UI does not re-parse on every cold start.
-- **Encrypt** that data at rest with a Keystore-wrapped key, hardware-backed where the device offers it, so a stolen device or a physical-recovery attempt cannot recover pass content without breaking the device's key store.
+- **Encrypt** that data at rest with a Keystore-wrapped key, hardware-backed where the device offers it, so a physical-recovery attempt on the storage cannot recover pass content without the device's key store. The key needs no unlock (D2), so it does not hold against code running as the app on a device that has been unlocked since boot.
 - **Exclude** the passes database from Android Auto Backup and device-to-device transfer, so cloud-side compromise of a backup blob does not surface pass content.
 - **Delete irreversibly** with no soft-delete, no trash bin, no undo, and with the row's stored children removed in the same operation (scope: addendum below).
 - **Surface** trust-relevant storage events (`PassImported`, `PassDeleted`, `KeyUnwrapFailed`) through a `StorageTelemetryGuard` whose method signatures structurally forbid PII, mirroring the `passes-core` `TelemetryGuard` discipline.
@@ -31,7 +31,7 @@ The envelope lives outside the encrypted database it unlocks: stored inside `sch
 
 The envelope is written synchronously (`commit()`, not async `apply()`) before the unwrapped DB key is handed to SQLCipher. A crash between an async write and the disk flush would leave SQLCipher pages encrypted with a key whose envelope was never persisted, irreversibly bricking the at-rest data on next launch.
 
-Why wrapped, not Keystore-derived directly: Android Keystore does not export raw symmetric key bytes for AES keys (the keys are non-exportable by design). SQLCipher requires a raw 32-byte key to derive its page key via PBKDF2. Wrapping is the bridge: the master key never leaves Keystore (so hardware-backing applies), and the unwrapped DB key is held in process memory only as long as the database is open.
+Why wrapped, not Keystore-derived directly: Android Keystore does not export raw symmetric key bytes for AES keys (the keys are non-exportable by design). SQLCipher requires a raw 32-byte key to derive its page key via PBKDF2. Wrapping is the bridge: the master key never leaves Keystore (so its backing, hardware where the device has it, applies), and the unwrapped DB key is held in process memory only as long as the database is open.
 
 StrongBox is requested via `KeyGenParameterSpec.Builder.setIsStrongBoxBacked(true)`, and without StrongBox the library takes whatever backing Keystore gives: TEE where there is one, software otherwise (emulators, some devices). It does not refuse a software-backed key. The key requires neither user authentication nor an unlocked device. The `StorageTelemetryGuard.onKeyProviderInitialized` event reports which backing was actually used (via the `KeyBacking` enum), so consumers can surface `StrongBox` / `Tee` / `Software` to the user without inspecting strings.
 
@@ -93,7 +93,7 @@ The assertion validates by content, not resource identity. It opens whichever XM
 
 What is intentionally NOT included:
 
-- No `VACUUM` (Q3.4): SQLCipher's page encryption + non-exportable Keystore master + Android FBE + backup opt-out is the load-bearing erasure; `VACUUM` cannot reach flash wear-leveled physical bits anyway. SQLCipher also turns on `secure_delete` for every keyed connection, so the deleted content is overwritten with zeros in the database file at commit (`SecureDeleteInstrumentedTest`). The rollback journal for the delete holds the old pages, encrypted under the same key, and is unlinked, not overwritten.
+- No `VACUUM` (Q3.4): SQLCipher's page encryption + non-exportable Keystore master + Android FBE + backup opt-out is the load-bearing erasure; `VACUUM` cannot reach flash wear-leveled physical bits anyway. SQLCipher also turns on `secure_delete` for every keyed connection, so the deleted content is zeroed in its pages before they are re-encrypted and written at commit. The rollback journal for the delete holds the old pages, encrypted under the same key, and is unlinked, not overwritten (`SecureDeleteInstrumentedTest` pins `secure_delete` on and the journal mode `delete`).
 - No undo, no trash bin, no soft-delete column: the row goes; "unscheduled un-deletion" is a feature gap, not a defect.
 - No confirmation dialog: that lives in `passes-ui` (the `B3 URL confirmation sheet` family). `passes-storage` trusts callers; the UI owns intent-confirmation.
 
@@ -188,8 +188,8 @@ The kernel defines no wallet backup container, sidecar schema or file encryption
 
 ## Tests
 
-`PassRepositoryContractTest` (round trip, replace, delete cascade, cap, legacy null, hot path never reads the archive), `SqlCipherPassStoreQueryShapeTest` (list, detail and summary SQL name no `pass_archives`), `CipherCompatReopenTest` (real SQLCipher, instrumentation), `PassArchivesMigrationTest`.
+`PassRepositoryContractTest` (round trip, replace, delete cascade, cap, legacy null, hot path never reads the archive), `SqlCipherPassStoreQueryShapeTest` (list, detail and summary SQL name no `pass_archives`), `CipherCompatReopenTest` (real SQLCipher, instrumentation), `SecureDeleteInstrumentedTest` (real SQLCipher: `secure_delete` on, journal mode `delete`), `PassArchivesMigrationTest`.
 
-## Addendum: what the wipe at delete covers
+## Addendum: what a delete covers
 
-The wipe covers what `passes-storage` holds: the rows and the data the database caches beside them. A pass image a host keeps decoded in memory through `passes-ui`'s `PassImageCache` is outside it; such a host clears that cache after the composition that drops a deleted pass's row (`passes-ui/TRUST_CLAIMS.md` section 6).
+A delete covers what `passes-storage` holds: the row and the rows stored beside it (images, locales, the archive, a document's thumbnail). A pass image a host keeps decoded in memory through `passes-ui`'s `PassImageCache` is outside it; such a host clears that cache after the composition that drops a deleted pass's row (`passes-ui/TRUST_CLAIMS.md` section 6).

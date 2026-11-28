@@ -784,7 +784,7 @@ code: accepted residual risk.
 | `ExpiredOverlayState`                           | Not applicable (no expiration metadata; user can delete)                                |
 | `TelemetryGuard` PII discipline                 | `StorageTelemetryGuard`'s scannable-card events mirror it (format or reject kind only, no payload bytes) |
 | Encrypted-at-rest (SQLCipher) + Auto Backup off | Same database, same XML rules apply automatically                                       |
-| Irreversible delete with cache wipe             | Same `ON DELETE CASCADE` and unwind contract; no encoder cache to wipe                  |
+| Irreversible delete, `secure_delete` on         | Same `ON DELETE CASCADE` and unwind contract; no encoder cache to wipe                  |
 | Apple WWDR root chain                           | n/a: no issuer chain exists for user-typed input                                        |
 | (n/a)                                           | New: distinct artifact class end-to-end (C1)                                            |
 | (n/a)                                           | New: confined ZXing decode (C5)                                                         |

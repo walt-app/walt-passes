@@ -25,7 +25,7 @@ Pre-alpha. No releases yet.
 | Pass data is excluded from Android Auto Backup | `passes-storage` - backup rules / manifest config |
 | Pass content never appears in logs or telemetry | `passes-core` - `TelemetryGuard` interface; structurally PII-forbidden by API shape |
 | Back-field URLs go through a visible-confirmation flow before opening | `passes-ui` - `B3UrlConfirmSheet` composable |
-| Pass deletion is irreversible; deleted content is overwritten in the database file | `passes-storage` - deletion logic; SQLCipher's `secure_delete` |
+| Pass deletion is irreversible; deleted content is overwritten in the database file (what can survive: `SECURITY.md`, Known residuals) | `passes-storage` - deletion logic; SQLCipher's `secure_delete` |
 | Expired passes show an "Expired" badge but are not auto-deleted | `passes-ui` + `passes-storage` |
 | PDF document import is contained in an isolated renderer process; the kernel never extracts or parses fields from the bytes and builds no share intent for them | [`docs/PDF_THREAT_MODEL.md`](docs/PDF_THREAT_MODEL.md); [`docs/adr/0005-pdf-document-support.md`](docs/adr/0005-pdf-document-support.md); `passes-pdf` |
 

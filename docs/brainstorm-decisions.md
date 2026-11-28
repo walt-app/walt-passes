@@ -32,9 +32,9 @@ PKPASS file import is the primary acquisition path.
 Actionable back-field content (URLs, phone numbers, emails) follows Policy B3: the value is visible and a confirmation sheet appears before any action (ADR 0003 D5; `SECURITY.md`).
 
 - Render a limited HTML subset only: `b`, `i`, `br`, `a`. Not built: back-field values render as plain text.
-- URL scheme allowlist: `http`, `https`, `mailto`, `tel`.
+- URL scheme allowlist: `http`, `https`, `mailto`, `tel`. As built, `http`/`https` URLs are detected, and phone numbers and email addresses are detected bare; the host adds the `tel:` or `mailto:` scheme.
 - External URLs open in Custom Tabs. Not built in the kernel: the host opens the URL from the sheet's confirm callback.
-- Long URLs are middle-truncated in the label and shown in full in the confirmation sheet.
+- Long URLs are middle-truncated in the label and shown in full in the confirmation sheet. Not built: the field shows the full text.
 - No JavaScript, no CSS, no external image loads, no auto-fetch, no link preview.
 
 ### decision-wlt-0tn-q3.3: localization
