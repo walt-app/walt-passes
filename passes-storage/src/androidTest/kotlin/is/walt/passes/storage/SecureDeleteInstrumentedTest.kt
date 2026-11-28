@@ -28,7 +28,7 @@ class SecureDeleteInstrumentedTest {
     }
 
     @Test
-    fun keyedConnectionHasSecureDeleteOnAndARollbackJournal() {
+    fun keyedConnectionHasSecureDeleteForeignKeysAndARollbackJournal() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val opened = SqlCipherDatabaseFactory.openOrCreate(context, DatabaseKey(ByteArray(32) { it.toByte() }))
         check(opened is StorageResult.Success) { "Open failed: $opened" }
@@ -42,8 +42,14 @@ class SecureDeleteInstrumentedTest {
                 check(c.moveToNext()) { "PRAGMA journal_mode returned no row" }
                 c.getString(0)
             }
+            val foreignKeys = db.rawQuery("PRAGMA foreign_keys", arrayOf<String>()).use { c ->
+                check(c.moveToNext()) { "PRAGMA foreign_keys returned no row" }
+                c.getInt(0)
+            }
             assertThat(secureDelete).isEqualTo(1)
             assertThat(journalMode).isEqualTo("delete")
+            // The delete cascades SECURITY.md relies on fire only with foreign keys on.
+            assertThat(foreignKeys).isEqualTo(1)
         } finally {
             db.close()
             keyHandle.close()

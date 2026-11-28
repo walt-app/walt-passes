@@ -93,7 +93,7 @@ The assertion validates by content, not resource identity. It opens whichever XM
 
 What is intentionally NOT included:
 
-- No `VACUUM` (Q3.4): SQLCipher's page encryption + non-exportable Keystore master + Android FBE + backup opt-out is the load-bearing erasure; `VACUUM` cannot reach flash wear-leveled physical bits anyway. SQLCipher also turns on `secure_delete` for every keyed connection, so the deleted content is zeroed in its pages before they are re-encrypted and written at commit. The rollback journal for the delete holds the old pages, encrypted under the same key, and is unlinked, not overwritten (`SecureDeleteInstrumentedTest` pins `secure_delete` on and the journal mode `delete`).
+- No `VACUUM` (Q3.4): SQLCipher's page encryption + non-exportable Keystore master + Android FBE + backup opt-out is the load-bearing protection, though it encrypts rather than erases; `VACUUM` cannot reach flash wear-leveled physical bits anyway. SQLCipher also turns on `secure_delete` for every keyed connection, so the deleted content is zeroed in its pages before they are re-encrypted and written at commit. The rollback journal for the delete holds the old pages, encrypted under the same key, and is unlinked, not overwritten (`SecureDeleteInstrumentedTest` pins `secure_delete` on and the journal mode `delete`).
 - No undo, no trash bin, no soft-delete column: the row goes; "unscheduled un-deletion" is a feature gap, not a defect.
 - No confirmation dialog: that lives in `passes-ui` (the `B3 URL confirmation sheet` family). `passes-storage` trusts callers; the UI owns intent-confirmation.
 
@@ -188,8 +188,8 @@ The kernel defines no wallet backup container, sidecar schema or file encryption
 
 ## Tests
 
-`PassRepositoryContractTest` (round trip, replace, delete cascade, cap, legacy null, hot path never reads the archive), `SqlCipherPassStoreQueryShapeTest` (list, detail and summary SQL name no `pass_archives`), `CipherCompatReopenTest` (real SQLCipher, instrumentation), `SecureDeleteInstrumentedTest` (real SQLCipher: `secure_delete` on, journal mode `delete`), `PassArchivesMigrationTest`.
+`PassRepositoryContractTest` (round trip, replace, delete cascade, cap, legacy null, hot path never reads the archive), `SqlCipherPassStoreQueryShapeTest` (list, detail and summary SQL name no `pass_archives`), `CipherCompatReopenTest` (real SQLCipher, instrumentation), `SecureDeleteInstrumentedTest` (real SQLCipher: `secure_delete` and foreign keys on, journal mode `delete`), `PassArchivesMigrationTest`.
 
 ## Addendum: what a delete covers
 
-A delete covers what `passes-storage` holds: the row and the rows stored beside it (images, locales, the archive, a document's thumbnail). A pass image a host keeps decoded in memory through `passes-ui`'s `PassImageCache` is outside it; such a host clears that cache after the composition that drops a deleted pass's row (`passes-ui/TRUST_CLAIMS.md` section 6).
+A delete covers what `passes-storage` holds: the row and the rows stored beside it (images, locales, the archive, a document's thumbnail). A pass image a host keeps decoded in memory through `passes-ui`'s `PassImageCache` is outside it; such a host must clear that cache after the composition that drops a deleted pass's or document's row (`passes-ui/TRUST_CLAIMS.md` section 6).

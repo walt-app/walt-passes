@@ -161,7 +161,8 @@ in that time, including the thumbnail stored at a later import. How long a
 display binding lasts is the host's: `DocumentView` takes a host-supplied
 `PdfRendererBinder` and binds nothing itself. The render watchdog runs inside
 that process, so it bounds a hung renderer, not a compromised one. The image
-decoder (`passes-image`) has the same shape and the same residual.
+decoder (`passes-image`) and the barcode decoder (`passes-barcode`) have the
+same shape and the same residual.
 CVE-window exposure in the renderer process itself is the residual risk; it is
 not quantified. Builds without Play System Updates (no MediaProvider Mainline
 updates) receive PDFium fixes only with OS releases, which widens that window.
@@ -212,11 +213,13 @@ OOM-crash the host or exhaust the device.
 - 5 s render-call watchdog with `Process.killProcess` on timeout
 
 The byte ceiling is enforced in the app process by the importer's bounded
-read, before the renderer sees any byte; 25 MB is the importer's default
-(`PdfImportConfig.maxBytes`), which a host can raise, and storage's fixed
-`DocumentBounds.MAX_BYTES` is the 25 MB no config moves. The page and 4 MP ceilings are
-enforced in the renderer service, and the host checks both again on the reply
-before it allocates from it. The 5 s watchdog runs in the renderer. Storage
+read, before the renderer sees any byte. 25 MB is the importers' default
+(`PdfImportConfig.maxBytes`, `DocumentImportConfig.maxBytes`), which a host
+can raise; storage's fixed `DocumentBounds.MAX_BYTES` is the 25 MB no config
+moves. The page and 4 MP ceilings are
+enforced in the renderer service, and the app-process client
+(`PdfRendererClient`) checks both again on the reply before it allocates from
+it. The 5 s watchdog runs in the renderer. Storage
 re-checks the byte and page ceilings at insert (defense in depth, so a future
 caller bug cannot land an oversized blob).
 

@@ -6,7 +6,7 @@ The original v1 scoping decisions, kept for the ids that code and ADRs cite (for
 
 PKPASS file import is the primary acquisition path.
 
-- **1a. Signature policy: lenient, with mathematical verification, provenance display and defense in depth.** Always verify the PKCS#7 signature mathematically and reject tampering (manifest hash mismatch). Validate the Apple WWDR certificate chain but do not gate import on it; surface the result as "Verified Apple issuer: X", "Self-signed" or "Cert chain incomplete". Self-signed and non-Apple-cert passes may be imported. Mechanics: ADR 0001 D2 and D5.
+- **1a. Signature policy: lenient, with mathematical verification, provenance display and defense in depth.** Always verify the PKCS#7 signature mathematically and reject tampering (manifest hash mismatch). Validate the Apple WWDR certificate chain but do not gate import on it; surface the result as "Verified Apple issuer: X", "Self-signed" or "Cert chain incomplete". As built, the Apple result binds no identity (`SECURITY.md`, Known residuals). Self-signed and non-Apple-cert passes may be imported. Mechanics: ADR 0001 D2 and D5.
   - Why not strict WWDR gating: it needs WWDR root distribution and rotation maintenance, adds friction for self-issuers and makes the library harder for consumers to use. Lenient verification plus provenance display already exceeds every comparable FOSS pass app (survey below).
   - Parser hardening (size limits, zip-slip protection, schema-strict JSON, bounded image decoding, parse-but-ignore for `nfc` / `webServiceURL` / personalization) is the load-bearing control whatever the signature policy.
 - **1b.** The host wallet registers an OS-level intent filter for `application/vnd.apple.pkpass` and `.pkpass`.
@@ -43,7 +43,7 @@ Full localization, all locales kept. At display time pick the device locale, the
 
 ### decision-wlt-0tn-q3.4: pass deletion
 
-No undo and no trash bin; the passes database is excluded from Auto Backup; no PII in logs; cached decoded data is wiped on delete; a confirmation dialog matches the existing card-deletion pattern. No `VACUUM` after delete: SQLCipher, the non-exportable Keystore key, file-based encryption, the backup opt-out and sandboxing together make freed-page bytes unreadable, and flash wear-leveling means `VACUUM` could not guarantee bit-level erasure anyway. Implementation: ADR 0002 D5 and D6.
+No undo and no trash bin; the passes database is excluded from Auto Backup; no PII in logs; cached decoded data is wiped on delete (as built: deleted rows are zeroed by SQLCipher's `secure_delete`, and decoded images a host caches are the host's to clear); a confirmation dialog matches the existing card-deletion pattern. No `VACUUM` after delete: SQLCipher, the non-exportable Keystore key, file-based encryption, the backup opt-out and sandboxing together keep freed-page bytes encrypted under a key that outlives the delete, and flash wear-leveling means `VACUUM` could not guarantee bit-level erasure anyway. Implementation: ADR 0002 D5 and D6.
 
 ## decision-wlt-0tn-q4: repo location, license, distribution
 

@@ -40,7 +40,7 @@ The flattened `SignatureStatusKind` and `ParseFailureKind` enums exist so this t
 
 Rationale: keeps platform types off the public surface, so the same module compiles for Android and a plain JVM without per-target shims. Consumers that already depend on Android or kotlinx-datetime do the conversion at the module boundary.
 
-`java.time` is used internally on the JVM path (`OffsetDateTime` in the pass.json decoder, `Instant` / `LocalDateTime` / `ZoneId` in the encoder); the repo-wide minSdk is 28, where it needs no desugaring. The public surface carries `PassInstant`, never `java.time` types. A non-JVM target would need `expect`/`actual` for the two `java.time` call sites and a replacement for BouncyCastle and ZXing, which are JVM-only.
+`java.time` is used internally on the JVM path (`OffsetDateTime` in the pass.json decoder, `Instant` / `LocalDateTime` / `ZoneId` in the encoder); the repo-wide minSdk is 28, where it needs no desugaring. The public surface carries `PassInstant`, never `java.time` types. A non-JVM target would also need replacements for the JVM-only pieces the implementation uses: `java.time`, `java.util.zip`, `java.security`, BouncyCastle and ZXing.
 
 ### D5. `ParserConfig` defaults are lenient on trust, restrictive on resources
 

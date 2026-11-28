@@ -264,8 +264,9 @@ item's row has left composition, the list's cache has been cleared.
 **Residual risk.** The picture chunks of an accepted PNG are fed through the platform's
 PNG codec in the app process, not in an isolated one. A memory-safety bug in that codec
 that a crafted image reaches is code execution in the app process, with everything the
-process can reach (`SECURITY.md`, Known residuals); an image in a stored pass reaches the
-codec each time it is shown and not already cached, so at least once per app start. What the codec buffers is the
+process can reach (`SECURITY.md`, Known residuals); an image in a stored pass
+reaches the codec each time it is shown and not already cached, so at least once
+in each app run that shows it. What the codec buffers is the
 platform's, and was measured only for the cases named here:
 
 - On API 34, a non-interlaced PNG decodes without a full-size intermediate (the device
