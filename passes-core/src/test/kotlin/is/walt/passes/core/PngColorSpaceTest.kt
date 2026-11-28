@@ -124,7 +124,7 @@ class PngColorSpaceTest {
                 iccp(profile).copyOf(iccp(profile).size - 2),
                 byteArrayOf('n'.code.toByte(), 0, 1) + TestPng.deflate(profile),
                 ByteArray(90) { 'n'.code.toByte() },
-                iccp(profile.copyOf(256 * 1024 + 4).also { setU32(it, 0, it.size.toLong()) }),
+                iccp(profile.copyOf(256 * 1024 + 1).also { setU32(it, 0, it.size.toLong()) }),
             )
         for (each in cases) assertThat(colorSpaceOf(listOf("iCCP" to each))).isEqualTo(PngColorSpace.Srgb)
     }

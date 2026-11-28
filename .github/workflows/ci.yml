@@ -139,7 +139,7 @@ jobs:
         if: ${{ !cancelled() && steps.storage-connected.conclusion != 'skipped' }}
         run: ./gradlew :passes-barcode:api${{ matrix.api }}googleDebugAndroidTest --stacktrace
 
-      # passes-ui's device tests read painted pixels and run the platform image decoder,
+      # passes-ui's device tests read painted pixels and compare with the platform image decoder,
       # which Robolectric cannot do. Same condition and reasoning as the step above.
       - name: Run connected tests (passes-ui)
         if: ${{ !cancelled() && steps.storage-connected.conclusion != 'skipped' }}

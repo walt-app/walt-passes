@@ -314,7 +314,7 @@ class PassImageCacheTest {
 
     private fun cached(cache: PassImageCache, seed: Int): PassImage? = cache.lookup(image(seed), bounds).cached()
 
-    // Not a PNG, so the decode refuses it from the bytes without the platform decoder.
+    // Not a PNG, so the decode refuses it from the header.
     private fun image(seed: Int) = ImageBytes(ByteArray(16) { seed.toByte() })
 
     private fun refused() = PassImage.Refused(ImageDecodeRejection.NotPng)

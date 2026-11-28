@@ -109,7 +109,7 @@ private fun readPasses(
             complete =
                 readPass(pass, height, rows, data) { y, row ->
                     val outRow = sampling.outRow(y)
-                    if (outRow >= 0) writeRow(pixels, row, columns, out, outRow * sampling.outWidth)
+                    if (outRow >= 0) pixels.writeRow(row, columns, out, outRow * sampling.outWidth)
                 }
         }
     }
@@ -154,20 +154,6 @@ private fun keptColumns(
         }
     }
     return pairs.toIntArray()
-}
-
-private fun writeRow(
-    pixels: PixelFormat,
-    row: ByteArray,
-    columns: IntArray,
-    out: ByteArray,
-    outRowStart: Int,
-) {
-    var i = 0
-    while (i < columns.size) {
-        pixels.write(row, columns[i + 1], out, (outRowStart + columns[i]) * RGBA_BYTES)
-        i += 2
-    }
 }
 
 /** The current and previous row of a pass, unfiltered in place. Index 0 holds the filter type. */

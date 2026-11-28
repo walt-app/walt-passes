@@ -11,13 +11,32 @@ internal class PixelFormat private constructor(
 ) {
     private val depth = header.bitDepth
     private val channels = header.channels
+    private val opaque8 = depth == EIGHT && transparentKey == NO_KEY
 
-    fun write(
+    /** Writes each kept pixel of [row]: output column then pass column, in pairs, in [columns]. */
+    fun writeRow(
+        row: ByteArray,
+        columns: IntArray,
+        out: ByteArray,
+        outRowStart: Int,
+    ) {
+        when {
+            depth == EIGHT && header.colourType == RGBA -> writeRgba8Row(row, columns, out, outRowStart)
+            depth == EIGHT && header.colourType == PALETTE -> writePalette8Row(row, columns, out, outRowStart, palette)
+            opaque8 && header.colourType == RGB -> writeRgb8Row(row, columns, out, outRowStart)
+            opaque8 && header.colourType == GREY -> writeGrey8Row(row, columns, out, outRowStart)
+            else -> forEachKept(columns) { outColumn, column -> write(row, column, out, outRowStart + outColumn) }
+        }
+    }
+
+    /** Writes pixel [column] of [row] to output pixel [outPixel]. */
+    private fun write(
         row: ByteArray,
         column: Int,
         out: ByteArray,
-        at: Int,
+        outPixel: Int,
     ) {
+        val at = outPixel * RGBA_BYTES
         when (header.colourType) {
             GREY -> writeGrey(row, column, out, at)
             RGB -> writeRgb(row, column, out, at)
@@ -162,6 +181,17 @@ private fun ByteArray.putPremultiplied(
     this[at + 1] = mulDiv255Round(green, alpha).toByte()
     this[at + 2] = mulDiv255Round(blue, alpha).toByte()
     this[at + 3] = alpha.toByte()
+}
+
+private inline fun forEachKept(
+    columns: IntArray,
+    action: (outColumn: Int, column: Int) -> Unit,
+) {
+    var i = 0
+    while (i < columns.size) {
+        action(columns[i], columns[i + 1])
+        i += 2
+    }
 }
 
 internal fun mulDiv255Round(

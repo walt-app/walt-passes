@@ -54,8 +54,10 @@ private fun unfilterPaeth(
     // With nothing on the left, the predictor is the byte above.
     for (i in 1 until firstLeft) row[i] = (row[i] + previous[i]).toByte()
     for (i in firstLeft until row.size) {
-        val aboveLeft = previous[i - filterBytes].unsigned()
-        row[i] = (row[i] + paeth(row[i - filterBytes].unsigned(), previous[i].unsigned(), aboveLeft)).toByte()
+        val left = row[i - filterBytes].toInt() and 0xFF
+        val above = previous[i].toInt() and 0xFF
+        val aboveLeft = previous[i - filterBytes].toInt() and 0xFF
+        row[i] = (row[i] + paeth(left, above, aboveLeft)).toByte()
     }
 }
 
@@ -64,10 +66,10 @@ private fun paeth(
     above: Int,
     aboveLeft: Int,
 ): Int {
-    val estimate = left + above - aboveLeft
-    val toLeft = kotlin.math.abs(estimate - left)
-    val toAbove = kotlin.math.abs(estimate - above)
-    val toAboveLeft = kotlin.math.abs(estimate - aboveLeft)
+    // The distances from left + above - aboveLeft to each, without forming it.
+    val toLeft = kotlin.math.abs(above - aboveLeft)
+    val toAbove = kotlin.math.abs(left - aboveLeft)
+    val toAboveLeft = kotlin.math.abs(above - aboveLeft + left - aboveLeft)
     return when {
         toLeft <= toAbove && toLeft <= toAboveLeft -> left
         toAbove <= toAboveLeft -> above

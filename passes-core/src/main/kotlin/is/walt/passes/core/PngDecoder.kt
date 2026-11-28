@@ -56,11 +56,11 @@ public sealed interface PngColorSpace {
     public data object Srgb : PngColorSpace
 
     /** [toXyzD50] maps linear RGB to CIE XYZ under D50, as a 3 x 3 matrix in column-major order. */
-    public class Rgb internal constructor(
+    public class Rgb(
         toXyzD50: FloatArray,
         public val transfer: PngTransfer,
     ) : PngColorSpace {
-        private val matrix = toXyzD50.copyOf()
+        private val matrix = toXyzD50.copyOf().also { require(it.size == 9) { "A 3 x 3 matrix has 9 values" } }
 
         public val toXyzD50: FloatArray get() = matrix.copyOf()
     }
