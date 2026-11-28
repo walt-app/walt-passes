@@ -36,11 +36,11 @@ The flattened `SignatureStatusKind` and `ParseFailureKind` enums exist so this t
 
 ### D4. No Android, no `java.util.Locale`, no `java.time` on the public surface
 
-`passes-core` depends only on the Kotlin stdlib and `kotlinx.serialization`. Time is `PassInstant(epochMillis: Long)`; locales are `PassLocale(tag: String)` carrying a BCP-47 tag verbatim. Color is `ColorValue(rgb: Int)`.
+`passes-core` has no Android dependency. It depends on the Kotlin stdlib, `kotlinx.serialization`, BouncyCastle (PKCS#7 and X.509) and ZXing core (barcode encoding). Time is `PassInstant(epochMillis: Long)`; locales are `PassLocale(tag: String)` carrying a BCP-47 tag verbatim. Color is `ColorValue(rgb: Int)`.
 
-Rationale: lets the same module compile against minSdk-21 Android (without core library desugaring of `java.time`), against a JVM CI fuzzer, and against future KMP targets without per-target shims. Consumers that already depend on Android or kotlinx-datetime do the conversion at the module boundary.
+Rationale: keeps platform types off the public surface, so the same module compiles for Android and a plain JVM without per-target shims. Consumers that already depend on Android or kotlinx-datetime do the conversion at the module boundary.
 
-`java.time` is used internally on the JVM path (`OffsetDateTime` in the pass.json decoder, `Instant` / `LocalDateTime` / `ZoneId` in the encoder); the repo-wide minSdk is 28, where it needs no desugaring. The public surface carries `PassInstant`, never `java.time` types; a non-JVM target would need `expect`/`actual` for the two `java.time` call sites.
+`java.time` is used internally on the JVM path (`OffsetDateTime` in the pass.json decoder, `Instant` / `LocalDateTime` / `ZoneId` in the encoder); the repo-wide minSdk is 28, where it needs no desugaring. The public surface carries `PassInstant`, never `java.time` types. A non-JVM target would also need replacements for the JVM-only pieces the implementation uses: `java.time`, `java.util.zip`, `java.security`, BouncyCastle and ZXing.
 
 ### D5. `ParserConfig` defaults are lenient on trust, restrictive on resources
 

@@ -67,9 +67,9 @@ Rejected:
 
 ### D3. Renderer runs in an isolated process
 
-A `Service` with `android:isolatedProcess="true"` hosts the renderer. The wallet process binds it, sends a `ParcelFileDescriptor` to the PDF bytes, receives a `Bitmap` over shared memory and unbinds. The service has no app-data access, no inherited network permission and OS-level crash containment.
+A `Service` with `android:isolatedProcess="true"` hosts the renderer. The wallet process binds it, sends a `ParcelFileDescriptor` to the PDF bytes and receives a `Bitmap` over shared memory; the binding lasts as long as the caller holds it. The service has no app-data access, no inherited network permission and OS-level crash containment.
 
-This is the load-bearing control. A PDFium memory-safety bug in the main process would share an address space with the SQLCipher key, the Keystore session and decoded bytes of other passes. The same exploit in the isolated process compromises an empty sandbox that returns to the OS on crash; the wallet sees a `RemoteException`, surfaces "could not render" and keeps running.
+This is the load-bearing control. A PDFium memory-safety bug in the main process would share an address space with the SQLCipher key, the Keystore session and decoded bytes of other passes. The same exploit in the isolated process reaches no database, key or network, and a crash returns the process to the OS; the wallet sees a `RemoteException`, surfaces "could not render" and keeps running. An exploit that keeps the process alive sees, and can forge the raster for, every document rendered through it while it stays bound (`PDF_THREAT_MODEL.md` threat 7).
 
 #### F.1 FD transport is a `memfd_create`-backed `ParcelFileDescriptor`
 
@@ -83,7 +83,7 @@ Decision: the main process allocates a memfd, populates it with `write(2)` of th
 
 Rejected transports: `MemoryFile` (fd only via hidden API, closed on API 28+); `SharedMemory.fileDescriptor` (ashmem fd does not satisfy PDFium's `lseek` + `pread64`); `File.createTempFile` (plaintext on disk, defeating SQLCipher's at-rest guarantee); `ParcelFileDescriptor.fromSocket` (not seekable). The transport choice does not widen the binder surface D4 locks down.
 
-Implementation: `MemfdPfdFactory` in `passes-isolation` (`PfdFactory.fromBytes`), used by `DefaultPdfImporter` and by all three `DocumentImporter` branches (PDF, image, barcode). It creates the memfd with `MFD_CLOEXEC | MFD_ALLOW_SEALING`, writes, adds the seal set, and checks it with `F_GET_SEALS` (masked, since newer kernels may add `F_SEAL_EXEC`) before the dup. The seal values come from the Linux ABI through the public `Os.fcntlInt`, as `OsConstants` lacks them. A sealing failure folds into each arm's existing rejection; there is no unsealed or file-backed fallback.
+Implementation: `MemfdPfdFactory` in `passes-isolation` (`PfdFactory.fromBytes`), used by `DefaultPdfImporter` and by all three `DocumentImporter` branches (PDF, image, barcode). `MemfdPfdFactory` creates the memfd with `MFD_CLOEXEC | MFD_ALLOW_SEALING`, writes, adds the seal set, and checks it with `F_GET_SEALS` (masked, since newer kernels may add `F_SEAL_EXEC`) before the dup. The seal values come from the Linux ABI through the public `Os.fcntlInt`, as `OsConstants` lacks them. A sealing failure folds into each arm's existing rejection; there is no unsealed or file-backed fallback. Display uses the same transport: the host must hand `DocumentView` and `FullScreenDocumentView` a `MemfdPfdFactory` descriptor holding the bytes from `PassRepository.loadDocumentBytes`, never a file on disk, and must not decode those bytes itself; the kernel cannot check this, so the host is expected to pin it with a test.
 
 API floor: `Os.memfd_create` and `Os.fcntlInt` need API 30, so `DocumentImporter` rejects below 30 before any memfd work (PDFs as `UnsupportedAndroidVersion`, images as `DecoderUnavailable`). `DefaultPdfImporter` keeps its own API 34 gate (G.1). The kernel's minSdk is 28, so on Android 9 and 10 no document imports.
 
@@ -144,7 +144,7 @@ The header check accepts any minor digit rather than a closed list, since the re
 
 ### D8. No share-out
 
-Documents have no share or export affordance. Bytes go one way: file picker in, no UI path back to a sharing intent. Every egress path is a potential exfiltration path if a future bug routes content through it, and the user can re-obtain the original from where they imported it. A bytecode scan (`DocumentPublicApiSurfaceTest` in `passes-document-ui`, `PublicApiSurfaceTest` in `passes-ui`) fails on any construction of `Intent.ACTION_SEND` / `ACTION_SEND_MULTIPLE` or an `application/pdf` share.
+The kernel draws no share or export affordance for a document and builds no sharing intent: the file picker brings bytes in, and no kernel UI path leads back out. `PassRepository.loadDocumentBytes` does return the stored bytes to the host, so a host export that carries documents (a wallet file, for example) is an egress path the host owns and the kernel cannot see. Every egress path is a potential exfiltration path if a future bug routes content through it. A bytecode scan (`DocumentPublicApiSurfaceTest` in `passes-document-ui`, `PublicApiSurfaceTest` in `passes-ui`) fails on any construction of `Intent.ACTION_SEND` / `ACTION_SEND_MULTIPLE` or an `application/pdf` share.
 
 ### G.1 PDF import is gated on `Build.VERSION.SDK_INT >= 34`
 

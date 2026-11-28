@@ -11,12 +11,12 @@ the host must do.
 **What the user sees.** A small pill on every rendered `PassFront`, color-coded by
 `SignatureStatus`:
 
-| Status                  | Pill copy           | Meaning                                                  |
-|-------------------------|---------------------|----------------------------------------------------------|
-| `Unsigned`              | "Unsigned"          | The archive carried no signature.                        |
-| `SelfSigned`            | "Self-signed"       | A signature was present but did not chain to Apple's CA. |
-| `AppleVerified`         | "Verified"          | The PKCS#7 signature chained to Apple's WWDR root.       |
-| `CertChainIncomplete`   | "Signature unknown" | A signature was present but the chain was incomplete.    |
+| Status                  | Pill copy           | Meaning                                                                                  |
+|-------------------------|---------------------|------------------------------------------------------------------------------------------|
+| `Unsigned`              | "Unsigned"          | The archive carried no signature.                                                        |
+| `SelfSigned`            | "Self-signed"       | The signing certificate is self-signed and the archive carries no other certificate.     |
+| `AppleVerified`         | "Verified"          | The signing certificate chains to a bundled Apple root (`SECURITY.md` says what that covers). |
+| `CertChainIncomplete`   | "Signature unknown" | Signed, but the chain reaches no bundled Apple root: another issuer, a missing intermediate or an expired certificate. |
 
 **Trust claim.** The badge reflects the `SignatureStatus` the host passes to
 `PassFront`; the UI cannot upgrade or downgrade it. Passing the status
@@ -262,7 +262,11 @@ soon as the list's data drops the item is too early. The host's test: once a del
 item's row has left composition, the list's cache has been cleared.
 
 **Residual risk.** The picture chunks of an accepted PNG are fed through the platform's
-PNG codec in the app process, not in an isolated one. What the codec buffers is the
+PNG codec in the app process, not in an isolated one. A memory-safety bug in that codec
+that a crafted image reaches is code execution in the app process, with everything the
+process can reach (`SECURITY.md`, Known residuals); an image in a stored pass
+reaches the codec each time it is shown and not already cached, so at least once
+in each app run that shows it. What the codec buffers is the
 platform's, and was measured only for the cases named here:
 
 - On API 34, a non-interlaced PNG decodes without a full-size intermediate (the device
@@ -351,7 +355,7 @@ platform's, and was measured only for the cases named here:
 ## Out of scope for `passes-ui`
 
 The trust claim "encrypted at rest" is `passes-storage`'s problem; this module does
-not re-state it. The trust claim "PKCS#7 signature verified against Apple's WWDR
-root" is `passes-core`'s; this module displays the result.
+not re-state it. Signature verification and the chain check behind each status are
+`passes-core`'s (`SECURITY.md`); this module displays the result.
 
 This module's contribution to the audit trail is exactly the six surfaces above.

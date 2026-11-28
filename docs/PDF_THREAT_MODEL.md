@@ -125,9 +125,11 @@ external images, `/RemoteGoTo`). A reader that resolves these on render
 phones home, leaks IPs, and turns into a probe vector.
 
 **Mitigation.** C1: `PdfRenderer.render()` does not resolve external
-references. C2: the isolated-process service's manifest declares zero
-`uses-permission`; `INTERNET` is not inherited. Even if a future renderer
-update added a remote-resolution path, the OS would deny network access.
+references. C2: the renderer runs under an isolated UID, which holds none of
+the app's permissions, `INTERNET` included, whatever the merged manifest
+declares. Even if a future renderer update added a remote-resolution path, the
+OS would deny network access. The library manifest also declares no
+`uses-permission`, so it adds nothing to the app's own permissions.
 
 **Status.** Mitigated, with defense-in-depth at the permission layer.
 
@@ -141,16 +143,28 @@ and CCITT Fax have similar histories at lower volume.
 **Mitigation.** C2: a use-after-free or out-of-bounds write inside the
 PDFium image-codec path is contained to the isolated renderer process. The
 process has no DB, no Keystore session, no filesystem write outside its
-bitmap output, and no network. The blast radius of a successful exploit is
-"the user re-taps to view the document; the rendering service rebinds."
+bitmap output, and no network. The blast radius of a crash is "the user
+re-taps to view the document; the rendering service rebinds." An exploit that
+keeps the process running is handed the documents rendered after it while a
+binding lasts (Status).
 
 C1: PDFium ships in MediaProvider Mainline on Android 14+ (API 34), so
 codec fixes flow via Play System Updates without a Walt release on devices
 that receive MediaProvider Mainline updates.
 
-**Status.** Mitigated against persistence and lateral movement; CVE-window
-exposure in the renderer process itself is the residual risk; it is not
-quantified. Builds without Play System Updates (no MediaProvider Mainline
+**Status.** Mitigated against lateral movement: the renderer has no
+database, keys or network. Not mitigated against persistence while bound:
+every PDF session binds the same service, so they share one renderer process
+for as long as any binding to it is held. A renderer compromised by one
+document sees, and can forge the raster for, every document rendered after it
+in that time, including the thumbnail stored at a later import. How long a
+display binding lasts is the host's: `DocumentView` takes a host-supplied
+`PdfRendererBinder` and binds nothing itself. The render watchdog runs inside
+that process, so it bounds a hung renderer, not a compromised one. The image
+decoder (`passes-image`) and the barcode decoder (`passes-barcode`) have the
+same shape and the same residual.
+CVE-window exposure in the renderer process itself is the residual risk; it is
+not quantified. Builds without Play System Updates (no MediaProvider Mainline
 updates) receive PDFium fixes only with OS releases, which widens that window.
 
 ### 8. Object-graph attacks (deep nesting, malformed xref, oversized streams)
@@ -198,9 +212,16 @@ OOM-crash the host or exhaust the device.
 - 4 MP per-page rasterized-bitmap ceiling
 - 5 s render-call watchdog with `Process.killProcess` on timeout
 
-The ceiling values are enforced both in the renderer service (first line)
-and at the storage-layer insert (defense in depth, so a future caller bug
-cannot land an oversized blob).
+The byte ceiling is enforced in the app process by the importer's bounded
+read, before the renderer sees any byte. 25 MB is the importers' default
+(`PdfImportConfig.maxBytes`, `DocumentImportConfig.maxBytes`), which a host
+can raise; storage's fixed `DocumentBounds.MAX_BYTES` is the 25 MB no config
+moves. The page and 4 MP ceilings are
+enforced in the renderer service, and the app-process client
+(`PdfRendererClient`) checks both again on the reply before it allocates from
+it. The 5 s watchdog runs in the renderer. Storage
+re-checks the byte and page ceilings at insert (defense in depth, so a future
+caller bug cannot land an oversized blob).
 
 **Status.** Mitigated.
 
@@ -218,7 +239,9 @@ Keystore, and cannot bind network sockets. A successful PDFium exploit
 inside the isolated process can corrupt the rendered bitmap; it cannot
 read SQLCipher pages because they are not in that process's memory.
 
-**Status.** Mitigated structurally (the data is not reachable).
+**Status.** Mitigated structurally for app data (it is not reachable). Other
+documents rendered by a compromised renderer while it stays bound are the
+residual of threat 7.
 
 ### 12. Phishing-barcode at the gate
 
@@ -272,7 +295,7 @@ verify it, and the consumer pins it with its own test.
 | `TelemetryGuard` PII discipline                 | `DocumentTelemetryGuard` mirrors the discipline (enums / counts / durations)  |
 | `application/vnd.apple.pkpass` intent filter    | `application/pdf` intent filter, registered in walt-android                  |
 | Encrypted-at-rest (SQLCipher) + Auto Backup off | Same database, same XML rules apply automatically                             |
-| Irreversible delete with cache wipe             | Same `ON DELETE CASCADE` and unwind contract                                  |
+| Irreversible delete, `secure_delete` on         | Same `ON DELETE CASCADE` and unwind contract                                  |
 | (n/a)                                           | New: isolated-process renderer (C2)                                           |
 
 ## Explicit non-features
@@ -288,9 +311,10 @@ Proposing any of these requires amending ADR 0005, not just a PR. They are not
   current design avoids entirely.
 - **No DB / Keystore / network / file-system access from inside the renderer
   process.** Re-opens row 11.
-- **No "share" / "export" of PDF bytes out of Walt.** ADR 0005 D8: every
+- **No kernel "share" / "export" of PDF bytes.** ADR 0005 D8: every
   egress codepath is a potential exfiltration path if a future bug routes
-  content through it implicitly.
+  content through it implicitly. `loadDocumentBytes` returns the stored bytes
+  to the host, and a host export that carries documents is the host's.
 
 ## How each control is tested
 

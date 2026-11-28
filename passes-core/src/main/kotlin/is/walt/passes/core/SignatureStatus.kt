@@ -13,22 +13,18 @@ public sealed interface SignatureStatus {
     /** No `signature` file present in the archive. The archive is just a zipped manifest. */
     public data object Unsigned : SignatureStatus
 
-    /**
-     * The signature validates against its certificate, but the certificate chain does not
-     * terminate at an Apple-issued root.
-     */
+    /** The signature validates, and the archive's only certificate is a self-signed leaf. */
     public data object SelfSigned : SignatureStatus
 
     /**
-     * The signature validates and the certificate chain terminates at the Apple WWDR root
-     * trusted by Apple Wallet. This is the strongest provenance pkpass offers.
+     * The signature validates and the signer's certificate chains to a bundled Apple root.
+     * No identity check: any certificate under those roots qualifies (SECURITY.md).
      */
     public data object AppleVerified : SignatureStatus
 
     /**
-     * The signature validates against the leaf certificate present in the archive, but
-     * intermediate certificates required to reach a known root were absent and the parser
-     * did not perform external fetches.
+     * The signature validates, but the chain reaches no bundled Apple root: another issuer,
+     * a missing intermediate or an expired certificate.
      */
     public data object CertChainIncomplete : SignatureStatus
 }
