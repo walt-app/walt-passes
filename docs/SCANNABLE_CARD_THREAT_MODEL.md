@@ -486,10 +486,10 @@ validation.
 **What.** The most consequential failure is the trust-UX failure on the verified pass the
 card sits next to. If the user cannot tell at a glance which list item is a cryptographically
 verified PKPASS and which is "a barcode I typed in last week," Walt's signature-status
-ladder (`AppleVerified` / `SelfSigned` / `CertChainIncomplete` / `NoSignature`) loses
+ladder (`AppleVerified` / `SelfSigned` / `CertChainIncomplete` / `Unsigned`) loses
 meaning. A user who reads all items as "trusted because they appear in Walt" is one
 phishing-PKPASS away from a credential leak, even though that PKPASS would be correctly
-tagged `NoSignature`.
+tagged `Unsigned`.
 
 **Mitigation.** C1 (distinct class end-to-end) and C2 (provenance in the host's words).
 The kernel draws no list and no provenance caption. At list scale the distinction is
@@ -782,7 +782,7 @@ code: accepted residual risk.
 | `FieldLinkScanner` Cf/Cc rejection              | Stricter (LF and tab rejected too); applied to `payload` and `label` at the create boundary (C3) |
 | `B3UrlConfirmSheet`                             | URI-scheme preview before a card is saved, byte-capable formats (C4); same dialog pattern |
 | `ExpiredOverlayState`                           | Not applicable (no expiration metadata; user can delete)                                |
-| `TelemetryGuard` PII discipline                 | `ScannableCardTelemetryGuard` mirrors it (counts / formats only, no payload bytes)      |
+| `TelemetryGuard` PII discipline                 | `StorageTelemetryGuard`'s scannable-card events mirror it (format or reject kind only, no payload bytes) |
 | Encrypted-at-rest (SQLCipher) + Auto Backup off | Same database, same XML rules apply automatically                                       |
 | Irreversible delete with cache wipe             | Same `ON DELETE CASCADE` and unwind contract; no encoder cache to wipe                  |
 | Apple WWDR root chain                           | n/a: no issuer chain exists for user-typed input                                        |
@@ -817,9 +817,9 @@ v2"; each is deliberately absent because it re-opens a threat row above.
   barcode decode is `decodeYPlane` on raw camera Y-planes. That path is codec-free only
   while the consumer feeds `ImageAnalysis` YUV, never `ImageCapture` output (ADR 0008
   constraint 1). Re-opens rows 6 and 14.
-- **No payload-bytes telemetry.** `ScannableCardTelemetryGuard` may surface format counts
-  and create/delete event counts; payload contents and payload length distributions are PII
-  and never leave the device.
+- **No payload-bytes telemetry.** `StorageTelemetryGuard`'s scannable-card events may
+  surface format counts and create/delete event counts; payload contents and payload length
+  distributions are PII and never leave the device.
 - **No kernel-drawn provenance caption on a ScannableCard or document surface.**
   Provenance is the host's, on the terms of the "Pass type" row section and ADR 0005
   D5.T; a kernel caption amends C2 or D5.T.

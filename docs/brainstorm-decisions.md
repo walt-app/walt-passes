@@ -12,7 +12,7 @@ PKPASS file import is the primary acquisition path.
 - **1b.** The host wallet registers an OS-level intent filter for `application/vnd.apple.pkpass` and `.pkpass`.
 - **1c.** PKPASS NFC payload: parse-but-ignore. The AID is never registered, to avoid an HCE/AID conflict with payment.
 - **1d.** Manual entry and QR-scan import were deferred past the first PKPASS-only release; scannable cards (`docs/SCANNABLE_CARD_THREAT_MODEL.md`), live camera decode (ADR 0008) and document import (ADR 0005) now exist.
-- Blast radius if a parser bug gave code execution in the app process: card cryptographic keys stay non-exportable in Keystore/StrongBox; transaction-history exfiltration is the realistic worst case.
+- Blast radius if a parser bug gave code execution in the app process: everything the process can reach. A non-exportable Keystore key cannot be read out, but code in the process can still use it, and it can read the open passes database. `SECURITY.md` states the current residual.
 
 ## decision-wlt-0tn-q2: naming
 
@@ -31,9 +31,9 @@ PKPASS file import is the primary acquisition path.
 
 Actionable back-field content (URLs, phone numbers, emails) follows Policy B3: the value is visible and a confirmation sheet appears before any action (ADR 0003 D5; `SECURITY.md`).
 
-- Render a limited HTML subset only: `b`, `i`, `br`, `a`.
+- Render a limited HTML subset only: `b`, `i`, `br`, `a`. Not built: back-field values render as plain text.
 - URL scheme allowlist: `http`, `https`, `mailto`, `tel`.
-- External URLs open in Custom Tabs.
+- External URLs open in Custom Tabs. Not built in the kernel: the host opens the URL from the sheet's confirm callback.
 - Long URLs are middle-truncated in the label and shown in full in the confirmation sheet.
 - No JavaScript, no CSS, no external image loads, no auto-fetch, no link preview.
 

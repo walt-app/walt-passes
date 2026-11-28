@@ -144,7 +144,7 @@ The header check accepts any minor digit rather than a closed list, since the re
 
 ### D8. No share-out
 
-Documents have no share or export affordance. Bytes go one way: file picker in, no UI path back to a sharing intent. Every egress path is a potential exfiltration path if a future bug routes content through it, and the user can re-obtain the original from where they imported it. A bytecode scan (`DocumentPublicApiSurfaceTest` in `passes-document-ui`, `PublicApiSurfaceTest` in `passes-ui`) fails on any construction of `Intent.ACTION_SEND` / `ACTION_SEND_MULTIPLE` or an `application/pdf` share.
+The kernel draws no share or export affordance for a document and builds no sharing intent: the file picker brings bytes in, and no kernel UI path leads back out. `PassRepository.loadDocumentBytes` does return the stored bytes to the host, so a host export that carries documents (a wallet file, for example) is an egress path the host owns and the kernel cannot see. Every egress path is a potential exfiltration path if a future bug routes content through it. A bytecode scan (`DocumentPublicApiSurfaceTest` in `passes-document-ui`, `PublicApiSurfaceTest` in `passes-ui`) fails on any construction of `Intent.ACTION_SEND` / `ACTION_SEND_MULTIPLE` or an `application/pdf` share.
 
 ### G.1 PDF import is gated on `Build.VERSION.SDK_INT >= 34`
 
