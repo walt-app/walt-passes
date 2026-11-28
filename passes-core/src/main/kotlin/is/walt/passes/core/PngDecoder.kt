@@ -1,5 +1,6 @@
 package `is`.walt.passes.core
 
+import `is`.walt.passes.core.internal.png.Sampling
 import `is`.walt.passes.core.internal.png.decodeImage
 
 /**
@@ -24,11 +25,24 @@ public object PngDecoder {
         val header = PngHeader.read(bytes)
         return when {
             header == null -> PngDecodeResult.Refused(PngRefusal.NotPng)
-            header.width > MAX_SIDE_PX || header.height > MAX_SIDE_PX || header.exceedsPixelCount(maxSourcePixels) ->
+            header.exceedsCaps(maxWidthPx, maxHeightPx, maxSourcePixels) ->
                 PngDecodeResult.Refused(PngRefusal.ExceedsArea)
             else -> decodeImage(bytes, maxWidthPx, maxHeightPx) ?: PngDecodeResult.Refused(PngRefusal.Malformed)
         }
     }
+
+    // The output is held in one array, so its size is capped as well, for a caller that passes large limits.
+    private fun PngHeader.exceedsCaps(
+        maxWidthPx: Int,
+        maxHeightPx: Int,
+        maxSourcePixels: Long,
+    ): Boolean {
+        val sidesFit = width <= MAX_SIDE_PX && height <= MAX_SIDE_PX && !exceedsPixelCount(maxSourcePixels)
+        val output = if (sidesFit) Sampling(width.toInt(), height.toInt(), maxWidthPx, maxHeightPx) else null
+        return output == null || output.outWidth.toLong() * output.outHeight * BYTES_PER_PIXEL > Int.MAX_VALUE
+    }
+
+    private const val BYTES_PER_PIXEL = 4
 }
 
 public sealed interface PngDecodeResult {

@@ -46,11 +46,11 @@ internal class Ihdr(
     }
 }
 
-/** What the decode needs from a PNG's chunks, which are read up to the end of the image data and no further. */
+/** What the decode needs from the chunks ahead of a PNG's image data, and where its first IDAT chunk starts. */
 internal class PngChunks(
     val header: Ihdr,
     private val kept: Map<Int, Span>,
-    val imageData: List<Span>,
+    val imageDataStart: Int,
 ) {
     val palette: Span? get() = kept[PLTE]
     val transparency: Span? get() = kept[TRNS]
@@ -61,32 +61,38 @@ internal class PngChunks(
 }
 
 /**
- * Walks [bytes] from the chunk after IHDR. Each kept kind is decided by its first chunk alone; the
- * walk ends at the first chunk after the image data. Null without image data or with an undefined header.
+ * Walks [bytes] from the chunk after IHDR to the first IDAT chunk. Each kept kind is decided by its first chunk
+ * alone, and other kinds are not remembered. Null without image data or with an undefined header.
  */
 internal fun readChunks(bytes: ByteArray): PngChunks? {
     val header = Ihdr.read(bytes) ?: return null
     val decided = HashSet<Int>()
     val kept = HashMap<Int, Span>()
-    val imageData = ArrayList<Span>()
-    var offset = FIRST_CHUNK_OFFSET
-    var walking = true
-    while (walking) {
+    var offset: Int? = FIRST_CHUNK_OFFSET
+    var imageDataStart: Int? = null
+    while (offset != null && imageDataStart == null) {
         val chunk = chunkAt(bytes, offset)
         when {
-            // The file ends here or inside this chunk; image data cut short is found when it is inflated.
-            chunk == null -> walking = false
-            chunk.type == IDAT -> imageData += chunk.data
-            imageData.isNotEmpty() || chunk.type == IEND -> walking = false
-            decided.add(chunk.type) && chunk.data.length in KEPT_LENGTHS[chunk.type] ?: IntRange.EMPTY ->
-                kept[chunk.type] = chunk.data
+            chunk == null || chunk.type == IEND -> offset = null
+            chunk.type == IDAT -> imageDataStart = offset
+            else -> {
+                val lengths = KEPT_LENGTHS[chunk.type]
+                val first = lengths != null && decided.add(chunk.type)
+                if (first && chunk.data.length in requireNotNull(lengths)) kept[chunk.type] = chunk.data
+                offset = chunk.end
+            }
         }
-        offset = chunk?.end ?: offset
     }
-    return if (imageData.isEmpty()) null else PngChunks(header, kept, imageData)
+    return imageDataStart?.let { PngChunks(header, kept, it) }
 }
 
-private class Chunk(
+/** The IDAT chunk at [offset], or null for another kind, or bytes that end inside it. */
+internal fun imageDataChunkAt(
+    bytes: ByteArray,
+    offset: Int,
+): Chunk? = chunkAt(bytes, offset)?.takeIf { it.type == IDAT }
+
+internal class Chunk(
     val type: Int,
     val data: Span,
 ) {

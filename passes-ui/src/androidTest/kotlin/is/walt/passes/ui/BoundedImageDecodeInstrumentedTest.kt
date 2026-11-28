@@ -225,6 +225,43 @@ class BoundedImageDecodeInstrumentedTest {
     }
 
     @Test
+    fun anInterlacedPaletteImageWithTransparencyDecodesToThePlatformsPixels() {
+        val palette = ByteArray(16 * 3) { (it * 37 + 11).toByte() }
+        val alphas = ByteArray(10) { (it * 25).toByte() }
+        val png =
+            samplePng(width = 37, height = 23, bitDepth = 4, colorType = PALETTE, palette = palette, transparency = alphas) {
+                x, y -> intArrayOf((x * 3 + y) % 16)
+            }
+
+        val (bitmap, rejection) = decoded(png, ImageRenderBounds.Default)
+
+        assertThat(rejection).isNull()
+        assertThat(pixelsOf(bitmap!!)).isEqualTo(pixelsOf(platformDecode(png)))
+    }
+
+    @Test
+    fun aSixteenBitRgbaImageDecodesWithinRoundingOfThePlatformsPixels() {
+        val png =
+            samplePng(width = 29, height = 17, bitDepth = 16, colorType = RGBA, interlaced = false) { x, y ->
+                intArrayOf(x * 2000, y * 3000, x * y * 97 % 65_536, (x + y) * 1500 % 65_536)
+            }
+        // Asked to save memory, the platform decodes 16 bits a channel to 8, as the kernel always does.
+        val platform =
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(png))) { decoder, _, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                decoder.memorySizePolicy = ImageDecoder.MEMORY_POLICY_LOW_RAM
+            }
+        assumeTrue(platform.config == Bitmap.Config.ARGB_8888)
+
+        val (bitmap, rejection) = decoded(png, ImageRenderBounds.Default)
+
+        // Each rounds 16 bits to 8, and premultiplies, its own way.
+        assertThat(rejection).isNull()
+        val differences = pixelsOf(bitmap!!).zip(pixelsOf(platform)) { a, b -> kotlin.math.abs((a.toInt() and 0xFF) - (b.toInt() and 0xFF)) }
+        assertThat(differences.max()).isAtMost(2)
+    }
+
+    @Test
     fun aDownsampledPngKeepsThePixelsThePlatformSamples() {
         val png = colourfulPng(width = 301, height = 200, alpha = true)
         val box = ImageRenderBounds(maxWidthPx = 100, maxHeightPx = 100)
@@ -460,6 +497,44 @@ class BoundedImageDecodeInstrumentedTest {
 
     private fun sixteenBitPng(width: Int): ByteArray = pngOf(width, height = 100, bitDepth = 16, colorType = RGB)
 
+    /** A PNG of the samples [sampleAt] gives each pixel, every row unfiltered, interlaced by default. */
+    private fun samplePng(
+        width: Int,
+        height: Int,
+        bitDepth: Int,
+        colorType: Int,
+        interlaced: Boolean = true,
+        palette: ByteArray? = null,
+        transparency: ByteArray? = null,
+        sampleAt: (x: Int, y: Int) -> IntArray,
+    ): ByteArray {
+        val header = pngOf(width = 1, height = 1).copyOfRange(16, 29)
+        ByteBuffer.wrap(header).putInt(width).putInt(height).put(bitDepth.toByte()).put(colorType.toByte())
+        header[12] = if (interlaced) 1 else 0
+        val rows = ByteArrayOutputStream()
+        for (pass in if (interlaced) ADAM7 else listOf(listOf(0, 0, 1, 1))) {
+            val columns = (pass[0] until width step pass[2]).toList()
+            if (columns.isEmpty()) continue
+            for (y in pass[1] until height step pass[3]) {
+                rows.write(0)
+                rows.write(packed(columns.flatMap { x -> sampleAt(x, y).toList() }, bitDepth))
+            }
+        }
+        return ByteArrayOutputStream().also { out ->
+            out.write(PNG_SIGNATURE)
+            out.writeChunk("IHDR", header)
+            palette?.let { out.writeChunk("PLTE", it) }
+            transparency?.let { out.writeChunk("tRNS", it) }
+            out.writeChunk("IDAT", deflated(rows.toByteArray()))
+            out.writeChunk("IEND", ByteArray(0))
+        }.toByteArray()
+    }
+
+    private fun packed(samples: List<Int>, bitDepth: Int): ByteArray {
+        val bits = samples.flatMap { value -> (bitDepth - 1 downTo 0).map { value ushr it and 1 } }
+        return bits.chunked(8).map { byte -> byte.plus(List(8 - byte.size) { 0 }).fold(0) { acc, bit -> acc shl 1 or bit }.toByte() }.toByteArray()
+    }
+
     // A valid all-black PNG, greyscale or RGB, streamed so a 16 MP fixture costs the test a few kilobytes.
     private fun pngOf(
         width: Int,
@@ -520,6 +595,8 @@ class BoundedImageDecodeInstrumentedTest {
         const val PNG_HEADER_BYTES = 33
         const val GREYSCALE = 0
         const val RGB = 2
+        const val PALETTE = 3
+        const val RGBA = 6
 
         // Length, type and CRC of a chunk with no data, which is what IEND is.
         const val EMPTY_CHUNK_BYTES = 12

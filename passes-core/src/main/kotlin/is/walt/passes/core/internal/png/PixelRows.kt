@@ -1,10 +1,7 @@
 package `is`.walt.passes.core.internal.png
 
-/*
- * Row writers for the 8-bit layouts nearly every pass image uses, so the common case skips the
- * per-pixel dispatch of [PixelFormat.write]. Each writes what that would, byte for byte.
- * [columns] holds output column then pass column for each kept pixel; row byte 0 is the filter type.
- */
+// Row writers for the 8-bit layouts most pass images use, byte for byte what PixelFormat's general path writes.
+// [columns] holds output column then pass column for each kept pixel; row byte 0 is the filter type.
 
 internal fun writeRgba8Row(
     row: ByteArray,

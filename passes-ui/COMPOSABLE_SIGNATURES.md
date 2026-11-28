@@ -275,19 +275,8 @@ public fun ExpiredOverlay(
 
 ```kotlin
 /**
- * Decodes [bytes] as a PNG using Android `ImageDecoder`, with the source ceiling and
- * the [bounds] applied via `setOnHeaderDecodedListener`. An image larger than [bounds]
- * is downsampled to fit. The decoder is given only the chunks that carry the
- * picture; text, metadata and unknown chunks are left out. A refused image (not a
- * PNG, over its source ceiling, or undecodable) is not decoded, draws nothing and
- * fires `telemetry.onImageDecodeRejected`. An `OutOfMemoryError` from the decode
- * propagates. With a [cache], an image it holds draws at once and is not decoded
- * again; a refusal it holds is still reported. At most two pass image decodes run
- * at once in the process.
- *
- * Coil's default decoder must NOT be used for these images:
- * the bounds enforcement is the trust claim, and a third-party loader would have
- * to be re-audited for that property on every dependency upgrade.
+ * The only path from pass image bytes to pixels, and a list's for a document's stored thumbnail: a PNG decoded in
+ * Kotlin to at most [bounds], kept in [cache] if given. A refusal draws nothing and reports to [telemetry].
  */
 @Composable
 public fun BoundedImage(

@@ -164,6 +164,22 @@ class PngDecoderTest {
     }
 
     @Test
+    fun anOutputTooLargeForOneArrayIsRefusedFromItsHeader() {
+        val result = PngDecoder.decode(headerOnly(65_535, 65_535), 65_535, 65_535, Long.MAX_VALUE)
+
+        assertThat(result).isEqualTo(PngDecodeResult.Refused(PngRefusal.ExceedsArea))
+    }
+
+    @Test
+    fun manyChunksOfOtherKindsAheadOfTheImageDataAreWalkedPast() {
+        val png = TestPng.random(3, 3, 8, RGB, false, 6)
+        val names = (0 until 10_000).map { "x" + ('a' + it % 26) + ('a' + it / 26 % 26) + "Z" }
+        val bytes = TestPng(3, 3, 8, RGB, false, png.samples, beforeData = names.map { it to ByteArray(0) }).bytes()
+
+        assertThat(rgbaOf(decode(bytes))).isEqualTo(expectedRgba(png))
+    }
+
+    @Test
     fun aSourceAtTheSideCapDecodes() {
         val decoded = decode(zeroPng(65_535, 2), 1920, 1920)
 
@@ -284,11 +300,8 @@ class PngDecoderTest {
     fun everyCutOfAFileEndsInAResult() {
         val png = TestPng.random(13, 11, 8, RGBA, interlaced = true, seed = 9).bytes()
 
-        for (length in 0..png.size) {
-            val result = PngDecoder.decode(png.copyOf(length), 1920, 1920, CEILING)
-
-            assertThat(result).isNotNull()
-        }
+        // Passes by not throwing: each cut ends in pixels or a refusal.
+        for (length in 0..png.size) PngDecoder.decode(png.copyOf(length), 1920, 1920, CEILING)
     }
 
     @Test
@@ -304,7 +317,8 @@ class PngDecoderTest {
             val bytes = sources[it % sources.size].copyOf()
             repeat(1 + random.nextInt(4)) { bytes[random.nextInt(bytes.size)] = random.nextInt(256).toByte() }
 
-            assertThat(PngDecoder.decode(bytes, 8, 8, CEILING)).isNotNull()
+            // Passes by not throwing.
+            PngDecoder.decode(bytes, 8, 8, CEILING)
         }
     }
 

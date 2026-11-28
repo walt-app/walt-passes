@@ -107,11 +107,16 @@ internal fun decodePassImage(
         PassImage.Refused(ImageDecodeRejection.Other)
     }
 
-private fun PngDecodeResult.Decoded.toBitmap(): Bitmap =
-    Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888, hasAlpha, colorSpace.toPlatform()).apply {
-        // A copy, not a conversion: the pixels stay in the colour space the bitmap is tagged with.
-        copyPixelsFromBuffer(ByteBuffer.wrap(premultipliedRgba))
-    }
+private fun PngDecodeResult.Decoded.toBitmap(): Bitmap {
+    val bitmap =
+        try {
+            Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888, hasAlpha, colorSpace.toPlatform())
+        } catch (_: IllegalArgumentException) {
+            Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888, hasAlpha, ColorSpace.get(ColorSpace.Named.SRGB))
+        }
+    // A copy, not a conversion: the pixels stay in the colour space the bitmap is tagged with.
+    return bitmap.apply { copyPixelsFromBuffer(ByteBuffer.wrap(premultipliedRgba)) }
+}
 
 /** The platform's named space when the numbers match one, as its own decode reports; sRGB for numbers it refuses. */
 internal fun PngColorSpace.toPlatform(): ColorSpace {

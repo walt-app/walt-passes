@@ -25,7 +25,7 @@ private fun decodeRows(
     val header = chunks.header
     val sampling = Sampling(header.width, header.height, maxWidthPx, maxHeightPx)
     val out = ByteArray(sampling.outWidth * sampling.outHeight * RGBA_BYTES)
-    val complete = ImageData(bytes, chunks.imageData).use { data -> readPasses(header, sampling, data, pixels, out) }
+    val complete = ImageData(bytes, chunks.imageDataStart).use { readPasses(header, sampling, it, pixels, out) }
     return if (!complete) {
         null
     } else {
@@ -176,13 +176,12 @@ private class Rows(
     }
 }
 
-/** The image data run across its IDAT chunks, inflated only as far as it is read. */
+/** The image data across consecutive IDAT chunks from [nextChunk], walked and inflated only as far as it is read. */
 private class ImageData(
     private val bytes: ByteArray,
-    private val spans: List<Span>,
+    private var nextChunk: Int,
 ) : AutoCloseable {
     private val inflater = Inflater()
-    private var nextSpan = 0
 
     /** Fills [buffer], or returns false when the stream ends first, is corrupt or asks for a dictionary. */
     fun readFully(buffer: ByteArray): Boolean {
@@ -210,12 +209,13 @@ private class ImageData(
         }
 
     private fun feed(): Boolean {
-        val more = inflater.needsInput() && !inflater.finished() && !inflater.needsDictionary() && nextSpan < spans.size
-        if (more) {
-            val span = spans[nextSpan++]
-            inflater.setInput(bytes, span.start, span.length)
+        val wanting = inflater.needsInput() && !inflater.finished() && !inflater.needsDictionary()
+        val chunk = if (wanting) imageDataChunkAt(bytes, nextChunk) else null
+        if (chunk != null) {
+            inflater.setInput(bytes, chunk.data.start, chunk.data.length)
+            nextChunk = chunk.end
         }
-        return more
+        return chunk != null
     }
 
     override fun close() = inflater.end()

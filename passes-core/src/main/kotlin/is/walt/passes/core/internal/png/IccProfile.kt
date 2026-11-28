@@ -26,7 +26,7 @@ private fun inflatedProfile(
         (0 until minOf(chunk.length, MAX_PROFILE_NAME_BYTES + 1)).firstOrNull { bytes[chunk.start + it] == NUL }
     val streamStart = nameEnd?.plus(2)?.takeIf { it <= chunk.length && bytes[chunk.start + nameEnd + 1] == DEFLATE }
     val profile = streamStart?.let { inflateWhole(bytes, chunk.start + it, chunk.length - it) }
-    // A reader may allocate the length a profile declares, so it must be the length the profile has.
+    // A profile opens with its own length; one that declares another is not a profile.
     return profile?.takeIf { it.size >= U32_BYTES && readU32BigEndian(it, 0) == it.size.toLong() }
 }
 
@@ -67,7 +67,7 @@ private fun matrixAndCurve(profile: ByteArray): PngColorSpace.Rgb? {
     return if (columns?.size != COLUMN_TAGS.size || curve == null) {
         null
     } else {
-        PngColorSpace.Rgb(FloatArray(9) { i -> columns[i / 3][i % 3].toFloat() }, curve)
+        plausibleRgb(FloatArray(9) { i -> columns[i / 3][i % 3].toFloat() }, curve)
     }
 }
 
@@ -150,10 +150,12 @@ private fun parametricCurve(
     val start = tag.start + PARAMETERS_OFFSET
     val p = if (fits) DoubleArray(requireNotNull(count)) { s15Fixed16(profile, start + it * U32_BYTES) } else null
     return p?.let {
+        // Below its break the curve is never reached when the break is below 0.
+        val start = if (function == 1 || function == 2) maxOf(0.0, -it[2] / it[1]) else 0.0
         when (function) {
             0 -> pureGamma(it[0])
-            1 -> PngTransfer(a = it[1], b = it[2], c = 0.0, d = -it[2] / it[1], e = 0.0, f = 0.0, g = it[0])
-            2 -> PngTransfer(a = it[1], b = it[2], c = 0.0, d = -it[2] / it[1], e = it[3], f = it[3], g = it[0])
+            1 -> PngTransfer(a = it[1], b = it[2], c = 0.0, d = start, e = 0.0, f = 0.0, g = it[0])
+            2 -> PngTransfer(a = it[1], b = it[2], c = 0.0, d = start, e = it[3], f = it[3], g = it[0])
             3 -> PngTransfer(a = it[1], b = it[2], c = it[3], d = it[4], e = 0.0, f = 0.0, g = it[0])
             else -> PngTransfer(a = it[1], b = it[2], c = it[3], d = it[4], e = it[5], f = it[6], g = it[0])
         }

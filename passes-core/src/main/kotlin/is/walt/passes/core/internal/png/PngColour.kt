@@ -5,38 +5,52 @@ import `is`.walt.passes.core.PngTransfer
 import `is`.walt.passes.core.readU32BigEndian
 
 /**
- * The colour space a PNG declares: sRGB when it says so, else a readable profile, else gAMA and
+ * The colour space a PNG declares, in the format's order: a readable profile, else an sRGB chunk, else gAMA and
  * cHRM, else sRGB. Nothing here can refuse the image; what cannot be read is passed over.
  */
 internal fun colorSpaceOf(
     bytes: ByteArray,
     chunks: PngChunks,
 ): PngColorSpace =
-    if (chunks.srgb != null) {
-        PngColorSpace.Srgb
-    } else {
-        chunks.profile?.let { profileColorSpace(bytes, it) }
-            ?: chromaticColorSpace(bytes, chunks.gamma, chunks.chromaticities)
-            ?: PngColorSpace.Srgb
-    }
+    chunks.profile?.let { profileColorSpace(bytes, it) }
+        ?: chunks.srgb?.let { PngColorSpace.Srgb }
+        ?: chromaticColorSpace(bytes, chunks.gamma, chunks.chromaticities)
+        ?: PngColorSpace.Srgb
 
-/** From gAMA and cHRM; the one missing takes sRGB's value. Null without either, or with values that make no space. */
+/** From gAMA and cHRM, each taking sRGB's value when missing or unusable. Null when neither is usable. */
 private fun chromaticColorSpace(
     bytes: ByteArray,
     gamma: Span?,
     chromaticities: Span?,
 ): PngColorSpace.Rgb? {
-    if (gamma == null && chromaticities == null) return null
-    val encodingGamma = gamma?.let { readU32BigEndian(bytes, it.start) }
-    val transfer =
-        when {
-            encodingGamma == null -> SRGB_TRANSFER
-            encodingGamma == 0L -> null
-            else -> pureGamma(PNG_UNIT / encodingGamma)
-        }
+    val transfer = gamma?.let { readU32BigEndian(bytes, it.start) }?.takeIf { it > 0 }?.let { pureGamma(PNG_UNIT / it) }
     val points = chromaticities?.let { span -> DoubleArray(CHRM_VALUES) { pngUnits(bytes, span.start + it * 4) } }
-    val matrix = toXyzD50(points ?: SRGB_CHROMATICITIES)
-    return if (transfer == null || matrix == null) null else PngColorSpace.Rgb(matrix, transfer)
+    val matrix = points?.let(::toXyzD50)?.takeIf { plausibleRgb(it, SRGB_TRANSFER) != null }
+    return if (transfer == null && matrix == null) null else plausibleRgb(matrix ?: SRGB_D50, transfer ?: SRGB_TRANSFER)
+}
+
+/**
+ * A space only when its numbers could be a display's: a finite, invertible matrix that maps white to D50, as ICC
+ * and cHRM spaces do, and an increasing curve. Anything else stays away from the platform's colour code.
+ */
+internal fun plausibleRgb(
+    matrix: FloatArray,
+    transfer: PngTransfer,
+): PngColorSpace.Rgb? {
+    val values = matrix.map { it.toDouble() }
+    val bounded = values.all { it.isFinite() && kotlin.math.abs(it) <= MAX_COLORANT }
+    val white = (0 until 3).map { row -> values[row] + values[row + 3] + values[row + 6] }
+    val whiteIsD50 = (0 until 3).all { kotlin.math.abs(white[it] - D50[it]) <= WHITE_TOLERANCE }
+    val columns = (0 until 3).map { values.subList(it * 3, it * 3 + 3).toDoubleArray() }
+    val invertible = bounded && whiteIsD50 && Matrix3.ofColumns(columns).inverse() != null
+    return if (invertible && transfer.isIncreasing()) PngColorSpace.Rgb(matrix, transfer) else null
+}
+
+/** The platform's own checks on a curve, and a gamma above 0, which also keeps out the values it reads as HDR. */
+private fun PngTransfer.isIncreasing(): Boolean {
+    val finite = listOf(a, b, c, d, e, f, g).all { it.isFinite() }
+    val constant = d == 0.0 && a == 0.0 || d >= 1.0 && c == 0.0 || a == 0.0 && c == 0.0
+    return finite && d in 0.0..1.0 && !constant && a >= 0.0 && c >= 0.0 && g > 0.0
 }
 
 /**
@@ -97,6 +111,12 @@ private val BRADFORD =
     )
 
 private val BRADFORD_INVERSE = requireNotNull(BRADFORD.inverse())
+
+private val SRGB_D50 = requireNotNull(toXyzD50(SRGB_CHROMATICITIES))
+
+// Display colorants sit well inside this; white may differ from D50 by rounding in a profile.
+private const val MAX_COLORANT = 2.0
+private const val WHITE_TOLERANCE = 0.05
 
 private const val PNG_UNIT = 100_000.0
 private const val CHRM_VALUES = 8

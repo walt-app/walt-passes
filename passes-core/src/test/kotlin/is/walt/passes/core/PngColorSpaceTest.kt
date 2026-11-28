@@ -13,10 +13,41 @@ class PngColorSpaceTest {
     }
 
     @Test
-    fun anSrgbChunkWinsOverEveryOtherColourChunk() {
-        val chunks = listOf("sRGB" to byteArrayOf(0), "iCCP" to iccp(displayP3Profile()), "gAMA" to u32s(100_000))
+    fun aReadableProfileWinsOverAnSrgbChunkAsTheFormatOrdersThem() {
+        val chunks = listOf("sRGB" to byteArrayOf(0), "iCCP" to iccp(displayP3Profile()))
+
+        assertMatrix(rgb(colorSpaceOf(chunks)).toXyzD50, DISPLAY_P3_D50, tolerance = 1e-4)
+    }
+
+    @Test
+    fun anSrgbChunkWinsOverGammaAndChromaticitiesAndAnUnreadableProfile() {
+        val p3 = u32s(31_270, 32_900, 68_000, 32_000, 26_500, 69_000, 15_000, 6_000)
+        val chunks = listOf("sRGB" to byteArrayOf(0), "iCCP" to ByteArray(4), "cHRM" to p3, "gAMA" to u32s(100_000))
 
         assertThat(colorSpaceOf(chunks)).isEqualTo(PngColorSpace.Srgb)
+    }
+
+    @Test
+    fun anUnusableGammaOrChromaticitiesLeavesTheOtherInForce() {
+        val p3 = u32s(31_270, 32_900, 68_000, 32_000, 26_500, 69_000, 15_000, 6_000)
+        val flat = u32s(31_270, 0, 64_000, 33_000, 30_000, 60_000, 15_000, 6_000)
+
+        val chromatic = rgb(colorSpaceOf(listOf("cHRM" to p3, "gAMA" to u32s(0))))
+        val gamma = rgb(colorSpaceOf(listOf("cHRM" to flat, "gAMA" to u32s(50_000))))
+
+        assertMatrix(chromatic.toXyzD50, DISPLAY_P3_D50)
+        assertThat(chromatic.transfer).isEqualTo(SRGB_TRANSFER)
+        assertMatrix(gamma.toXyzD50, SRGB_D50)
+        assertThat(gamma.transfer.g).isEqualTo(2.0)
+    }
+
+    @Test
+    fun chromaticitiesOutsideAnyDisplayArePassedOver() {
+        // Red and green almost the same point: the matrix needs coefficients no display has.
+        val wild = u32s(31_270, 32_900, 64_000, 33_000, 63_900, 33_100, 15_000, 6_000)
+
+        assertThat(rgb(colorSpaceOf(listOf("cHRM" to wild, "gAMA" to u32s(50_000)))).toXyzD50.toList())
+            .isEqualTo(rgb(colorSpaceOf(listOf("gAMA" to u32s(50_000)))).toXyzD50.toList())
     }
 
     @Test
@@ -67,8 +98,9 @@ class PngColorSpaceTest {
         val cases =
             mapOf(
                 0 to listOf(2.0) to PngTransfer(1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 2.0),
-                1 to listOf(2.0, 0.5, 0.25) to PngTransfer(0.5, 0.25, 0.0, -0.5, 0.0, 0.0, 2.0),
-                2 to listOf(2.0, 0.5, 0.25, 0.125) to PngTransfer(0.5, 0.25, 0.0, -0.5, 0.125, 0.125, 2.0),
+                // A break below 0 is never reached, so it is read as 0; one inside the range is kept.
+                1 to listOf(2.0, 0.5, 0.25) to PngTransfer(0.5, 0.25, 0.0, 0.0, 0.0, 0.0, 2.0),
+                2 to listOf(2.0, 0.5, -0.25, 0.125) to PngTransfer(0.5, -0.25, 0.0, 0.5, 0.125, 0.125, 2.0),
                 4 to listOf(2.0, 0.5, 0.25, 0.125, 0.5, 0.0625, 0.03125) to
                     PngTransfer(0.5, 0.25, 0.125, 0.5, 0.0625, 0.03125, 2.0),
             )
@@ -106,6 +138,14 @@ class PngColorSpaceTest {
                 profile(curve = parametric(1, 2.0, 0.0, 0.25)),
                 profile(curve = byteArrayOf(1, 2, 3)),
                 profile(badOffset = true),
+                // The platform reads gammas of -2 and -3 as HDR curves; no gamma at or below 0 is passed on.
+                profile(curve = parametric(0, -2.0)),
+                profile(curve = parametric(0, 0.0)),
+                profile(columns = DoubleArray(9)),
+                profile(columns = doubleArrayOf(0.48, 0.5, 0.41, 0.48, 0.5, 0.41, 0.0042, 0.0, 0.0049)),
+                // sRGB's colorants left at D65, not adapted to D50.
+                profile(columns = SRGB_AT_D65),
+                profile(columns = DISPLAY_P3_D50.map { it * 3 }.toDoubleArray()),
             )
         for (each in cases) {
             // The gamma beside the profile is used instead, so a passed-over profile shows as a pure gamma of 1.
@@ -134,6 +174,19 @@ class PngColorSpaceTest {
         val atCap = displayP3Profile().copyOf(256 * 1024).also { setU32(it, 0, it.size.toLong()) }
 
         assertThat(colorSpaceOf(listOf("iCCP" to iccp(atCap)))).isInstanceOf(PngColorSpace.Rgb::class.java)
+    }
+
+    @Test
+    fun corruptedProfilesEndInAColourSpace() {
+        val random = kotlin.random.Random(7)
+        val profile = displayP3Profile()
+        repeat(3000) {
+            val mutated = profile.copyOf()
+            repeat(1 + random.nextInt(4)) { mutated[random.nextInt(mutated.size)] = random.nextInt(256).toByte() }
+
+            // Passes by not throwing: every corrupted profile is read or passed over.
+            colorSpaceOf(listOf("iCCP" to iccp(mutated)))
+        }
     }
 
     @Test
@@ -175,13 +228,14 @@ class PngColorSpaceTest {
         blueCurve: ByteArray? = null,
         omit: String? = null,
         badOffset: Boolean = false,
+        columns: DoubleArray = DISPLAY_P3_D50,
     ): ByteArray {
-        val columns = (0 until 3).map { c -> xyz(*DISPLAY_P3_D50.copyOfRange(c * 3, c * 3 + 3)) }
+        val xyzColumns = (0 until 3).map { c -> xyz(*columns.copyOfRange(c * 3, c * 3 + 3)) }
         val tags =
             listOf(
-                "rXYZ" to columns[0],
-                "gXYZ" to columns[1],
-                "bXYZ" to columns[2],
+                "rXYZ" to xyzColumns[0],
+                "gXYZ" to xyzColumns[1],
+                "bXYZ" to xyzColumns[2],
                 "rTRC" to curve,
                 "gTRC" to curve,
                 "bTRC" to (blueCurve ?: curve),
@@ -257,6 +311,7 @@ class PngColorSpaceTest {
             )
         val DISPLAY_P3_D50 =
             doubleArrayOf(0.515102, 0.241182, -0.001050, 0.291965, 0.692236, 0.041882, 0.157153, 0.066582, 0.784378)
+        val SRGB_AT_D65 = doubleArrayOf(0.4124, 0.2126, 0.0193, 0.3576, 0.7152, 0.1192, 0.1805, 0.0722, 0.9505)
         val SRGB_TRANSFER = PngTransfer(1 / 1.055, 0.055 / 1.055, 1 / 12.92, 0.04045, 0.0, 0.0, 2.4)
     }
 }

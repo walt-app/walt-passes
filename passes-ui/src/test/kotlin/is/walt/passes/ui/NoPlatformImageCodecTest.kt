@@ -22,9 +22,22 @@ class NoPlatformImageCodecTest {
         assertWithMessage("a platform image codec in passes-ui; decode with PngDecoder").that(offenders).isEmpty()
     }
 
+    @Test
+    fun theModuleDoesNotDependOnTheBoundedImageDecoder() {
+        val build = File(System.getProperty("walt.passes.ui.moduleDir") ?: ".", "build.gradle.kts").readText()
+
+        assertWithMessage("passes-ui must call no platform image codec").that(build).doesNotContain(IMAGE_DECODE_MODULE)
+    }
+
     private fun String.isComment(): Boolean = trimStart().let { it.startsWith("*") || it.startsWith("//") }
 
     private companion object {
-        val PLATFORM_CODEC = Regex("\\b(ImageDecoder|BitmapFactory|BitmapRegionDecoder|decodeBounded)\\b")
+        const val IMAGE_DECODE_MODULE = ":passes-image-decode"
+        val PLATFORM_CODEC =
+            Regex(
+                "\\b(ImageDecoder|BitmapFactory|BitmapRegionDecoder|decodeBounded|createFromStream|createFromPath|" +
+                    "BitmapDrawable|AnimatedImageDrawable|createWithData|createWithContentUri|createWithFilePath)\\b|" +
+                    "Movie\\.decode",
+            )
     }
 }
