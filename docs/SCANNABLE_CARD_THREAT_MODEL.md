@@ -247,9 +247,10 @@ tests are expected to pin that:
 
 - one pass file, carrying an image and a background colour, renders the same item at
   every signature status;
-- a pass file without a `backgroundColor` renders the same palette tint at every
-  signature status, passes with one `organizationName` and different `serialNumber`s do
-  not all take one tint, and the tint paints nothing outside the pass tile;
+- where the consumer draws a palette tint, a pass file without a `backgroundColor`
+  renders the same palette tint at every signature status, passes with one
+  `organizationName` and different `serialNumber`s do not all take one tint, and the
+  tint paints nothing outside the pass tile;
 - every user-created and document item shows its class label and speaks its class,
   and supplied text of any length or glyph height neither moves nor covers the label;
 - every pkpass item shows the pass mark with host surface between it and any pass
@@ -290,11 +291,11 @@ on signature status:
   status or verification outcome. For any one `organizationName` the pick spreads passes
   over the palette by `serialNumber`, so no palette colour belongs to a claimed issuer;
   the organization name is in the seed only so that passes from different issuers that
-  reuse a serial such as "1" do not share a tint. `organizationName` here is the string
-  the file states, the same whether the file is signed or not: a claimed identity, not
-  the signing identity. The tint is chosen by content the pass file supplies, so it
-  counts as derived from the file: it stays inside that pass's pass tile and colours no
-  mark, text or surface of the host.
+  reuse a serial such as "1" do not all share one tint. `organizationName` here is the
+  string the file states, the same whether the file is signed or not: a claimed
+  identity, not the signing identity. The tint is chosen by content the pass file
+  supplies, so it counts as derived from the file: it stays inside that pass's pass tile
+  and colours no mark, text or surface of the host.
 
 **The verified-band confusion class is closed on these premises.** It does not rest on
 "a user-created artifact cannot wear the chrome a signed pass wears," since no item
