@@ -1,9 +1,10 @@
 name: CI
 
 on:
+  # No path filter here: these jobs are required on main, and a pull request whose
+  # workflow is skipped would wait on them forever.
   pull_request:
     branches: [main]
-    paths-ignore: ["**/*.md", "docs/**", ".github/ISSUE_TEMPLATE/**"]
   push:
     branches: [main]
     paths-ignore: ["**/*.md", "docs/**", ".github/ISSUE_TEMPLATE/**"]

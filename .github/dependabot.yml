@@ -87,21 +87,8 @@ updates:
       prefix: "deps"
       include: "scope"
 
-  # build-logic is a separate composite build with its own Gradle plugin classpath.
-  - package-ecosystem: "gradle"
-    directory: "/build-logic"
-    schedule:
-      interval: "weekly"
-      day: "wednesday"
-      time: "09:00"
-      timezone: "America/Los_Angeles"
-    open-pull-requests-limit: 3
-    labels:
-      - "dependencies"
-      - "build-logic"
-      - "automated"
-    commit-message:
-      prefix: "deps(build-logic)"
+  # No entry for /build-logic: it declares no version of its own. Every version it uses is in
+  # gradle/libs.versions.toml, which the entry above updates under the ignore rules above.
 
   - package-ecosystem: "github-actions"
     directory: "/"
