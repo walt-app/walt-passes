@@ -119,7 +119,7 @@ The default is about three times the compressed cap, since pass members are most
 
 ## Addendum: a bad `.strings` file drops its locale, not the pass
 
-A `<locale>.lproj/pass.strings` that fails to decode or parse is left out of `Pass.locales`; the pass still parses, and the renderer falls back as for any missing locale. Integrity is untouched: manifest and signature checks run over every archive entry before any `.strings` file is parsed, so a tampered file is still `Tampered(FileHashMismatch)` whatever its content. Resource limits still fail the whole pass: `maxLocaleCount` is checked before parsing, and a value over `maxJsonStringBytes` is `ResourceLimitExceeded(JsonStringSize)`. `MalformedReason.InvalidStrings` and `ParseFailureReason.InvalidStrings` stay on the surface so consumers' exhaustive `when`s compile, but the default parser no longer returns them.
+A `<locale>.lproj/pass.strings` that fails to decode or parse is left out of `Pass.locales`; the pass still parses, and the renderer falls back as for any missing locale. Integrity is untouched: manifest and signature checks run over every archive entry before any `.strings` file is parsed, so a tampered file is still `Tampered(FileHashMismatch)` whatever its content. Resource limits still fail the whole pass: `maxLocaleCount` is checked before parsing, a value over `maxJsonStringBytes` is `ResourceLimitExceeded(JsonStringSize)`, and the caps on what a pass keeps (addendum below) apply to every key and value. `MalformedReason.InvalidStrings` and `ParseFailureReason.InvalidStrings` stay on the surface so consumers' exhaustive `when`s compile, but the default parser no longer returns them.
 
 Amendment to D3: `ParseSucceededEvent` has `droppedLocaleCount: Int = 0`, a count like `localeCount` that carries no locale tag or file content.
 
@@ -139,6 +139,30 @@ Amendment to D3: `ParseSucceededEvent` has `droppedImageCount: Int = 0`, a count
 
 `PassEncoder` writes whatever images a `Pass` holds. One that is not a PNG carries no pixel cap there and is left out again when the archive is parsed.
 
+## Addendum: caps on what a parsed pass keeps (amendment to D5)
+
+The byte caps bound what the parser reads, not what that text becomes once stored and loaded, and the consuming app loads every stored pass at launch. Measured before these caps: seven `.strings` files of control characters, a 30 KB archive, stored as 166 MB of JSON and took 5.9 s to load on an API 34 emulator at every launch; a `.strings` file of short keys held 706,000 entries, and seven of them retained 452 MB and exhausted the heap; drawing a 1 MiB name on one line took 1.76 s on the main thread; a signature carrying 9,000 certificates peaked at 105 MB (41 MB with the cap, almost all of it BouncyCastle's ASN.1 parse of the blob).
+
+| Cap | Default | Applies to | Over the cap |
+|---|---|---|---|
+| `maxNameChars` | 256 chars | serial, organisation, description, field keys and labels, barcode alt text, locale tags | `NameLength` |
+| `maxValueChars` | 8,192 chars | field values, barcode message, each `.strings` key and value | `ValueLength` |
+| `maxStringsEntries` | 1,024 | distinct keys in one `.strings` file | `StringsEntryCount` |
+| `maxStringsChars` | 1,048,576 chars | keys and values of every locale together | `StringsSize` |
+| `maxCertificates` | 8 | certificates in the signature, counted before any is built | `CertificateCount` |
+
+Text caps count UTF-16 chars. A pass over any cap fails whole as `Malformed(ResourceLimitExceeded(limit))`, like every other limit; nothing is truncated or dropped. Each `ResourceLimit` arm has a matching `ParseFailureReason`. `maxJsonStringBytes` still bounds each `pass.json` string token before kotlinx parses it, and each `.strings` value's UTF-8 size. `PassEncoder` checks the same caps, so a row stored before them that breaks one now gets `LimitExceeded` when re-encoded. Real passes sit far below them.
+
+Not capped: how many fields a pass holds. A 4 MiB `pass.json` held 153,000 short fields when measured; storage's text ceiling stops that at about 66,000, few enough to load at launch but not to draw at once in a detail view that composes every field.
+
+A barcode's `messageEncoding` must name UTF-8, ISO-8859-1, US-ASCII or UTF-16, by its name or a common alias, in any case (`BarcodeMessageEncoding.of`). On Android every charset, these four included, is an ICU converter in native code (each is `CharsetICU` on an API 34 emulator); the allowlist keeps pass input from choosing among the roughly two hundred others, stateful multi-byte converters such as ISO-2022 and HZ among them, that only this path would reach. A barcode naming another is dropped like one with an unknown format, and the next entry is tried. `passes-ui` resolves the charset through the same enum, so rows stored before this rule never reach `Charset.forName` either; such a row's barcode renders the placeholder, and survives export only to be dropped on re-import. A barcode declared in a legacy charset such as windows-1251 no longer renders.
+
+`PassParser.parse` catches any `Throwable` the pipeline raises, an `OutOfMemoryError` included, and returns `Malformed(InvalidPassJson)`. A throw from the consumer's own `TelemetryGuard` is not caught. No new `MalformedReason` arm, so consumers' exhaustive `when`s compile; with the caps in place, the catch firing means a kernel bug.
+
+Not adopted: JSON limits on `manifest.json`. A 1.9-million-deep manifest fails to parse in 1 to 3 ms.
+
+A consumer with an exhaustive `when` over `ResourceLimit` or `ParseFailureReason` gains five arms. Storage adds its own ceiling on encoded text (ADR 0002, "Addendum: a ceiling on stored pass text").
+
 ## Tests
 
-`PassBundleReaderTest`, `PassBundleReaderSourceTest` and `PassBundleSurfaceTest` (D5 nested caps, D7); `SafeArchiveExtractorTest` and `PassParserTest` (inflated cap, locale drop, image drop); `PngHeaderTest` (the header read); `PngDecoderTest` and `PngColorSpaceTest` (the decode, held to `javax.imageio`, and the colour space); `PassEncoderTest` (D8); `StringsParserTest` (grammar).
+`PassBundleReaderTest`, `PassBundleReaderSourceTest` and `PassBundleSurfaceTest` (D5 nested caps, D7); `SafeArchiveExtractorTest` and `PassParserTest` (inflated cap, locale drop, image drop); `PngHeaderTest` (the header read); `PngDecoderTest` and `PngColorSpaceTest` (the decode, held to `javax.imageio`, and the colour space); `PassEncoderTest` (D8); `StringsParserTest` (grammar); `PassContentBoundsTest` (caps on what a pass keeps, barcode encodings, the never-throw boundary).

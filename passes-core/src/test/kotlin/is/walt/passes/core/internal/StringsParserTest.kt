@@ -199,8 +199,7 @@ class StringsParserTest {
 
     @Test
     fun perValueCapDoesNotApplyToKeys() {
-        // Real .strings files use long dotted identifiers as keys; the cap is for
-        // value memory expansion on the rendered surface, not key length.
+        // The UTF-8 byte cap is for values; keys are bounded by maxValueChars alone.
         val cfg = ParserConfig(maxJsonStringBytes = 4)
         val longKey = "k".repeat(64)
         val source = "\"$longKey\" = \"v\";"
@@ -334,7 +333,7 @@ class StringsParserTest {
 
     @Test
     fun shorthandEntryAppliesValueCapToTheKey() {
-        // Keys are uncapped, so a shorthand key must not become an uncapped value.
+        // A shorthand key becomes its value, so the value's byte cap applies to it.
         val cfg = ParserConfig(maxJsonStringBytes = 4)
         assertFailedWith(parseStrings("\"longer\";".toByteArray(), cfg), StringsFailure.ValueTooLong)
         assertThat(parseStrings("\"four\";".toByteArray(), cfg).asOk().strings.entries["four"]).isEqualTo("four")

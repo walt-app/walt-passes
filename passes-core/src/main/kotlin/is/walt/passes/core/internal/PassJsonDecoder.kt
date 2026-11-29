@@ -2,6 +2,7 @@ package `is`.walt.passes.core.internal
 
 import `is`.walt.passes.core.Barcode
 import `is`.walt.passes.core.BarcodeFormat
+import `is`.walt.passes.core.BarcodeMessageEncoding
 import `is`.walt.passes.core.ColorValue
 import `is`.walt.passes.core.ParserConfig
 import `is`.walt.passes.core.Pass
@@ -32,7 +33,7 @@ import java.time.OffsetDateTime
  * `.strings` parsing. Surfacing them as empty here keeps this slice focused on the
  * pass.json layer; the parser-glue bead will `pass.copy(images = ..., locales = ...)`.
  *
- * **Defense-in-depth ordering.** The function runs three layers, in order, and the
+ * **Defense-in-depth ordering.** The function runs four layers, in order, and the
  * earliest-firing arm wins:
  *
  *  1. Missing-entry check — fail fast with [PassJsonFailure.Missing]; nothing else can
@@ -47,6 +48,7 @@ import java.time.OffsetDateTime
  *     fail as [PassJsonFailure.InvalidJson]; unknown-keys is on so PKPASS spec
  *     additions (Apple has added top-level keys over the format's lifetime) do not
  *     break consumers.
+ *  4. Text caps ([passTextLimit]) on every string the decoded [Pass] keeps.
  *
  * **Dangerous fields.** `nfc`, `webServiceURL`, `authenticationToken`, `personalization`
  * and `personalizationToken` are intentionally not surfaced on the returned [Pass] per
@@ -74,9 +76,9 @@ internal fun decodePassJson(
     val bytes =
         entries[PASS_JSON_FILE_NAME]
             ?: return PassJsonDecodeResult.Failed(PassJsonFailure.Missing)
-    val limitFailure = enforceJsonLimits(bytes, config)
-    return limitFailure?.let { PassJsonDecodeResult.Failed(it) }
-        ?: parseAndMap(bytes)
+    val decoded = enforceJsonLimits(bytes, config)?.let { PassJsonDecodeResult.Failed(it) } ?: parseAndMap(bytes)
+    val textLimit = (decoded as? PassJsonDecodeResult.Ok)?.let { passTextLimit(it.pass, config) }
+    return textLimit?.let { PassJsonDecodeResult.Failed(PassJsonFailure.TextTooLong(it)) } ?: decoded
 }
 
 private fun parseAndMap(bytes: ByteArray): PassJsonDecodeResult {
@@ -248,11 +250,8 @@ private fun parseFieldList(node: JsonElement?): List<PassField> {
 }
 
 /**
- * Prefers the modern `barcodes[0]` (PKPASS spec since iOS 9) over the legacy `barcode`
- * scalar. A barcode entry that fails to map (unknown format, missing required field)
- * is silently dropped from `barcodes` so a single bad entry does not kill the whole
- * pass; the legacy `barcode` scalar acts as a fallback. If neither resolves, the pass
- * surfaces with `barcode = null`.
+ * The first barcode entry that maps, else the legacy `barcode`, else null. An entry with an unknown
+ * format, a missing field or an encoding [BarcodeMessageEncoding.of] refuses is skipped.
  */
 private fun parseBarcode(root: JsonObject): Barcode? {
     val fromArray =
@@ -264,7 +263,7 @@ private fun parseBarcode(root: JsonObject): Barcode? {
 private fun parseBarcodeNode(node: JsonObject): Barcode? {
     val format = node.stringFieldOrNull(FIELD_FORMAT)?.let(BARCODE_FORMAT_MAP::get)
     val message = node.stringFieldOrNull(FIELD_MESSAGE)
-    val encoding = node.stringFieldOrNull(FIELD_MESSAGE_ENCODING)
+    val encoding = node.stringFieldOrNull(FIELD_MESSAGE_ENCODING)?.takeIf { BarcodeMessageEncoding.of(it) != null }
     if (format == null || message == null || encoding == null) return null
     return Barcode(
         format = format,

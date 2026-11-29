@@ -75,6 +75,7 @@ public sealed interface MalformedReason {
 
     public data object MissingManifest : MalformedReason
 
+    /** `pass.json` does not decode, or the parser failed internally (it never throws). */
     public data object InvalidPassJson : MalformedReason
 
     public data object InvalidManifest : MalformedReason
@@ -102,6 +103,11 @@ public enum class ResourceLimit {
     ImagePixelCount,
     LocaleCount,
     InflatedSize,
+    NameLength,
+    ValueLength,
+    StringsEntryCount,
+    StringsSize,
+    CertificateCount,
 }
 
 public sealed interface UnsupportedReason {
@@ -176,6 +182,11 @@ public fun ParseResult.toFailureReason(): ParseFailureReason? =
                         ResourceLimit.ImagePixelCount -> ParseFailureReason.ImagePixelCountLimit
                         ResourceLimit.LocaleCount -> ParseFailureReason.LocaleCountLimit
                         ResourceLimit.InflatedSize -> ParseFailureReason.InflatedSizeLimit
+                        ResourceLimit.NameLength -> ParseFailureReason.NameLengthLimit
+                        ResourceLimit.ValueLength -> ParseFailureReason.ValueLengthLimit
+                        ResourceLimit.StringsEntryCount -> ParseFailureReason.StringsEntryCountLimit
+                        ResourceLimit.StringsSize -> ParseFailureReason.StringsSizeLimit
+                        ResourceLimit.CertificateCount -> ParseFailureReason.CertificateCountLimit
                     }
             }
         is ParseResult.Unsupported ->

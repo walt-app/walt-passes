@@ -47,7 +47,13 @@ internal class DefaultPassParser(private val config: ParserConfig) : PassParser 
     override fun parse(source: PassSource): ParseResult {
         val started = System.nanoTime()
         config.telemetryGuard.onParseStarted()
-        val outcome = runPipeline(source)
+        // Never throw, an OutOfMemoryError included: the caps should make one unreachable.
+        val outcome =
+            try {
+                runPipeline(source)
+            } catch (_: Throwable) {
+                PipelineOutcome(ParseResult.Malformed(MalformedReason.InvalidPassJson), 0L)
+            }
         emit(outcome, started)
         return outcome.result
     }
@@ -134,6 +140,7 @@ internal class DefaultPassParser(private val config: ParserConfig) : PassParser 
         return when (val r = verifySignature(signatureBytes, manifestBytes, config)) {
             is SignatureVerifyResult.Ok -> Phase.Continue(r.status)
             is SignatureVerifyResult.Failed -> Phase.Halt(ParseResult.Tampered(r.reason))
+            is SignatureVerifyResult.TooManyCertificates -> Phase.Halt(limitResult(ResourceLimit.CertificateCount))
         }
     }
 
@@ -147,12 +154,11 @@ internal class DefaultPassParser(private val config: ParserConfig) : PassParser 
                     val locale = lprojStringsLocaleOrNull(name) ?: return@mapNotNull null
                     locale to bytes
                 }
-        return if (stringsEntries.size > config.maxLocaleCount) {
-            Phase.Halt(
-                ParseResult.Malformed(MalformedReason.ResourceLimitExceeded(ResourceLimit.LocaleCount)),
-            )
-        } else {
-            parseStringsEntries(stringsEntries)
+        return when {
+            stringsEntries.size > config.maxLocaleCount -> Phase.Halt(limitResult(ResourceLimit.LocaleCount))
+            stringsEntries.any { it.first.length > config.maxNameChars } ->
+                Phase.Halt(limitResult(ResourceLimit.NameLength))
+            else -> parseStringsEntries(stringsEntries)
         }
     }
 
@@ -163,11 +169,16 @@ internal class DefaultPassParser(private val config: ParserConfig) : PassParser 
     private fun parseStringsEntries(stringsEntries: List<Pair<String, ByteArray>>): Phase<ParsedLocales> {
         val map = LinkedHashMap<PassLocale, LocalizedStrings>(stringsEntries.size)
         var dropped = 0
+        var chars = 0L
         var failure: ParseResult? = null
         for ((locale, bytes) in stringsEntries) {
             if (failure != null) break
             when (val r = parseStrings(bytes, config)) {
-                is StringsResult.Ok -> map[PassLocale(locale)] = r.strings
+                is StringsResult.Ok -> {
+                    map[PassLocale(locale)] = r.strings
+                    chars += r.strings.textChars()
+                    if (chars > config.maxStringsChars) failure = limitResult(ResourceLimit.StringsSize)
+                }
                 is StringsResult.Failed -> {
                     failure = stringsFailureHaltOrNull(r.failure)
                     dropped++
@@ -336,17 +347,24 @@ private fun passJsonFailureToResult(failure: PassJsonFailure): ParseResult =
             ParseResult.Malformed(MalformedReason.ResourceLimitExceeded(ResourceLimit.JsonDepth))
         is PassJsonFailure.JsonStringTooLong ->
             ParseResult.Malformed(MalformedReason.ResourceLimitExceeded(ResourceLimit.JsonStringSize))
+        is PassJsonFailure.TextTooLong -> limitResult(failure.limit)
         is PassJsonFailure.UnknownFormatVersion ->
             ParseResult.Unsupported(UnsupportedReason.FormatVersion(failure.version))
         is PassJsonFailure.UnknownPassStyle ->
             ParseResult.Unsupported(UnsupportedReason.UnknownPassStyle(failure.raw))
     }
 
+private fun limitResult(limit: ResourceLimit): ParseResult {
+    return ParseResult.Malformed(MalformedReason.ResourceLimitExceeded(limit))
+}
+
 /** The resource-limit trip still fails the pass; a structural failure only drops the locale. */
 private fun stringsFailureHaltOrNull(failure: StringsFailure): ParseResult? =
     when (failure) {
         is StringsFailure.ValueTooLong ->
             ParseResult.Malformed(MalformedReason.ResourceLimitExceeded(ResourceLimit.JsonStringSize))
+        is StringsFailure.TextTooLong -> limitResult(ResourceLimit.ValueLength)
+        is StringsFailure.TooManyEntries -> limitResult(ResourceLimit.StringsEntryCount)
         is StringsFailure.InvalidEncoding,
         is StringsFailure.UnterminatedString,
         is StringsFailure.UnterminatedComment,

@@ -195,14 +195,19 @@ class PublicApiSurfaceTest {
 
     @Test
     fun passUpdateRejectedKindCoversTheDocumentedArms() {
-        // LabelTooLong: ADR 0007 D2 rename cap. ArchiveEmpty / ArchiveOversized: the
-        // upsert archive cap (wpass-59i.1). Adding a cap requires a new arm here, which
-        // forces a deliberate edit and a matching change in PassRejected handling.
+        // One arm per cap (rename label, archive, stored text); a new cap must add one here
+        // and in PassRejected handling.
         assertThat(PassUpdateRejectedKind.entries.map { it.name }).containsExactly(
             "LabelTooLong",
             "ArchiveEmpty",
             "ArchiveOversized",
+            "TextOversized",
         ).inOrder()
+    }
+
+    @Test
+    fun passTextBoundsIsFourMebibytes() {
+        assertThat(PassTextBounds.MAX_ENCODED_BYTES).isEqualTo(4L * 1024 * 1024)
     }
 
     @Test

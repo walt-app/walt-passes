@@ -176,12 +176,21 @@ class PassEncoderTest {
                 ResourceLimit.ImagePixelCount to (withImage(pass, giant) to ParserConfig()),
                 ResourceLimit.LocaleCount to (pass to ParserConfig(maxLocaleCount = 1)),
                 ResourceLimit.InflatedSize to (pass to ParserConfig(maxInflatedBytes = 64)),
+                ResourceLimit.NameLength to (pass.copy(organizationName = "x".repeat(257)) to ParserConfig()),
+                ResourceLimit.NameLength to (withStringsValue(pass, "y", tag = "t".repeat(257)) to ParserConfig()),
+                ResourceLimit.ValueLength to (withBackValue(pass, "v".repeat(8 * 1024 + 1)) to ParserConfig()),
+                ResourceLimit.ValueLength to (withStringsValue(pass, "y".repeat(8 * 1024 + 1)) to ParserConfig()),
+                ResourceLimit.StringsEntryCount to (withStringsValue(pass, "y") to ParserConfig(maxStringsEntries = 0)),
+                ResourceLimit.StringsSize to
+                    (withStringsValue(pass, "y".repeat(10)) to ParserConfig(maxStringsChars = 10)),
             )
         for ((limit, input) in cases) {
             val (candidate, config) = input
             assertThat(PassEncoder.encode(candidate, config)).isEqualTo(PassEncodeResult.LimitExceeded(limit))
         }
-        assertThat(ResourceLimit.entries).containsExactlyElementsIn(cases.map { it.first }.toSet())
+        // No signature is written, so the certificate cap cannot trip here.
+        assertThat(ResourceLimit.entries - ResourceLimit.CertificateCount)
+            .containsExactlyElementsIn(cases.map { it.first }.toSet())
     }
 
     @Test
@@ -193,10 +202,16 @@ class PassEncoderTest {
         assertThat(result).isInstanceOf(ParseResult.Success::class.java)
     }
 
+    private fun withBackValue(
+        pass: Pass,
+        value: String,
+    ): Pass = pass.copy(backFields = listOf(PassField(key = "k", label = null, value = value)))
+
     private fun withStringsValue(
         pass: Pass,
         value: String,
-    ): Pass = pass.copy(locales = mapOf(PassLocale("en") to LocalizedStrings(mapOf("k" to value))))
+        tag: String = "en",
+    ): Pass = pass.copy(locales = mapOf(PassLocale(tag) to LocalizedStrings(mapOf("k" to value))))
 
     private fun withImage(
         pass: Pass,

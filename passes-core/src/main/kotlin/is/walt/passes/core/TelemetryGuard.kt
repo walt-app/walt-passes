@@ -83,20 +83,8 @@ public enum class ParseFailureKind {
 }
 
 /**
- * Telemetry-safe flattening of every [ParseResult] failure-reason arm. Mirrors the sealed
- * arms of [TamperReason], [MalformedReason], and [UnsupportedReason] (and the eight
- * [ResourceLimit] sub-buckets that lift out of [MalformedReason.ResourceLimitExceeded]).
- *
- * Lives as an enum, not a String, so the same structural-restriction discipline that
- * [ParseFailedEvent] enforced on `outcome` extends to the reason: a consumer cannot smuggle
- * a pass field, filename, or BC exception message through this dimension. The data carried
- * by data-class arms (e.g. [UnsupportedReason.UnknownPassStyle.raw],
- * [UnsupportedReason.FormatVersion.version]) is intentionally dropped — telemetry sees only
- * the failure shape, never user-supplied content.
- *
- * Adding a new sealed arm to [ParseResult]'s reasons without extending this enum produces a
- * compile error inside [toFailureReason], the same drift-detector pattern used by
- * [toFailureKind].
+ * One value per failure arm and per [ResourceLimit], with no arm payload, so telemetry never carries pass
+ * content; [toFailureReason]'s exhaustive `when` makes a new arm without a value a compile error.
  */
 public enum class ParseFailureReason {
     // TamperReason arms.
@@ -125,6 +113,11 @@ public enum class ParseFailureReason {
     ImagePixelCountLimit,
     LocaleCountLimit,
     InflatedSizeLimit,
+    NameLengthLimit,
+    ValueLengthLimit,
+    StringsEntryCountLimit,
+    StringsSizeLimit,
+    CertificateCountLimit,
 
     // UnsupportedReason arms.
     UnsupportedFormatVersion,
@@ -133,12 +126,8 @@ public enum class ParseFailureReason {
 }
 
 /**
- * Maps a [ParseFailureReason] to its enclosing [ParseFailureKind] bucket. Encodes the 22→4
- * narrowing that exists implicitly across [toFailureReason] / [toFailureKind] so that the
- * cross-field invariant on [ParseFailedEvent] (`reason ∈ buckets-of(outcome)`) is checkable
- * in code rather than enforced by convention. Adding a new [ParseFailureReason] arm without
- * a bucket here is a compile error, the same drift-detector pattern used by [toFailureKind]
- * and [toFailureReason].
+ * The [ParseFailureKind] bucket of this reason, so [ParseFailedEvent] can check `reason` against `outcome`.
+ * The exhaustive `when` makes a reason without a bucket a compile error.
  */
 public fun ParseFailureReason.toKind(): ParseFailureKind =
     when (this) {
@@ -165,6 +154,11 @@ public fun ParseFailureReason.toKind(): ParseFailureKind =
         ParseFailureReason.ImagePixelCountLimit,
         ParseFailureReason.LocaleCountLimit,
         ParseFailureReason.InflatedSizeLimit,
+        ParseFailureReason.NameLengthLimit,
+        ParseFailureReason.ValueLengthLimit,
+        ParseFailureReason.StringsEntryCountLimit,
+        ParseFailureReason.StringsSizeLimit,
+        ParseFailureReason.CertificateCountLimit,
         -> ParseFailureKind.ResourceLimitExceeded
 
         ParseFailureReason.UnsupportedFormatVersion,

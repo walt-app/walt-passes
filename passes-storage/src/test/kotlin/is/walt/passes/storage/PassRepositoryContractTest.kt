@@ -16,6 +16,7 @@ import `is`.walt.passes.core.PassField
 import `is`.walt.passes.core.PassFields
 import `is`.walt.passes.core.PassInstant
 import `is`.walt.passes.core.PassLocale
+import `is`.walt.passes.core.ParserConfig
 import `is`.walt.passes.core.PassType
 import `is`.walt.passes.core.ScannableCard
 import `is`.walt.passes.core.ScannableFormat
@@ -26,6 +27,7 @@ import `is`.walt.passes.storage.internal.DocumentDeleteOutcome
 import `is`.walt.passes.storage.internal.DocumentInsertOutcome
 import `is`.walt.passes.storage.internal.DocumentInsertRequest
 import `is`.walt.passes.storage.internal.DocumentStore
+import `is`.walt.passes.storage.internal.PassJsonCodec
 import `is`.walt.passes.storage.internal.PassStore
 import `is`.walt.passes.storage.internal.ScannableCardDeleteOutcome
 import `is`.walt.passes.storage.internal.ScannableCardInsertOutcome
@@ -702,6 +704,57 @@ class PassRepositoryContractTest {
     }
 
     @Test
+    fun upsertRejectsAPassWhoseEncodedTextIsOverTheBudgetBeforeWritingAnything() = runTest {
+        val store = FakePassStore()
+        val telemetry = RecordingGuard()
+        val repo = newRepo(store, telemetry)
+
+        // Within every parser cap, but each control character encodes as six JSON bytes.
+        val result = repo.upsert(passWithStringsText('\u0001'), SignatureStatus.SelfSigned, sampleArchive())
+
+        check(result is StorageResult.Failure)
+        assertThat(result.error).isEqualTo(StorageError.PassRejected(PassUpdateRejectedKind.TextOversized))
+        assertThat(store.listSummaries()).isEmpty()
+        assertThat(store.archiveCount).isEqualTo(0)
+        assertThat(telemetry.events).containsExactly("init:StrongBox", "pass-rejected:TextOversized").inOrder()
+    }
+
+    @Test
+    fun upsertAcceptsAFullStringsBudgetOfPlainText() = runTest {
+        val repo = newRepo(FakePassStore())
+
+        val result = repo.upsert(passWithStringsText('x'), SignatureStatus.SelfSigned, sampleArchive())
+
+        check(result is StorageResult.Success)
+    }
+
+    @Test
+    fun theTextCeilingIsInclusiveAndAppliesToBothUpsertForms() = runTest {
+        val repo = newRepo(FakePassStore())
+        fun withValue(length: Long) =
+            samplePass(serial = "S1")
+                .copy(locales = mapOf(PassLocale("en") to LocalizedStrings(mapOf("k" to "x".repeat(length.toInt())))))
+        val room = PassTextBounds.MAX_ENCODED_BYTES - PassJsonCodec.encodedTextBytes(withValue(0))
+        assertThat(PassJsonCodec.encodedTextBytes(withValue(room))).isEqualTo(PassTextBounds.MAX_ENCODED_BYTES)
+
+        check(repo.upsert(withValue(room), SignatureStatus.SelfSigned, sampleArchive()) is StorageResult.Success)
+        val over = StorageError.PassRejected(PassUpdateRejectedKind.TextOversized)
+        val viaArchive = repo.upsert(withValue(room + 1), SignatureStatus.SelfSigned, sampleArchive())
+        assertThat((viaArchive as StorageResult.Failure).error).isEqualTo(over)
+        @Suppress("DEPRECATION")
+        val legacy = repo.upsert(withValue(room + 1), SignatureStatus.SelfSigned)
+        assertThat((legacy as StorageResult.Failure).error).isEqualTo(over)
+    }
+
+    @Test
+    fun theTextCeilingCountsLocaleTags() {
+        fun withTag(tag: String) =
+            samplePass(serial = "S1").copy(locales = mapOf(PassLocale(tag) to LocalizedStrings(mapOf("k" to "v"))))
+        val long = PassJsonCodec.encodedTextBytes(withTag("t".repeat(300)))
+        assertThat(long - PassJsonCodec.encodedTextBytes(withTag("t"))).isEqualTo(299L)
+    }
+
+    @Test
     fun deleteDropsTheRetainedArchiveWithThePass() = runTest {
         val store = FakePassStore()
         val repo = newRepo(store)
@@ -998,6 +1051,14 @@ class PassRepositoryContractTest {
             updatedAt = PassInstant(updatedAt),
             userLabel = userLabel,
         )
+
+        /** One locale filled to the parser's per-pass `.strings` budget with values of [c]. */
+        fun passWithStringsText(c: Char): Pass {
+            val value = c.toString().repeat(ParserConfig.DEFAULT_MAX_VALUE_CHARS)
+            val count = ParserConfig.DEFAULT_MAX_STRINGS_CHARS / (ParserConfig.DEFAULT_MAX_VALUE_CHARS + 4)
+            val entries = (0 until count).associate { "k%03d".format(it) to value }
+            return samplePass(serial = "S1").copy(locales = mapOf(PassLocale("en") to LocalizedStrings(entries)))
+        }
 
         fun samplePass(serial: String): Pass = Pass(
             type = PassType.BoardingPass,

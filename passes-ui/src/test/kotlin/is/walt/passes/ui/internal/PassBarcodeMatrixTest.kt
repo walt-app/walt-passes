@@ -22,10 +22,11 @@ class PassBarcodeMatrixTest {
     }
 
     @Test
-    fun declaredNonLatinLegacyCharsetRoundTrips() {
-        for (format in TWO_DIMENSIONAL) {
-            val matrix = encode("Билет-42", "windows-1251", format)
-            assertWithMessage("$format").that(decode(matrix!!)).isEqualTo("Билет-42")
+    fun aCharsetOffTheKernelAllowlistIsRefusedEvenForAsciiText() {
+        for (format in TWO_DIMENSIONAL + BarcodeFormat.CODE_128) {
+            for (declared in listOf("windows-1251", "KOI8-R", "Shift_JIS", "GB18030")) {
+                assertWithMessage("$format $declared").that(encode("ABC-42", declared, format)).isNull()
+            }
         }
     }
 
@@ -42,9 +43,7 @@ class PassBarcodeMatrixTest {
     @Test
     fun charsetWithNoEciAssignmentIsRefusedWhenItsBytesDifferFromLatin1() {
         for (format in TWO_DIMENSIONAL) {
-            assertWithMessage("$format").that(encode("Билет-42", "KOI8-R", format)).isNull()
             assertWithMessage("$format").that(encode("abc", "UTF-16", format)).isNull()
-            assertWithMessage("$format ascii").that(encode("ABC-42", "KOI8-R", format)).isNotNull()
         }
     }
 

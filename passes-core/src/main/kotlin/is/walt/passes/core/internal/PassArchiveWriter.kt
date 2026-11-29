@@ -45,10 +45,12 @@ internal fun writePassArchive(
             PASS_JSON_FILE_NAME to members.getValue(PASS_JSON_FILE_NAME),
             MANIFEST_FILE_NAME to encodeManifest(members),
         ) + (members - PASS_JSON_FILE_NAME)
-    // Parser order, so the first limit named here is the first the parser would trip.
+    // Parser order, so the limit named is the one the parser trips; with several `.strings` caps
+    // broken at once the two may name different ones.
     val limit =
         entryLimit(ordered, config)
             ?: jsonLimit(members.getValue(PASS_JSON_FILE_NAME), config)
+            ?: passTextLimit(pass, config)
             ?: stringsLimit(pass, config)
             ?: imageLimit(pass, config)
     return limit?.let { PassEncodeResult.LimitExceeded(it) } ?: zipWithinArchiveCap(ordered, config)
@@ -97,8 +99,7 @@ private fun stringsLimit(
         }
     return when {
         pass.locales.size > config.maxLocaleCount -> ResourceLimit.LocaleCount
-        valueOver -> ResourceLimit.JsonStringSize
-        else -> null
+        else -> stringsTextLimit(pass.locales, config) ?: ResourceLimit.JsonStringSize.takeIf { valueOver }
     }
 }
 

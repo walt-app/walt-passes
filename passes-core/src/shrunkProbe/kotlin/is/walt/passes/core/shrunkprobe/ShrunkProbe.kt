@@ -31,5 +31,6 @@ public object ShrunkProbe {
         when (val result = verifySignature(signature, manifest, ParserConfig())) {
             is SignatureVerifyResult.Ok -> "Ok(${result.status})"
             is SignatureVerifyResult.Failed -> "Failed(${result.reason})"
+            SignatureVerifyResult.TooManyCertificates -> "TooManyCertificates"
         }
 }
