@@ -16,13 +16,8 @@ import `is`.walt.passes.isolation.IsolatedWorkerSessionFactory
  * so `unbindService` and the fd close run whether the decode succeeded, was rejected, or
  * threw.
  *
- * Trust-claim posture (wpass-zrt.2): the hostile image's bytes never enter this — the
- * caller's main — process. Unlike the PDF importer, which materializes and header-sniffs
- * bytes in the main process before binding, the decoder opens a [ParcelFileDescriptor] for
- * the source and passes *that* across the bind. The bytes are read only inside the sandbox,
- * where the bounded-decode caps (wpass-zrt.3) and ZXing decode (wpass-zrt.4) will run. That
- * is why this rides only the facade's bind-session half and not its memfd `PfdFactory`:
- * there is nothing to materialize here.
+ * This class reads no image bytes: it hands the worker a descriptor, and the bounded decode and ZXing run there.
+ * A caller that passes a descriptor over bytes it already read, as the document importer does, holds them itself.
  *
  * Seams are folded into [Deps] so unit tests exercise the orchestration without a live bind
  * or a real `ContentResolver`; production callers never construct [Deps] because the public

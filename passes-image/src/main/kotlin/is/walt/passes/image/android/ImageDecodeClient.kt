@@ -25,9 +25,8 @@ import kotlinx.coroutines.withContext
  * is expected to take the [ImageDecodeBinder] interface, never this concrete type — same
  * discipline as `passes-pdf`'s `PdfRendererClient`.
  *
- * Failure-mode posture mirrors `passes-barcode`'s `BarcodeDecodeClient` (the harder line than
- * `passes-pdf`'s fail-fast client, because the reply's sender is the isolated decode process,
- * which this feature's threat model assumes may be compromised):
+ * Failure-mode posture mirrors `passes-barcode`'s `BarcodeDecodeClient` (the reply's sender is
+ * the isolated decode process, which this feature's threat model assumes may be compromised):
  *
  *  - A [RemoteException] from [IBinder.transact] (the decode process went away, e.g. killed by
  *    the watchdog) folds to [ImageDecodeRejectedKind.DecoderUnavailable].

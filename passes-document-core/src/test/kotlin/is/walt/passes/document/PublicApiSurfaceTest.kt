@@ -4,14 +4,8 @@ import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
 /**
- * Locks the public API surface of `passes-document-core`. There is no renderer or import implementation
- * yet (those land in wpass-5v9 / wpass-pdf.renderer-service); these tests target two things:
- *
- *  1. Drift detection — every sealed arm and enum value referenced by the import contract is
- *     reachable from a test. Removing an arm fails compilation; adding one without updating
- *     the [DocumentRejectedKind] enum fails compilation in the consumer-side `when`s.
- *  2. Default-policy locks — [PdfImportConfig] defaults encode ADR 0005 D7 (25 MB / 10 pages
- *     / 5 s); flipping a default is a deliberate, test-breaking change.
+ * Locks the public API surface of `passes-document-core`: every sealed arm and enum value the import contract
+ * names is reached from a test, and the [PdfImportConfig] defaults (ADR 0005 D7) are pinned.
  */
 class PublicApiSurfaceTest {
     @Test

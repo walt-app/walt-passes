@@ -1,19 +1,8 @@
 package `is`.walt.passes.core.internal
 
 /**
- * Outcome of running [verifyManifest] over the entries map produced by [extractSafely].
- * Internal only: the parser-glue bead lifts a [Failed] into the right
- * [`is`.walt.passes.core.ParseResult] arm. The arm split is finer-grained than the
- * frozen public [`is`.walt.passes.core.MalformedReason] surface so that follow-up bead
- * `wpass-n6g` (dedicated `MalformedReason` arms) and `wpass-dw2` (signature
- * verification) can route each failure shape independently without re-deriving it from
- * a stringy reason.
- *
- * [Ok.manifestBytes] are returned verbatim from `entries["manifest.json"]` so the
- * signature bead can hash the exact bytes the PKCS#7 envelope was constructed over.
- * Re-reading the entry from the map there would work today but couples the signature
- * step to the entries map's lifetime; returning the bytes here makes the contract
- * explicit and lets the parser-glue bead drop the entries map sooner.
+ * Outcome of [verifyManifest]. [DefaultPassParser] maps a [Failed] to a [`is`.walt.passes.core.ParseResult] arm
+ * and hands [Ok.manifestBytes], the exact bytes the signature covers, to [verifySignature].
  */
 internal sealed interface ManifestVerifyResult {
     data class Ok(val manifestBytes: ByteArray) : ManifestVerifyResult {
@@ -35,16 +24,15 @@ internal sealed interface ManifestVerifyResult {
  * trust / structural axis that [`is`.walt.passes.core.ParseResult] uses:
  *
  *  - [HashMismatch] is a tampering signal — the archive is structurally valid but a
- *    file's contents do not match the SHA-1 declared in `manifest.json`. The parser-glue
- *    bead routes this to [`is`.walt.passes.core.ParseResult.Tampered] with
+ *    file's contents do not match the SHA-1 declared in `manifest.json`. [DefaultPassParser]
+ *    routes this to [`is`.walt.passes.core.ParseResult.Tampered] with
  *    [`is`.walt.passes.core.TamperReason.FileHashMismatch].
  *  - Every other arm is structural malformedness — bad JSON, wrong shape, declared file
  *    not present, archive file not declared, an entry redeclaring `signature` (which by
  *    spec cannot self-reference because it signs the manifest). All route to
- *    [`is`.walt.passes.core.ParseResult.Malformed]; the dedicated
- *    [`is`.walt.passes.core.MalformedReason] arms land in `wpass-n6g`. Until then they
- *    collapse onto [`is`.walt.passes.core.MalformedReason.MissingManifest] /
- *    [`is`.walt.passes.core.MalformedReason.InvalidManifest] at the parser-glue layer.
+ *    [`is`.walt.passes.core.ParseResult.Malformed]: [Missing] as
+ *    [`is`.walt.passes.core.MalformedReason.MissingManifest], the rest as
+ *    [`is`.walt.passes.core.MalformedReason.InvalidManifest].
  *
  * Critically: hash mismatches are NEVER coalesced with structural malformedness. The
  * trust UI must surface tampering as a security event, not as "your file is broken".

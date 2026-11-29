@@ -4,7 +4,7 @@ import `is`.walt.passes.core.MalformedReason
 
 /**
  * Outcome of running [extractSafely] over a [`is`.walt.passes.core.PassSource]. Internal
- * only: the parser-glue bead lifts a [Failure] into
+ * only: [DefaultPassParser] lifts a [Failure] into
  * [`is`.walt.passes.core.ParseResult.Malformed]. Surfacing this type to consumers would
  * expand the public API beyond what ADR 0001 fixes.
  */

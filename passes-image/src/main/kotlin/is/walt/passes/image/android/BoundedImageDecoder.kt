@@ -18,8 +18,8 @@ import android.content.Context
 public interface BoundedImageDecoder {
     /**
      * Decode the image behind [source] to an ARGB_8888 raster bounded to fit within
-     * [maxWidthPx] x [maxHeightPx], returned read-only over `SharedMemory`. The isolated
-     * decode process is torn down before this method returns, regardless of outcome. The
+     * [maxWidthPx] x [maxHeightPx], returned read-only over `SharedMemory`. The bind to the
+     * decode worker is released before this method returns, regardless of outcome. The
      * caller retains ownership of [source] and is responsible for closing any
      * [android.os.ParcelFileDescriptor] it holds.
      */

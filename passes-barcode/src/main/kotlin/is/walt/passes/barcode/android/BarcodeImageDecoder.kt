@@ -16,9 +16,6 @@ import `is`.walt.passes.core.BarcodeDecodeResult
  * The facade returns no `Bitmap` and no source bytes, and does not classify or validate the
  * payload — the consumer routes the returned payload through `passes-core`'s
  * `QrPayloadClassifier` and `ScannableCardInputValidator`.
- *
- * The isolated decode service and its plumbing land in wpass-zrt.2–.4; this interface and its
- * result contract ([BarcodeDecodeResult]) are the surface those beads fill in behind.
  */
 public interface BarcodeImageDecoder {
     /**
@@ -26,8 +23,8 @@ public interface BarcodeImageDecoder {
      * [BarcodeDecodeResult.DecodedBarcode] on success, [BarcodeDecodeResult.NoBarcodeFound]
      * when the image decoded but held no recognizable symbol, or
      * [BarcodeDecodeResult.DecodeFailed] folded onto a
-     * [is.walt.passes.core.DecodeFailureReason] at the first failing step. The isolated
-     * decode process is torn down before this method returns, regardless of outcome.
+     * [is.walt.passes.core.DecodeFailureReason] at the first failing step. The bind to the
+     * decode worker is released before this method returns, regardless of outcome.
      *
      * The caller retains ownership of [source] and is responsible for closing any
      * [ParcelFileDescriptor][android.os.ParcelFileDescriptor] it holds.

@@ -14,20 +14,19 @@ import kotlin.coroutines.cancellation.CancellationException
  * The isolated-process decode service (wpass-zrt.2) — THE security gate for hostile-image
  * decoding. Declared in this module's manifest with `android:isolatedProcess="true"`,
  * `android:exported="false"`, and zero `uses-permission` entries, it runs under an isolated
- * UID with no INTERNET, no storage, no clipboard, no Keystore, no DPAN/card material — and
- * cannot reach any of them even after a codec compromise (the contractual go/no-go boundary
- * inherited from walt-android wlt-58a.1). A decoder use-after-free here brings down this
- * process, not the wallet, and the isolated sandbox guarantees the compromised process has
- * nothing useful to reach for in the moment before it dies.
+ * UID with no INTERNET, no storage, no clipboard, no Keystore, no card material, and
+ * cannot reach any of them even after a codec compromise. A decoder use-after-free here is in
+ * this process, not the wallet. A compromised decoder can still see, and forge the result for,
+ * later images while it stays bound (`SECURITY.md`, Known residuals).
  *
  * The service exposes exactly one binder transaction ([BarcodeDecodeBinder.decode]); there
  * is intentionally no method to extract a `Bitmap`, the source bytes, or image metadata.
  * [BarcodeDecodeBinderSurfaceTest] asserts the surface by reflection.
  *
  * The image reaches this process only as a [ParcelFileDescriptor] handed across the bind by
- * the shared `passes-isolation` facade — never as a path (an isolated UID has no filesystem
- * to wander) and never through the caller's main-process heap. The bytes are read only
- * here, inside the sandbox.
+ * the shared `passes-isolation` facade, never as a path (an isolated UID has no filesystem
+ * to wander). It is decoded only here; a caller may already hold the bytes, as the document
+ * importer does.
  *
  * The decode itself runs in two composed steps (see [doDecode]): the bounded codec decode
  * (wpass-zrt.3) caps file size, container format, and canvas dimensions before the platform

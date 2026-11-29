@@ -17,8 +17,7 @@ import org.junit.Test
  * `when` so that adding or removing an arm forces a compile-time conversation.
  *
  * Implementation behavior (SQLCipher round-trip, Keystore wrapping, Auto Backup
- * exclusion) is exercised by the implementation bead's instrumentation tests; this file
- * stays JVM-only.
+ * exclusion) is exercised by the instrumentation tests; this file stays JVM-only.
  */
 class PublicApiSurfaceTest {
 

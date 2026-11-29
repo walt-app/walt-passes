@@ -12,9 +12,8 @@ package `is`.walt.passes.storage
  */
 public interface PassKeyProvider {
     /**
-     * Returns the 32-byte raw database key. Implementations MUST zero out any local
-     * buffers holding the key bytes after returning; SQLCipher takes ownership of the
-     * returned array internally.
+     * Returns the 32-byte raw database key. Implementations MUST zero any other buffer holding the
+     * key bytes; the store keeps its own copy while it is open ([DatabaseKey.copyForRetainedConsumer]).
      *
      * Returns [StorageError.KeyUnavailable] if the envelope is gone or Keystore refuses the master
      * key, [StorageError.KeyUnwrapFailed] if the stored envelope is damaged or does not unwrap.

@@ -5,11 +5,11 @@
 
   ZERO uses-permission entries by design. The service runs in an isolated process and
   inherits no app permissions: no INTERNET, no storage, no clipboard, no anything. A
-  PDFium use-after-free here brings down the renderer process, not the wallet, and the
-  isolated-uid sandbox guarantees the compromised process has nothing useful to reach
-  for. Adding a uses-permission entry to this manifest is a security-policy change
-  requiring re-review; ManifestPermissionsTest pins the invariant from a unit test, and
-  CI lint mirrors it from outside.
+  PDFium use-after-free here is in the renderer process, not the wallet. A compromised
+  renderer can still see, and forge the output for, later documents while it stays bound
+  (SECURITY.md, Known residuals). Adding a uses-permission entry to this manifest is a
+  security-policy change requiring re-review; ManifestPermissionsTest pins the invariant
+  from a unit test.
 
   android:isolatedProcess="true" is the load-bearing bit. android:exported="false"
   prevents external apps from binding even if walt-android were ever to ship a debug

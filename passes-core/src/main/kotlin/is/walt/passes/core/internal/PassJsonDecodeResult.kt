@@ -5,15 +5,14 @@ import `is`.walt.passes.core.ResourceLimit
 
 /**
  * Outcome of running [decodePassJson] over the entries map produced by [extractSafely].
- * Internal only: the parser-glue bead lifts a [Failed] into the right
+ * Internal only: [DefaultPassParser] lifts a [Failed] into the right
  * [`is`.walt.passes.core.ParseResult] arm. The arm split on [PassJsonFailure] is finer
  * than the public surface so each failure routes independently — see [PassJsonFailure]
  * for the routing rationale.
  *
  * [Ok.pass] is constructed with `images = emptyMap()` and `locales = emptyMap()` —
- * pass.json carries no image bytes and no per-locale `.strings` files. The parser-glue
- * bead populates those at the same layer that owns image bounding and `.strings`
- * parsing.
+ * pass.json carries no image bytes and no per-locale `.strings` files. [DefaultPassParser]
+ * populates those.
  */
 internal sealed interface PassJsonDecodeResult {
     data class Ok(val pass: Pass) : PassJsonDecodeResult
@@ -24,7 +23,7 @@ internal sealed interface PassJsonDecodeResult {
 /**
  * Why [decodePassJson] rejected a `pass.json` payload. Arms are deliberately finer-
  * grained than the public [`is`.walt.passes.core.MalformedReason] /
- * [`is`.walt.passes.core.UnsupportedReason] surface so the parser-glue bead can route
+ * [`is`.walt.passes.core.UnsupportedReason] surface so [DefaultPassParser] can route
  * each failure independently without re-deriving it from a stringy reason once the
  * bytes have been discarded — in particular, the resource-limit arms surface which
  * [`is`.walt.passes.core.ResourceLimit] tripped, and the unsupported arms stay out of
@@ -61,8 +60,7 @@ internal sealed interface PassJsonFailure {
 
     /**
      * `formatVersion` is not `1`. [version] is `0` if `formatVersion` was missing or
-     * non-integer; the parser-glue bead can choose to coalesce that onto
-     * `InvalidPassJson` if the UI calls for it.
+     * non-integer; [DefaultPassParser] reports that too as an unsupported format version.
      */
     data class UnknownFormatVersion(val version: Int) : PassJsonFailure
 

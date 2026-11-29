@@ -22,16 +22,8 @@ import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Android-only `PassKeyProvider`. Owns the master AES-256 key in Android Keystore (StrongBox
- * preferred, TEE fallback, software last) and the AES-GCM-wrapped 32-byte database key it
- * produces.
- *
- * The master key is non-exportable by Keystore design; the wrapping construction is the
- * bridge between "key never leaves hardware" and "SQLCipher needs raw bytes for its page-key
- * derivation." The unwrapped database key is held in process memory only inside the
- * [DatabaseKey] returned here; [DatabaseKey.withBytes] zeros its internal buffer on return.
- *
- * The constructor is internal; the only construction path is [create].
+ * Android-only `PassKeyProvider`: a Keystore AES-256 master key ([keyBacking] says how it is backed) wraps the
+ * database key. The master key stays in Keystore; the raw database key is in process memory while the store is open.
  */
 public class AndroidKeystorePassKeyProvider internal constructor(
     private val masterKey: SecretKey,

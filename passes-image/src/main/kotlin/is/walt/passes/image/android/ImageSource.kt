@@ -12,10 +12,9 @@ import android.os.ParcelFileDescriptor
  * consumer wires) or a [ParcelFileDescriptor] the consumer has already opened.
  *
  * There is intentionally no `Path` / `File` / `ByteArray` arm. A path arm would let a future
- * contributor route bytes from disk-cached locations the consumer never intended; a `ByteArray`
- * arm would mean the hostile image had already been pulled into the caller's main-process heap
- * before reaching the sandbox, defeating the whole isolation point. The image crosses to the
- * decode process only as a file descriptor.
+ * contributor route bytes from disk-cached locations the consumer never intended; a caller
+ * that already holds the bytes wraps them in a memfd (`passes-isolation`'s `PfdFactory`). The
+ * image crosses to the decode process only as a file descriptor.
  *
  * Ownership: the caller retains ownership of the [ContentResolver], the [Uri], and any
  * [ParcelFileDescriptor] passed in. The decoder reads from these but does not close them;

@@ -21,7 +21,7 @@ import kotlin.time.TimeSource
  *
  * Lives here, Bitmap-free in `passes-barcode-core`, so ONE decode implementation backs both the
  * isolated still-image path (`passes-barcode`'s `Bitmap → RGBLuminanceSource` adapter) and the
- * future in-process live-camera path (a YUV-frame adapter, wpass-7xo.5). The platform-image and
+ * in-process live-camera path ([decodeYPlane]). The platform-image and
  * camera glue stay in their Android modules; the symbol decode and its roster allowlist do not
  * fork.
  *

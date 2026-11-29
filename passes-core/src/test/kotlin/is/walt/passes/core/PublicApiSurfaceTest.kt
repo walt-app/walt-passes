@@ -5,18 +5,8 @@ import `is`.walt.passes.core.internal.SyntheticPkpass
 import org.junit.Test
 
 /**
- * Locks the public API surface of `passes-core`. There is no parser implementation yet, so
- * these tests target two things:
- *
- *  1. Drift detection — every sealed arm and enum value referenced by the parser contract is
- *     reachable from a test. Removing an arm fails compilation; adding one without updating
- *     the telemetry-flattened enums fails compilation in the production-side helper that the
- *     test exercises.
- *  2. Default-policy locks — [ParserConfig] defaults encode decision-wlt-0tn-q1's lenient
- *     trust posture; flipping a default is a deliberate, test-breaking change.
- *
- * Behavior tests of parsing, signature verification, and resource enforcement land with the
- * parser implementation bead.
+ * Locks the public API surface of `passes-core`: every sealed arm and enum value the parser contract names is
+ * reached from a test, and the [ParserConfig] defaults are pinned. Parser behaviour is tested in `PassParserTest`.
  */
 class PublicApiSurfaceTest {
     @Test

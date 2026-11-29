@@ -72,8 +72,7 @@ class PassJsonDecoderTest {
         // Field with no label / textAlignment defaults: label = null, alignment = Natural.
         assertThat(ok.pass.frontFields.secondary.single())
             .isEqualTo(PassField(key = "to", label = null, value = "JFK", textAlignment = TextAlignment.Natural))
-        // Images and locales are NOT this slice's responsibility — the parser-glue bead
-        // wires them in. Surfacing them empty is the load-bearing contract.
+        // Images and locales are not this slice's: DefaultPassParser fills them in.
         assertThat(ok.pass.images).isEmpty()
         assertThat(ok.pass.locales).isEmpty()
     }
