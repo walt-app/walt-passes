@@ -22,7 +22,7 @@ import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Android-only `PassKeyProvider`: a Keystore AES-256 master key ([keyBacking] says how it is backed) wraps the
+ * Android-only `PassKeyProvider`: a Keystore AES-256 master key ([keyBacking] reports the backing it detects) wraps the
  * database key. The master key stays in Keystore; the raw database key is in process memory while the store is open.
  */
 public class AndroidKeystorePassKeyProvider internal constructor(

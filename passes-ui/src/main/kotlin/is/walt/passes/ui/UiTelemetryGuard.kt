@@ -111,8 +111,7 @@ public interface UiTelemetryGuard {
     public fun onBarcodeCreateGateShown(kind: BarcodeCreateKind)
 
     /**
-     * The user confirmed the create-time gate. The sheet's `onConfirm`, where the consumer
-     * persists the card (`PassRepository.createScannableCard`), runs right after this event.
+     * The user confirmed the create-time gate. The sheet's `onConfirm` runs right after this event.
      */
     public fun onBarcodeCreateGateConfirmed(kind: BarcodeCreateKind)
 

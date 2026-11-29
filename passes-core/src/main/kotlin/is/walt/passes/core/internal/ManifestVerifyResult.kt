@@ -61,9 +61,8 @@ internal sealed interface ManifestFailure {
     /**
      * `manifest.json` declared an entry for `signature`. PKPASS forbids this — the
      * signature is the PKCS#7 envelope over the manifest itself, so a manifest entry
-     * for it cannot be self-consistent. Surfaced as a distinct arm so a future
-     * `wpass-n6g` arm or telemetry can flag the attack shape rather than burying it
-     * in a generic "invalid manifest".
+     * for it cannot be self-consistent. [DefaultPassParser] reports it as
+     * [`is`.walt.passes.core.MalformedReason.InvalidManifest], like the other shape failures.
      */
     data object SelfReferentialEntry : ManifestFailure
 

@@ -319,11 +319,8 @@ private fun computeArchiveBytes(
 private fun imageRoleForBasename(name: String): ImageRole? = ROLE_BY_BASENAME[name.lowercase()]
 
 /**
- * The hash-mismatch arm is the only manifest failure that constitutes tampering: the
- * archive is structurally valid, but a file's bytes differ from what the manifest
- * declared. Every other arm is structural malformedness collapsed onto
- * [MalformedReason.MissingManifest] / [MalformedReason.InvalidManifest] until
- * `wpass-n6g` lands dedicated arms for each shape.
+ * Only a hash mismatch is tampering: the archive is well-formed but a file's bytes differ from what the manifest
+ * declared. Every other arm is malformedness: [MalformedReason.MissingManifest] or [MalformedReason.InvalidManifest].
  */
 private fun manifestFailureToResult(failure: ManifestFailure): ParseResult =
     when (failure) {

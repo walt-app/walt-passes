@@ -25,8 +25,8 @@ import kotlin.coroutines.cancellation.CancellationException
  *
  * The image reaches this process only as a [ParcelFileDescriptor] handed across the bind by
  * the shared `passes-isolation` facade, never as a path (an isolated UID has no filesystem
- * to wander). It is decoded only here; a caller may already hold the bytes, as the document
- * importer does.
+ * to wander). The codec work happens here; a caller may already hold the bytes, as the
+ * document importer does.
  *
  * The decode itself runs in two composed steps (see [doDecode]): the bounded codec decode
  * (wpass-zrt.3) caps file size, container format, and canvas dimensions before the platform

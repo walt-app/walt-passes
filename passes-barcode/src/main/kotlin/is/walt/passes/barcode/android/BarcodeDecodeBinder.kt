@@ -20,8 +20,7 @@ import `is`.walt.passes.core.BarcodeDecodeResult
  *
  * The image arrives as a [ParcelFileDescriptor] rather than a path or a byte array. The
  * decode process never sees a filesystem path (it has none to wander to in an isolated
- * UID), and the bytes are read only inside the sandbox — the main process passes a
- * descriptor, never the image content.
+ * UID), and the codec work happens only inside the sandbox; a caller may already hold the bytes.
  *
  * PFD ownership: the caller retains ownership of the [ParcelFileDescriptor] it passed to
  * the facade. The binder duplicates the underlying fd on the way across; the decode

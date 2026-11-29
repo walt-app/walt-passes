@@ -23,10 +23,9 @@ import kotlin.coroutines.cancellation.CancellationException
  * [android.os.SharedMemory] — never the original image. [ImageDecodeBinderSurfaceTest] asserts
  * the surface by reflection.
  *
- * The image reaches this process only as a [ParcelFileDescriptor] handed across the bind by
- * the shared `passes-isolation` facade, never as a path (an isolated UID has no filesystem to
- * wander). It is decoded only here; a caller may already hold the bytes, as the document
- * importer does.
+ * The image reaches this process only as a [ParcelFileDescriptor] handed across the bind,
+ * never as a path (an isolated UID has no filesystem to wander). The codec work happens here;
+ * a caller may already hold the bytes, as the document importer does.
  *
  * Unlike `PdfRendererService` there is no SDK-34 floor: the decode rests on `ImageDecoder`
  * (API 28, the repo-wide `minSdk`) rather than the Mainline PDFium reachable through

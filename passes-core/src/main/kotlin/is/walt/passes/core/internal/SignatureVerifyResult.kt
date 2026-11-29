@@ -6,8 +6,8 @@ import `is`.walt.passes.core.TamperReason
 /**
  * Outcome of running [verifySignature] over a detached PKCS#7 / CMS signature blob and
  * the manifest bytes it claims to sign. Internal only: [DefaultPassParser] lifts a
- * [Failed] into the right [`is`.walt.passes.core.ParseResult] arm and an [Ok] into
- * [`is`.walt.passes.core.ParseResult.Success] with the contained [SignatureStatus].
+ * [Failed] into the right [`is`.walt.passes.core.ParseResult] arm, and carries an [Ok]'s
+ * [SignatureStatus] into [`is`.walt.passes.core.ParseResult.Success] if the later stages pass.
  *
  * Mirrors [ManifestVerifyResult]'s and [PassJsonDecodeResult]'s split. [Failed] carries
  * the public [TamperReason] arm directly, so a new policy outcome cannot bypass the trust UI.
