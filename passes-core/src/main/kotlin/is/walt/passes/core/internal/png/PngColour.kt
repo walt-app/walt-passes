@@ -42,7 +42,9 @@ internal fun plausibleRgb(
     val white = (0 until 3).map { row -> values[row] + values[row + 3] + values[row + 6] }
     val whiteIsD50 = (0 until 3).all { kotlin.math.abs(white[it] - D50[it]) <= WHITE_TOLERANCE }
     val columns = (0 until 3).map { values.subList(it * 3, it * 3 + 3).toDoubleArray() }
-    val invertible = bounded && whiteIsD50 && Matrix3.ofColumns(columns).inverse() != null
+    // A colorant with no luminance has no chromaticity, which the platform divides by.
+    val luminous = columns.all { it[1] > 0.0 && it.sum() > 0.0 }
+    val invertible = bounded && whiteIsD50 && luminous && Matrix3.ofColumns(columns).inverse() != null
     return if (invertible && transfer.isIncreasing()) PngColorSpace.Rgb(matrix, transfer) else null
 }
 

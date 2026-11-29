@@ -224,13 +224,13 @@ bytes were imported or stored under. No parameter loosens the first three.
   a table is read as sRGB's curve. The colour space comes, in the format's order, from
   a readable profile, else an sRGB chunk, else gAMA and cHRM, each of those two taking
   sRGB's value when missing or unusable, else sRGB. Numbers no display has are passed
-  over the same way: a matrix that is not finite, not invertible, has a value past 2
-  or does not map white to D50, and a curve the platform's own checks refuse or with a
-  gamma at or below 0, which the platform would read as an HDR curve. A PNG whose
-  header the format does not define, a palette image without a whole palette, and
-  image data that is missing, cut short, corrupt, asks for a dictionary or names an
-  undefined filter are refused as `Malformed`. No chunk's CRC is checked. The stored
-  bytes are not changed.
+  over the same way: a matrix that is not finite, not invertible, has a value past 2,
+  has a colorant with no luminance or does not map white to D50, and a curve the
+  platform's own checks refuse or with a gamma at or below 0 (the platform reads -2
+  and -3 as HDR curves). A PNG whose header the format does not define, a palette
+  image without a whole palette, and image data that is missing, cut short, corrupt,
+  asks for a dictionary or names an undefined filter are refused as `Malformed`. No
+  chunk's CRC is checked. The stored bytes are not changed.
 - **Source ceiling.** A PNG declaring more than 4096 x 4096 pixels of area
   (16,777,216, the parser's default `maxImagePixelCount`) is refused as `ExceedsArea`,
   interlaced or not, and so is one with a side over 65,535 px, which bounds the buffer
@@ -323,10 +323,11 @@ corruption. What a decode costs was measured only for the cases named here:
   keys for grey and RGB, palette transparency and an index past the palette; image
   data split into one-byte and empty chunks; the middle-pixel sampling and the output
   sizes the platform gives; the refusals from the header (not a PNG, over the ceiling,
-  over the side cap) and of malformed files (an undefined header, a missing or ragged
-  palette, an undefined filter, image data short, cut, corrupt or asking for a
-  dictionary, a chunk cut short before the image data); that nothing after the image
-  data is read and that metadata chunks are skipped; that every cut of a file and
+  over the side cap, an output too large for one array) and of malformed files (an
+  undefined header, a missing or ragged palette, an undefined filter, image data
+  short, cut, corrupt or asking for a dictionary, a chunk cut short before the image
+  data); that nothing after the image data is read, that metadata chunks are skipped
+  and that 10,000 chunks of other kinds are walked past; that every cut of a file and
   3,000 corrupted files each end in a result; and the premultiply rounding for every
   value and alpha. `PngHeaderTest` pins the header read.
 - `PngColorSpaceTest` pins the colour space: a readable profile first, then an sRGB

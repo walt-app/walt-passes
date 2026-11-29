@@ -36,7 +36,8 @@ class NoPlatformImageCodecTest {
         val PLATFORM_CODEC =
             Regex(
                 "\\b(ImageDecoder|BitmapFactory|BitmapRegionDecoder|decodeBounded|createFromStream|createFromPath|" +
-                    "BitmapDrawable|AnimatedImageDrawable|createWithData|createWithContentUri|createWithFilePath)\\b|" +
+                    "BitmapDrawable|AnimatedImageDrawable|createWithData|createWithContentUri|createWithFilePath|" +
+                    "createFromResourceStream|RoundedBitmapDrawableFactory)\\b|" +
                     "Movie\\.decode",
             )
     }

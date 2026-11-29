@@ -229,8 +229,8 @@ class BoundedImageDecodeInstrumentedTest {
         val palette = ByteArray(16 * 3) { (it * 37 + 11).toByte() }
         val alphas = ByteArray(10) { (it * 25).toByte() }
         val png =
-            samplePng(width = 37, height = 23, bitDepth = 4, colorType = PALETTE, palette = palette, transparency = alphas) {
-                x, y -> intArrayOf((x * 3 + y) % 16)
+            samplePng(37, 23, bitDepth = 4, colorType = PALETTE, palette = palette, transparency = alphas) { x, y ->
+                intArrayOf((x * 3 + y) % 16)
             }
 
         val (bitmap, rejection) = decoded(png, ImageRenderBounds.Default)
@@ -257,7 +257,9 @@ class BoundedImageDecodeInstrumentedTest {
 
         // Each rounds 16 bits to 8, and premultiplies, its own way.
         assertThat(rejection).isNull()
-        val differences = pixelsOf(bitmap!!).zip(pixelsOf(platform)) { a, b -> kotlin.math.abs((a.toInt() and 0xFF) - (b.toInt() and 0xFF)) }
+        assertThat(bitmap!!.width to bitmap.height).isEqualTo(platform.width to platform.height)
+        val ours = pixelsOf(bitmap).map { it.toInt() and 0xFF }
+        val differences = ours.zip(pixelsOf(platform).map { it.toInt() and 0xFF }) { a, b -> kotlin.math.abs(a - b) }
         assertThat(differences.max()).isAtMost(2)
     }
 
@@ -532,7 +534,10 @@ class BoundedImageDecodeInstrumentedTest {
 
     private fun packed(samples: List<Int>, bitDepth: Int): ByteArray {
         val bits = samples.flatMap { value -> (bitDepth - 1 downTo 0).map { value ushr it and 1 } }
-        return bits.chunked(8).map { byte -> byte.plus(List(8 - byte.size) { 0 }).fold(0) { acc, bit -> acc shl 1 or bit }.toByte() }.toByteArray()
+        return bits
+            .chunked(8)
+            .map { byte -> (byte + List(8 - byte.size) { 0 }).fold(0) { acc, bit -> acc shl 1 or bit }.toByte() }
+            .toByteArray()
     }
 
     // A valid all-black PNG, greyscale or RGB, streamed so a 16 MP fixture costs the test a few kilobytes.

@@ -143,6 +143,8 @@ class PngColorSpaceTest {
                 profile(curve = parametric(0, 0.0)),
                 profile(columns = DoubleArray(9)),
                 profile(columns = doubleArrayOf(0.48, 0.5, 0.41, 0.48, 0.5, 0.41, 0.0042, 0.0, 0.0049)),
+                // Red with no luminance: no chromaticity for the platform to divide by.
+                profile(columns = doubleArrayOf(0.0001, 0.0, 0.0, 0.5, 0.7, 0.1, 0.4641, 0.3, 0.7251)),
                 // sRGB's colorants left at D65, not adapted to D50.
                 profile(columns = SRGB_AT_D65),
                 profile(columns = DISPLAY_P3_D50.map { it * 3 }.toDoubleArray()),

@@ -1,5 +1,6 @@
 package `is`.walt.passes.core
 
+import `is`.walt.passes.core.internal.png.RGBA_BYTES
 import `is`.walt.passes.core.internal.png.Sampling
 import `is`.walt.passes.core.internal.png.decodeImage
 
@@ -13,7 +14,8 @@ public object PngDecoder {
 
     /**
      * Decodes [bytes] at their size divided by the smallest whole number that fits [maxWidthPx] x
-     * [maxHeightPx], keeping the middle pixel of each block. More than [maxSourcePixels] is refused from the header.
+     * [maxHeightPx], keeping the middle pixel of each block. More than [maxSourcePixels], or an output too large
+     * for one array, is refused from the header.
      */
     public fun decode(
         bytes: ByteArray,
@@ -31,7 +33,6 @@ public object PngDecoder {
         }
     }
 
-    // The output is held in one array, so its size is capped as well, for a caller that passes large limits.
     private fun PngHeader.exceedsCaps(
         maxWidthPx: Int,
         maxHeightPx: Int,
@@ -39,10 +40,8 @@ public object PngDecoder {
     ): Boolean {
         val sidesFit = width <= MAX_SIDE_PX && height <= MAX_SIDE_PX && !exceedsPixelCount(maxSourcePixels)
         val output = if (sidesFit) Sampling(width.toInt(), height.toInt(), maxWidthPx, maxHeightPx) else null
-        return output == null || output.outWidth.toLong() * output.outHeight * BYTES_PER_PIXEL > Int.MAX_VALUE
+        return output == null || output.outWidth.toLong() * output.outHeight * RGBA_BYTES > Int.MAX_VALUE
     }
-
-    private const val BYTES_PER_PIXEL = 4
 }
 
 public sealed interface PngDecodeResult {
