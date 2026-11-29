@@ -33,18 +33,32 @@ class WorkerInputInstrumentedTest {
 
         val descriptor = ready(factory.from(fileSource(), CAP))
 
-        assertThat(hasAllSeals(descriptor)).isTrue()
+        assertThat(isFullySealed(descriptor)).isTrue()
         assertThat(readBoundedBytes(descriptor, CAP)).isEqualTo(bytes)
     }
 
     @Test
-    fun sealedMemfdIsHandedOnWithoutACopy() {
+    fun memfdMadeInThisProcessIsHandedOnWithoutACopy() {
         assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
         val source = MemfdPfdFactory("worker-input-source").fromBytes(bytes).also(opened::add)
 
         val descriptor = ready(factory.from(source, CAP))
 
         assertThat(inode(descriptor)).isEqualTo(inode(source))
+    }
+
+    @Test
+    fun sealedMemfdFromAnotherProcessIsCopied() {
+        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+        val ours = MemfdPfdFactory("worker-input-source").fromBytes(bytes).also(opened::add)
+        // What a provider's sealed memfd looks like once it has crossed a binder: sealed, but a plain descriptor.
+        val arrived = ParcelFileDescriptor.dup(ours.fileDescriptor).also(opened::add)
+
+        val descriptor = ready(factory.from(arrived, CAP))
+
+        assertThat(inode(descriptor)).isNotEqualTo(inode(arrived))
+        assertThat(isFullySealed(descriptor)).isTrue()
+        assertThat(readBoundedBytes(descriptor, CAP)).isEqualTo(bytes)
     }
 
     @Test
@@ -57,7 +71,7 @@ class WorkerInputInstrumentedTest {
         val descriptor = ready(factory.from(near, CAP))
 
         assertThat(OsConstants.S_ISSOCK(Os.fstat(descriptor.fileDescriptor).st_mode)).isFalse()
-        assertThat(hasAllSeals(descriptor)).isTrue()
+        assertThat(isFullySealed(descriptor)).isTrue()
         assertThat(readBoundedBytes(descriptor, CAP)).isEqualTo(bytes)
     }
 
@@ -73,9 +87,21 @@ class WorkerInputInstrumentedTest {
 
     @Test
     fun pipeFeedDeliversEveryByteOfAPayloadLargerThanThePipeBuffer() {
-        val readEnd = pipeFedWith(bytes).also(opened::add)
+        val descriptor = ready(pipeFedWith(bytes))
 
-        assertThat(readBoundedBytes(readEnd, CAP)).isEqualTo(bytes)
+        assertThat(readBoundedBytes(descriptor, CAP)).isEqualTo(bytes)
+    }
+
+    @Test
+    fun closingTheInputEndsAPipeFeedNobodyReads() {
+        val (input, feeder) = pipeFeed(bytes)
+        // A worker that keeps its copy of the read end and never reads it.
+        input.descriptor.dup().also(opened::add)
+
+        input.close()
+        feeder.join(FEED_END_WAIT_MS)
+
+        assertThat(feeder.isAlive).isFalse()
     }
 
     @Test
@@ -83,7 +109,8 @@ class WorkerInputInstrumentedTest {
         assertThat(factory.from(fileSource(), PAYLOAD_BYTES - 1L)).isEqualTo(WorkerInput.TooLarge)
     }
 
-    private fun ready(input: WorkerInput): ParcelFileDescriptor = (input as WorkerInput.Ready).descriptor.also(opened::add)
+    private fun ready(input: WorkerInput): ParcelFileDescriptor =
+        (input as WorkerInput.Ready).descriptor.also(opened::add)
 
     private fun fileSource(): ParcelFileDescriptor {
         val file = File.createTempFile("worker-input", ".bin", context.cacheDir).apply { writeBytes(bytes) }
@@ -95,9 +122,13 @@ class WorkerInputInstrumentedTest {
 
     private fun inode(pfd: ParcelFileDescriptor): Long = Os.fstat(pfd.fileDescriptor).st_ino
 
+    private fun isFullySealed(pfd: ParcelFileDescriptor): Boolean =
+        Os.fcntlInt(pfd.fileDescriptor, MemfdSeals.F_GET_SEALS, 0) and MemfdSeals.ALL == MemfdSeals.ALL
+
     private companion object {
         // Past the 64 KiB a pipe buffers, so the feed has to keep writing while the reader drains it.
         const val PAYLOAD_BYTES = 300_000
         const val CAP = 1_000_000L
+        const val FEED_END_WAIT_MS = 10_000L
     }
 }

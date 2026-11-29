@@ -18,7 +18,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * Host side of [PdfRendererBinderProxy]. The reply is untrusted: a dead binder, an unhandled transact or a reply
- * that fails any check folds to [DocumentRejectedKind.RendererFailed]. Only a session's deadline ends a hung call.
+ * that fails any check folds to [DocumentRejectedKind.RendererFailed]. It cannot abort a call it has made.
  */
 public class PdfRendererClient(
     private val binder: IBinder,

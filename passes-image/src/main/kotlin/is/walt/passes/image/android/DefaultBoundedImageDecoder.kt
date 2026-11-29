@@ -9,14 +9,11 @@ import `is`.walt.passes.isolation.ConnectResult
 import `is`.walt.passes.isolation.IsolatedWorkerSessionFactory
 import `is`.walt.passes.isolation.WorkerInput
 import `is`.walt.passes.isolation.WorkerInputFactory
-import `is`.walt.passes.isolation.workerInputWithin
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.withContext
+import `is`.walt.passes.isolation.awaitInput
 
 /**
- * Production [BoundedImageDecoder]. Reads the source in this process, without decoding it, and hands a worker of
- * its own a descriptor made here ([AppMadeWorkerInputFactory]); the codec runs only in that worker.
+ * Production [BoundedImageDecoder]. Reads the source in this process, without decoding it, and hands the worker a
+ * descriptor made here ([AppMadeWorkerInputFactory]); the codec runs only in that worker.
  */
 internal class DefaultBoundedImageDecoder(
     private val appContext: Context,
@@ -28,7 +25,7 @@ internal class DefaultBoundedImageDecoder(
         },
         val openPfd: (ImageSource) -> ParcelFileDescriptor? = ::defaultOpenPfd,
         val workerInput: WorkerInputFactory = AppMadeWorkerInputFactory(MEMFD_DEBUG_NAME),
-        val readTimeoutMs: Long = ImageDecodeConfig.DEFAULT_DECODE_TIMEOUT_MS,
+        val sourceTimeoutMs: Long = SOURCE_TIMEOUT_MS,
     )
 
     private val sessionFactory: IsolatedWorkerSessionFactory<ImageDecodeBinder> by lazy {
@@ -39,32 +36,15 @@ internal class DefaultBoundedImageDecoder(
         source: ImageSource,
         maxWidthPx: Int,
         maxHeightPx: Int,
-    ): ImageDecodeResult =
-        when (val input = workerInputFor(source)) {
+    ): ImageDecodeResult {
+        val maxBytes = ImageDecodeConfig.DEFAULT_MAX_BYTES
+        return when (val input = deps.workerInput.awaitInput(deps.sourceTimeoutMs, maxBytes) { deps.openPfd(source) }) {
             null -> rejected(ImageDecodeRejectedKind.DecoderUnavailable)
             WorkerInput.Unreadable -> rejected(ImageDecodeRejectedKind.DecodeFailed)
             WorkerInput.TooLarge -> rejected(ImageDecodeRejectedKind.OversizedAtImport)
-            is WorkerInput.Ready ->
-                try {
-                    decodeInWorker(input.descriptor, maxWidthPx, maxHeightPx)
-                } finally {
-                    runCatching { input.descriptor.close() }
-                }
+            is WorkerInput.Ready -> input.use { decodeInWorker(it.descriptor, maxWidthPx, maxHeightPx) }
         }
-
-    // Null once a source has not delivered within the budget. NonCancellable: the wait is bounded, and a
-    // result dropped on cancel would leak its descriptor.
-    private suspend fun workerInputFor(source: ImageSource): WorkerInput? =
-        withContext(Dispatchers.IO + NonCancellable) {
-            workerInputWithin(deps.readTimeoutMs) {
-                val opened = deps.openPfd(source) ?: return@workerInputWithin WorkerInput.Unreadable
-                try {
-                    deps.workerInput.from(opened, ImageDecodeConfig.DEFAULT_MAX_BYTES)
-                } finally {
-                    runCatching { opened.close() }
-                }
-            }
-        }
+    }
 
     private suspend fun decodeInWorker(
         image: ParcelFileDescriptor,
@@ -81,6 +61,9 @@ internal class DefaultBoundedImageDecoder(
     internal companion object {
         // Cosmetic memfd label, visible in /proc/<pid>/fd.
         const val MEMFD_DEBUG_NAME: String = "walt-image-decode"
+
+        /** How long a source has to be opened and read: room for a provider that downloads the file first. */
+        const val SOURCE_TIMEOUT_MS: Long = 30_000L
 
         /** Only `content://` is opened: `openFileDescriptor` would resolve a `file://` path. Ours to close. */
         internal fun defaultOpenPfd(source: ImageSource): ParcelFileDescriptor? =

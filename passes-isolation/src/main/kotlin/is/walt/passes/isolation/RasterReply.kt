@@ -17,7 +17,7 @@ public fun rasterReplyFits(
     return widthPx in 1..maxWidthPx &&
         heightPx in 1..maxHeightPx &&
         pixels <= maxPixels &&
-        // Divide, not multiply: pixels * 4 can overflow for a hostile claim.
+        // Divide first: pixels * 4 can overflow for a hostile claim. Past this line it is at most bufferBytes.
         bufferBytes / ARGB_8888_BYTES_PER_PIXEL >= pixels &&
         bufferBytes - pixels * ARGB_8888_BYTES_PER_PIXEL <= bytesToPageEnd(pixels * ARGB_8888_BYTES_PER_PIXEL)
 }

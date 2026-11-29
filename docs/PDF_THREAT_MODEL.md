@@ -155,11 +155,11 @@ that receive MediaProvider Mainline updates.
 **Status.** Mitigated against lateral movement: the renderer has no
 database, keys or network. Persistence is limited to one session. Every bind
 through `AndroidIsolatedWorkerSessionFactory` gets a renderer process of its
-own (`bindIsolatedService` with a fresh instance name; PDF rendering needs
-API 34, so the API 28 exception in `SECURITY.md` does not reach it). The
-importer opens one session per import, so a renderer compromised by one
-document is gone before the next import and never renders another document's
-thumbnail. A display session is the host's: `DocumentView` takes a
+own (`bindIsolatedService` with a fresh instance name; PDF import needs
+API 34, so no stored PDF exists where the API 28 exception in `SECURITY.md`
+applies). The importer opens one session per import, so the next import
+binds a different renderer process and a renderer compromised by one
+document never renders another document's thumbnail. A display session is the host's: `DocumentView` takes a
 host-supplied `PdfRendererBinder` and binds nothing itself, so "one session
 per document" on that path is an obligation on the host (`SECURITY.md`,
 app-held controls). Within a session a compromised renderer still sees, and

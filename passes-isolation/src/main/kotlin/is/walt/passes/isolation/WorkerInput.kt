@@ -1,9 +1,11 @@
 package `is`.walt.passes.isolation
 
-import android.annotation.TargetApi
 import android.os.Build
 import android.os.ParcelFileDescriptor
-import android.system.Os
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
+import java.io.Closeable
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -12,13 +14,23 @@ import kotlin.concurrent.thread
 
 /** A caller's descriptor made ready for a worker, or why it was not. */
 public sealed interface WorkerInput {
-    /** [descriptor] is one this process vouches for. The caller closes it. */
-    public class Ready(public val descriptor: ParcelFileDescriptor) : WorkerInput
+    /** [descriptor] is one this process made. [close] releases it and ends the pipe feed behind it, if any. */
+    public class Ready internal constructor(
+        public val descriptor: ParcelFileDescriptor,
+        private val feed: Closeable?,
+    ) : WorkerInput, Closeable {
+        public constructor(descriptor: ParcelFileDescriptor) : this(descriptor, null)
+
+        override fun close() {
+            runCatching { descriptor.close() }
+            runCatching { feed?.close() }
+        }
+    }
 
     /** The source holds more than the caller's byte cap. */
     public data object TooLarge : WorkerInput
 
-    /** The source could not be read, or no descriptor could be made for its bytes. */
+    /** The source could not be opened or read, or no descriptor could be made for its bytes. */
     public data object Unreadable : WorkerInput
 }
 
@@ -28,44 +40,69 @@ public fun interface WorkerInputFactory {
 }
 
 /**
- * Hands on the source itself only when it is a fully sealed memfd. Anything else is read here, up to the cap, into
- * a sealed memfd (API 30 and later) or a pipe fed from here, so no other app chooses what a worker holds.
+ * Hands on the source itself only when it is a memfd [MemfdPfdFactory] made in this process. Anything else is read
+ * here, up to the cap, into a sealed memfd (API 30 and later) or a pipe fed from here.
  */
 public class AppMadeWorkerInputFactory internal constructor(
     private val pfdFactory: PfdFactory,
     private val sdkInt: Int,
-    private val isSealedMemfd: (ParcelFileDescriptor) -> Boolean,
     private val read: (ParcelFileDescriptor, Long) -> ByteArray?,
-    private val pipeFedWith: (ByteArray) -> ParcelFileDescriptor,
+    private val pipeFedWith: (ByteArray) -> WorkerInput.Ready,
 ) : WorkerInputFactory {
     public constructor(memfdDebugName: String) : this(
         pfdFactory = MemfdPfdFactory(memfdDebugName),
         sdkInt = Build.VERSION.SDK_INT,
-        isSealedMemfd = ::hasAllSeals,
         read = ::readBoundedBytes,
         pipeFedWith = ::pipeFedWith,
     )
 
     override fun from(source: ParcelFileDescriptor, maxBytes: Long): WorkerInput =
-        runCatching { vouchedFor(source, maxBytes) }.getOrDefault(WorkerInput.Unreadable)
+        runCatching { appMade(source, maxBytes) }.getOrDefault(WorkerInput.Unreadable)
 
-    private fun vouchedFor(source: ParcelFileDescriptor, maxBytes: Long): WorkerInput {
-        val hasMemfd = sdkInt >= Build.VERSION_CODES.R
-        if (hasMemfd && isSealedMemfd(source)) return WorkerInput.Ready(source.dup())
+    private fun appMade(source: ParcelFileDescriptor, maxBytes: Long): WorkerInput {
+        // Seals alone would not do: a sealed memfd from another app still shares its offset and locks with it.
+        if (source is AppSealedMemfd) return WorkerInput.Ready(source.dup())
         val bytes = read(source, maxBytes)
         return when {
             bytes == null -> WorkerInput.TooLarge
-            hasMemfd -> WorkerInput.Ready(pfdFactory.fromBytes(bytes))
-            else -> WorkerInput.Ready(pipeFedWith(bytes))
+            sdkInt >= Build.VERSION_CODES.R -> WorkerInput.Ready(pfdFactory.fromBytes(bytes))
+            else -> pipeFedWith(bytes)
         }
     }
 }
 
 /**
- * Waits up to [timeoutMs] for [prepare], which runs on a thread of its own. Null means the wait gave up: that
- * thread stays with the source until [prepare] returns, and a descriptor that arrives late is closed.
+ * Runs [open] and [WorkerInputFactory.from] on a thread of their own and waits up to [timeoutMs]. Null means the
+ * source did not deliver in time: that thread stays with it until it does, and an input that arrives late is closed.
  */
-public fun workerInputWithin(timeoutMs: Long, prepare: () -> WorkerInput): WorkerInput? {
+public suspend fun WorkerInputFactory.awaitInput(
+    timeoutMs: Long,
+    maxBytes: Long,
+    open: () -> ParcelFileDescriptor?,
+): WorkerInput? {
+    val delivered = AtomicReference<WorkerInput?>()
+    try {
+        return runInterruptible(Dispatchers.IO) {
+            workerInputWithin(timeoutMs) { openAndCopy(open, maxBytes) }.also(delivered::set)
+        }
+    } catch (e: CancellationException) {
+        // The wait had an input in hand when the caller was cancelled, so nobody else is left to close it.
+        delivered.get().closeIfReady()
+        throw e
+    }
+}
+
+private fun WorkerInputFactory.openAndCopy(open: () -> ParcelFileDescriptor?, maxBytes: Long): WorkerInput {
+    val opened = open() ?: return WorkerInput.Unreadable
+    return try {
+        from(opened, maxBytes)
+    } finally {
+        runCatching { opened.close() }
+    }
+}
+
+/** The blocking wait behind [awaitInput]. An interrupt gives up the same way the deadline does. */
+internal fun workerInputWithin(timeoutMs: Long, prepare: () -> WorkerInput): WorkerInput? {
     val slot = AtomicReference<WorkerInput?>()
     val arrived = CountDownLatch(1)
     val abandoned = AtomicBoolean(false)
@@ -74,27 +111,28 @@ public fun workerInputWithin(timeoutMs: Long, prepare: () -> WorkerInput): Worke
         arrived.countDown()
         if (abandoned.get()) slot.getAndSet(null).closeIfReady()
     }
-    if (runCatching { arrived.await(timeoutMs, TimeUnit.MILLISECONDS) }.getOrDefault(false)) return slot.getAndSet(null)
-    // Flag first, then take: whichever side finds the input in the slot closes it, and only one can.
-    abandoned.set(true)
-    slot.getAndSet(null).closeIfReady()
+    try {
+        if (arrived.await(timeoutMs, TimeUnit.MILLISECONDS)) return slot.getAndSet(null)
+    } finally {
+        // Flag first, then take: whichever side finds the input in the slot closes it, and only one can.
+        abandoned.set(true)
+        slot.getAndSet(null).closeIfReady()
+    }
     return null
 }
 
 private fun WorkerInput?.closeIfReady() {
-    if (this is WorkerInput.Ready) runCatching { descriptor.close() }
+    if (this is WorkerInput.Ready) close()
 }
 
-/** True for a memfd nothing can write, resize or unseal: its bytes are fixed whoever made it. */
-@TargetApi(Build.VERSION_CODES.R)
-internal fun hasAllSeals(pfd: ParcelFileDescriptor): Boolean =
-    runCatching { Os.fcntlInt(pfd.fileDescriptor, MemfdSeals.F_GET_SEALS, 0) and MemfdSeals.ALL == MemfdSeals.ALL }
-        .getOrDefault(false)
+/** A pipe that a daemon thread writes [bytes] into. Closing the input closes the write end, which ends the write. */
+internal fun pipeFedWith(bytes: ByteArray): WorkerInput.Ready = pipeFeed(bytes).first
 
-/** The read end of a pipe that a daemon thread writes [bytes] into. The write ends once no reader is left. */
-internal fun pipeFedWith(bytes: ByteArray): ParcelFileDescriptor {
+internal fun pipeFeed(bytes: ByteArray): Pair<WorkerInput.Ready, Thread> {
     val (readEnd, writeEnd) = ParcelFileDescriptor.createPipe()
-    val output = ParcelFileDescriptor.AutoCloseOutputStream(writeEnd)
-    thread(isDaemon = true, name = "passes-worker-input") { runCatching { output.use { it.write(bytes) } } }
-    return readEnd
+    val feeder =
+        thread(isDaemon = true, name = "passes-worker-input-feed") {
+            runCatching { ParcelFileDescriptor.AutoCloseOutputStream(writeEnd).use { it.write(bytes) } }
+        }
+    return WorkerInput.Ready(readEnd, writeEnd) to feeder
 }

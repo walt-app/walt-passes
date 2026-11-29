@@ -55,12 +55,17 @@ public class MemfdPfdFactory(
             check(applied == MemfdSeals.ALL) {
                 "memfd seals not applied"
             }
-            return ParcelFileDescriptor.dup(fd)
+            return AppSealedMemfd(ParcelFileDescriptor.dup(fd))
         } finally {
             // dup() duplicated the fd; close ours so the returned PFD owns the memfd.
             runCatching { Os.close(fd) }
         }
     }
+}
+
+/** A sealed memfd this process made. A descriptor that arrived from another process never has this type. */
+internal class AppSealedMemfd(wrapped: ParcelFileDescriptor) : ParcelFileDescriptor(wrapped) {
+    override fun dup(): ParcelFileDescriptor = AppSealedMemfd(super.dup())
 }
 
 // OsConstants exposes only MFD_CLOEXEC; the rest are Linux ABI values, used via public Os calls.

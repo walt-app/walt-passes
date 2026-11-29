@@ -44,13 +44,8 @@ import java.util.zip.Deflater
  * fixtures are generated in-process (ZXing writer → [Bitmap] → PNG fd, or crafted raw PNG
  * bytes for the canvas bomb) so the corpus is auditable in source.
  *
- * Three scenarios the facade gives the caller no handle for drop below it.
- * [decodeProcessCannotReachAppDataOrKeystore] binds a test-only `isolatedProcess` probe
- * ([BarcodeSandboxProbeService]) to run privilege checks from inside the sandbox.
- * [decodeServiceReturnsNoBitmapOrSourceBytesOverBinder] raw-`transact`s the real service and
- * inspects the reply parcel. [descriptorThatNeverDeliversIsEndedByTheWatchdogAndReportsDecodeTimedOut]
- * hands the worker a descriptor the facade would have copied first. The first two are the runtime
- * companions to the static pins in [ManifestPermissionsTest] and [BarcodeDecodeBinderSurfaceTest].
+ * Scenarios the facade gives the caller no handle for drop below it: a test-only isolated probe
+ * ([BarcodeSandboxProbeService]), a raw `transact`, or a session bound here to reach the worker directly.
  *
  * These run in CI's connected-tests matrix (API 28/31/34/36) and are verified on a physical
  * device. None are `@Ignore`'d: `./gradlew check` does not run androidTest, so a workstation
@@ -166,20 +161,23 @@ class BarcodeDecodeServiceInstrumentedTest {
     }
 
     @Test
-    fun sourceThatNeverDeliversTimesOutInTheHost() {
+    fun sourceThatNeverDeliversIsGivenUpOnByTheHost() {
         // The host reads the source before it binds. The write end stays open, so the read never ends.
         val (readEnd, writeEnd) = ParcelFileDescriptor.createPipe()
+        val decoder =
+            DefaultBarcodeImageDecoder(context, DefaultBarcodeImageDecoder.Deps(sourceTimeoutMs = SHORT_SOURCE_MS))
 
         val startedAt = SystemClock.uptimeMillis()
         val result = try {
-            readEnd.use { decode(it) }
+            runBlocking { decoder.decode(BarcodeImageSource.FileDescriptor(readEnd)) }
         } finally {
+            runCatching { readEnd.close() }
             runCatching { writeEnd.close() }
         }
         val elapsedMs = SystemClock.uptimeMillis() - startedAt
 
         assertThat(result).isEqualTo(BarcodeDecodeResult.DecodeFailed(DecodeFailureReason.DecodeTimedOut))
-        assertThat(elapsedMs).isAtLeast(BarcodeDecodeConfig.DEFAULT_DECODE_TIMEOUT_MS)
+        assertThat(elapsedMs).isAtLeast(SHORT_SOURCE_MS)
     }
 
     @Test
@@ -399,6 +397,7 @@ class BarcodeDecodeServiceInstrumentedTest {
 
     private companion object {
         const val BIND_TIMEOUT_SECONDS = 10L
+        const val SHORT_SOURCE_MS = 2_000L
         const val MAX_PURE_REPLY_BYTES = 256
 
         // Android packs (userId * 100000 + appId); an appId at/above the isolated floor proves

@@ -15,7 +15,7 @@ import android.os.ParcelFileDescriptor
  * contributor route bytes from disk-cached locations the consumer never intended; a caller
  * that already holds the bytes wraps them in a memfd (`passes-isolation`'s `PfdFactory`). The
  * decoder reads the source here, undecoded, and the decode process gets a descriptor this
- * process made, never the source's own, unless that already is a fully sealed memfd.
+ * process made, never the source's own (a `MemfdPfdFactory` memfd already is one).
  *
  * Ownership: the caller retains ownership of the [ContentResolver], the [Uri], and any
  * [ParcelFileDescriptor] passed in. The decoder reads from these but does not close them;

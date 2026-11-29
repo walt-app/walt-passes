@@ -16,7 +16,7 @@ class AppMadeWorkerInputFactoryTest {
     private val opened = mutableListOf<ParcelFileDescriptor>()
     private val source = pipeEnd()
     private val memfd = pipeEnd()
-    private val pipe = pipeEnd()
+    private val pipe = WorkerInput.Ready(pipeEnd())
     private val copied = mutableListOf<ByteArray>()
     private val piped = mutableListOf<ByteArray>()
 
@@ -26,17 +26,29 @@ class AppMadeWorkerInputFactoryTest {
     }
 
     @Test
-    fun fullySealedMemfdIsHandedOnWithoutBeingRead() {
-        val input = factory(sealed = true, read = { _, _ -> error("a sealed memfd is not read") }).from(source, CAP)
+    fun memfdMadeInThisProcessIsHandedOnWithoutBeingRead() {
+        val appMade = AppSealedMemfd(source)
+
+        val input = factory(read = { _, _ -> error("an app-made memfd is not read") }).from(appMade, CAP)
 
         val descriptor = (input as WorkerInput.Ready).descriptor.also(opened::add)
-        assertThat(descriptor).isNotSameInstanceAs(source)
+        assertThat(descriptor).isNotSameInstanceAs(appMade)
         assertThat(copied).isEmpty()
         assertThat(piped).isEmpty()
     }
 
     @Test
-    fun anyOtherDescriptorIsReadHereAndCopiedIntoAMemfd() {
+    fun dupOfAnAppMadeMemfdIsStillHandedOn() {
+        val dup = AppSealedMemfd(source).dup().also(opened::add)
+
+        val input = factory(read = { _, _ -> error("an app-made memfd is not read") }).from(dup, CAP)
+
+        (input as WorkerInput.Ready).descriptor.also(opened::add)
+        assertThat(copied).isEmpty()
+    }
+
+    @Test
+    fun descriptorFromAnywhereElseIsReadHereAndCopiedIntoAMemfd() {
         var askedFor: Pair<ParcelFileDescriptor, Long>? = null
         val input =
             factory(read = { pfd, maxBytes ->
@@ -51,17 +63,16 @@ class AppMadeWorkerInputFactoryTest {
     }
 
     @Test
-    fun belowApi30TheBytesGoIntoAPipeAndNoSealIsLookedUp() {
+    fun belowApi30TheBytesGoIntoAPipe() {
         val input =
             AppMadeWorkerInputFactory(
                 pfdFactory = pfdFactory { error("no memfd below API 30") },
                 sdkInt = 29,
-                isSealedMemfd = { error("no seal lookup below API 30") },
                 read = { _, _ -> BYTES },
                 pipeFedWith = ::recordingPipe,
             ).from(source, CAP)
 
-        assertThat((input as WorkerInput.Ready).descriptor).isSameInstanceAs(pipe)
+        assertThat(input).isSameInstanceAs(pipe)
         assertThat(piped.single()).isSameInstanceAs(BYTES)
     }
 
@@ -84,7 +95,6 @@ class AppMadeWorkerInputFactoryTest {
             AppMadeWorkerInputFactory(
                 pfdFactory = pfdFactory { error("memfd_create failed") },
                 sdkInt = 34,
-                isSealedMemfd = { false },
                 read = { _, _ -> BYTES },
                 pipeFedWith = ::recordingPipe,
             ).from(source, CAP)
@@ -93,26 +103,23 @@ class AppMadeWorkerInputFactoryTest {
         assertThat(piped).isEmpty()
     }
 
-    private fun factory(
-        sealed: Boolean = false,
-        read: (ParcelFileDescriptor, Long) -> ByteArray?,
-    ) = AppMadeWorkerInputFactory(
-        pfdFactory = pfdFactory { bytes ->
-            copied += bytes
-            memfd
-        },
-        sdkInt = 34,
-        isSealedMemfd = { sealed },
-        read = read,
-        pipeFedWith = ::recordingPipe,
-    )
+    private fun factory(read: (ParcelFileDescriptor, Long) -> ByteArray?) =
+        AppMadeWorkerInputFactory(
+            pfdFactory = pfdFactory { bytes ->
+                copied += bytes
+                memfd
+            },
+            sdkInt = 34,
+            read = read,
+            pipeFedWith = ::recordingPipe,
+        )
 
     private fun pfdFactory(make: (ByteArray) -> ParcelFileDescriptor) =
         object : PfdFactory {
             override fun fromBytes(bytes: ByteArray): ParcelFileDescriptor = make(bytes)
         }
 
-    private fun recordingPipe(bytes: ByteArray): ParcelFileDescriptor {
+    private fun recordingPipe(bytes: ByteArray): WorkerInput.Ready {
         piped += bytes
         return pipe
     }

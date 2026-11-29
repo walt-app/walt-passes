@@ -14,11 +14,14 @@ import `is`.walt.passes.isolation.IsolatedWorkerSession
 import `is`.walt.passes.isolation.IsolatedWorkerSessionFactory
 import `is`.walt.passes.isolation.WorkerInput
 import `is`.walt.passes.isolation.WorkerInputFactory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * Behavioural coverage for [DefaultBarcodeImageDecoder]. Each test pins one rule the decoder
@@ -105,7 +108,7 @@ class DefaultBarcodeImageDecoderTest {
                     sourceDelivers.await()
                     WorkerInput.Ready(made)
                 },
-                readTimeoutMs = 50L,
+                sourceTimeoutMs = 50L,
             )
 
         val result = decoder.decode(fileDescriptorSource())
@@ -113,6 +116,32 @@ class DefaultBarcodeImageDecoderTest {
         assertThat(result).isEqualTo(BarcodeDecodeResult.DecodeFailed(DecodeFailureReason.DecodeTimedOut))
         assertThat(factory.connectCalls).isEqualTo(0)
         sourceDelivers.countDown()
+    }
+
+    @Test
+    fun callerCancelledJustAsTheSourceArrivesLeavesNoDescriptorOpen() = runTest {
+        val callerStarted = CountDownLatch(1)
+        lateinit var cancelCaller: () -> Unit
+        val factory = RecordingSessionFactory()
+        val decoder =
+            decoder(
+                sessionFactory = factory,
+                openPfd = { pipeReadEnd() },
+                workerInput = { _, _ ->
+                    callerStarted.await()
+                    cancelCaller()
+                    WorkerInput.Ready(made)
+                },
+            )
+        val caller = launch(Dispatchers.Default) { decoder.decode(fileDescriptorSource()) }
+        cancelCaller = { caller.cancel() }
+        callerStarted.countDown()
+
+        caller.join()
+
+        assertThat(caller.isCancelled).isTrue()
+        assertThat(made.closedWithin(WAIT_MS)).isTrue()
+        assertThat(factory.connectCalls).isEqualTo(0)
     }
 
     @Test
@@ -201,7 +230,7 @@ class DefaultBarcodeImageDecoderTest {
         sessionFactory: IsolatedWorkerSessionFactory<BarcodeDecodeBinder>,
         openPfd: (BarcodeImageSource) -> ParcelFileDescriptor?,
         workerInput: WorkerInputFactory = WorkerInputFactory { _, _ -> WorkerInput.Ready(made) },
-        readTimeoutMs: Long = BarcodeDecodeConfig.DEFAULT_DECODE_TIMEOUT_MS,
+        sourceTimeoutMs: Long = DefaultBarcodeImageDecoder.SOURCE_TIMEOUT_MS,
     ): DefaultBarcodeImageDecoder =
         DefaultBarcodeImageDecoder(
             appContext = context,
@@ -209,7 +238,7 @@ class DefaultBarcodeImageDecoderTest {
                 sessionFactoryFor = { sessionFactory },
                 openPfd = openPfd,
                 workerInput = workerInput,
-                readTimeoutMs = readTimeoutMs,
+                sourceTimeoutMs = sourceTimeoutMs,
             ),
         )
 
@@ -224,11 +253,13 @@ class DefaultBarcodeImageDecoderTest {
 
     /** Wraps a real PFD to record whether the decoder closed it. */
     private class TrackingPfd(wrapped: ParcelFileDescriptor) : ParcelFileDescriptor(wrapped) {
-        var closed: Boolean = false
-            private set
+        private val closing = CountDownLatch(1)
+        val closed: Boolean get() = closing.count == 0L
+
+        fun closedWithin(timeoutMs: Long): Boolean = closing.await(timeoutMs, TimeUnit.MILLISECONDS)
 
         override fun close() {
-            closed = true
+            closing.countDown()
             super.close()
         }
     }
@@ -270,5 +301,9 @@ class DefaultBarcodeImageDecoderTest {
             received = image
             return result
         }
+    }
+
+    private companion object {
+        const val WAIT_MS = 10_000L
     }
 }

@@ -29,6 +29,11 @@ class BarcodeDecodeConfigTest {
     }
 
     @Test
+    fun sourceGetsLongerToArriveThanADecodeGetsToRun() {
+        assertThat(DefaultBarcodeImageDecoder.SOURCE_TIMEOUT_MS).isGreaterThan(BarcodeDecodeConfig().decodeTimeoutMs)
+    }
+
+    @Test
     fun ladderCarriesTheConfiguredBudget() {
         val config = BarcodeDecodeConfig(decodeTimeoutMs = 4_000L, symbolDecodeBudgetMs = 2_000L)
 

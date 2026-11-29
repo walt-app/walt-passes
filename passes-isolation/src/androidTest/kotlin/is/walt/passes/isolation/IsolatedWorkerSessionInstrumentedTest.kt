@@ -121,7 +121,7 @@ class IsolatedWorkerSessionInstrumentedTest {
     private fun factory(
         service: Class<out Service>,
         transactTimeoutMs: Long = AndroidIsolatedWorkerSessionFactory.TRANSACT_TIMEOUT_MS,
-    ) = AndroidIsolatedWorkerSessionFactory(context, service, transactTimeoutMs) { it }
+    ) = AndroidIsolatedWorkerSessionFactory(context, service, transactTimeoutMs, ::bindFreshWorker) { it }
 
     private fun connect(
         transactTimeoutMs: Long = AndroidIsolatedWorkerSessionFactory.TRANSACT_TIMEOUT_MS,

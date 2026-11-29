@@ -16,9 +16,9 @@ import kotlinx.coroutines.withContext
 
 /**
  * Client-side counterpart to [BarcodeDecodeBinderProxy]. Wraps a bound [IBinder] (obtained
- * from `Context.bindService` against [BarcodeDecodeService] through the shared isolation
- * facade) and exposes the same suspend contract as [BarcodeDecodeBinder]: one decode call,
- * a pure result, no extraction surface.
+ * through `AndroidIsolatedWorkerSessionFactory` against [BarcodeDecodeService]) and exposes
+ * the same suspend contract as [BarcodeDecodeBinder]: one decode call, a pure result, no
+ * extraction surface.
  *
  * Implementing [BarcodeDecodeBinder] rather than re-declaring `decode` means
  * [BarcodeDecodeBinderSurfaceTest] on the interface already covers the client's surface; a

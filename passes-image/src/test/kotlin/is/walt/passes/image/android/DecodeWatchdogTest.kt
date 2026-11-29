@@ -24,6 +24,11 @@ import org.junit.Test
  */
 class DecodeWatchdogTest {
     @Test
+    fun sourceGetsLongerToArriveThanADecodeGetsToRun() {
+        assertThat(DefaultBoundedImageDecoder.SOURCE_TIMEOUT_MS).isGreaterThan(ImageDecodeConfig().decodeTimeoutMs)
+    }
+
+    @Test
     fun watchdogEndsASlowDecodeBeforeTheHostDeadlineDoes() {
         assertThat(ImageDecodeConfig().decodeTimeoutMs)
             .isLessThan(AndroidIsolatedWorkerSessionFactory.TRANSACT_TIMEOUT_MS)

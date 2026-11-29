@@ -16,9 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ScheduledThreadPoolExecutor
-import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34])
@@ -26,7 +24,6 @@ class DeadlineBinderTest {
     private val app: Application = ApplicationProvider.getApplicationContext()
     private val binding = WorkerBinding(app, NoOpConnection)
     private val timer = ScheduledThreadPoolExecutor(1).apply { removeOnCancelPolicy = true }
-    private val released = CountDownLatch(1)
 
     @After
     fun stopTimer() {
@@ -89,7 +86,7 @@ class DeadlineBinderTest {
     private fun bounded(worker: IBinder, timeoutMs: Long) = DeadlineBinder(worker, timeoutMs, binding, timer)
 
     private fun awaitRelease() {
-        while (!binding.isReleased) released.await(POLL_MS, TimeUnit.MILLISECONDS)
+        while (!binding.isReleased) Thread.sleep(POLL_MS)
     }
 
     private fun transact(binder: IBinder): Boolean {

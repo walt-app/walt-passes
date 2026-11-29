@@ -7,9 +7,9 @@ import `is`.walt.passes.core.BarcodeDecodeResult
  * The single consumer-facing entry point for decoding a barcode/QR from a user-picked static
  * image (wpass-zrt). Analogue of [is.walt.passes.pdf.android.PdfImporter] for the decode
  * boundary: it owns the trust-claim-bearing orchestration the consumer (walt-android) would
- * otherwise have to reassemble — copying the image, undecoded, into a descriptor of its own
- * for the isolated decode process, running a bounded codec + pure-JVM ZXing decode inside the
- * sandbox, and returning only `{payload, format}`.
+ * otherwise have to reassemble. It copies the image, undecoded, into a descriptor of its own
+ * for the isolated decode process, runs a bounded codec + pure-JVM ZXing decode inside the
+ * sandbox, and returns only `{payload, format}`.
  *
  * Routing every decode through this seam is what keeps the repository's DECISIVE CONSTRAINT
  * honest: the hostile-input boundary lives here, not parallel-implemented in walt-android.

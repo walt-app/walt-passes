@@ -38,7 +38,7 @@ public sealed interface ConnectResult<out C> {
 
 /**
  * Binds [serviceClass] in a worker process of its own (API 29 and later; on API 28 sessions that overlap share
- * one). Every transact on the binder [wrapBinder] receives is bounded by [transactTimeoutMs] ([DeadlineBinder]).
+ * one). Every transact on the binder [wrapBinder] receives is bounded by [TRANSACT_TIMEOUT_MS] ([DeadlineBinder]).
  */
 public class AndroidIsolatedWorkerSessionFactory<out C> internal constructor(
     private val context: Context,
@@ -50,9 +50,8 @@ public class AndroidIsolatedWorkerSessionFactory<out C> internal constructor(
     public constructor(
         context: Context,
         serviceClass: Class<out Service>,
-        transactTimeoutMs: Long = TRANSACT_TIMEOUT_MS,
         wrapBinder: (IBinder) -> C,
-    ) : this(context, serviceClass, transactTimeoutMs, ::bindFreshWorker, wrapBinder)
+    ) : this(context, serviceClass, TRANSACT_TIMEOUT_MS, ::bindFreshWorker, wrapBinder)
 
     /** A bind that never reaches `onServiceConnected` folds to [ConnectResult.BindFailed] at [BIND_TIMEOUT_MS]. */
     override suspend fun connect(): ConnectResult<C> = connectWithin(BIND_TIMEOUT_MS, ::bind)
@@ -122,7 +121,7 @@ public class AndroidIsolatedWorkerSessionFactory<out C> internal constructor(
 }
 
 /** A fresh instance name per bind is what gives each session its own worker process. */
-private fun bindFreshWorker(context: Context, intent: Intent, connection: ServiceConnection): Boolean =
+internal fun bindFreshWorker(context: Context, intent: Intent, connection: ServiceConnection): Boolean =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         context.bindIsolatedService(
             intent,

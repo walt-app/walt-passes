@@ -12,11 +12,14 @@ import `is`.walt.passes.isolation.IsolatedWorkerSession
 import `is`.walt.passes.isolation.IsolatedWorkerSessionFactory
 import `is`.walt.passes.isolation.WorkerInput
 import `is`.walt.passes.isolation.WorkerInputFactory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * Behavioural coverage for [DefaultBoundedImageDecoder]. Each test pins one rule the facade
@@ -102,7 +105,7 @@ class DefaultBoundedImageDecoderTest {
                     sourceDelivers.await()
                     WorkerInput.Ready(made)
                 },
-                readTimeoutMs = 50L,
+                sourceTimeoutMs = 50L,
             )
 
         val result = decoder.decode(fileDescriptorSource(), MAX_W, MAX_H)
@@ -110,6 +113,32 @@ class DefaultBoundedImageDecoderTest {
         assertThat(result).isEqualTo(ImageDecodeResult.Rejected(ImageDecodeRejectedKind.DecoderUnavailable))
         assertThat(factory.connectCalls).isEqualTo(0)
         sourceDelivers.countDown()
+    }
+
+    @Test
+    fun callerCancelledJustAsTheSourceArrivesLeavesNoDescriptorOpen() = runTest {
+        val callerStarted = CountDownLatch(1)
+        lateinit var cancelCaller: () -> Unit
+        val factory = RecordingSessionFactory()
+        val decoder =
+            decoder(
+                sessionFactory = factory,
+                openPfd = { pipeReadEnd() },
+                workerInput = { _, _ ->
+                    callerStarted.await()
+                    cancelCaller()
+                    WorkerInput.Ready(made)
+                },
+            )
+        val caller = launch(Dispatchers.Default) { decoder.decode(fileDescriptorSource(), MAX_W, MAX_H) }
+        cancelCaller = { caller.cancel() }
+        callerStarted.countDown()
+
+        caller.join()
+
+        assertThat(caller.isCancelled).isTrue()
+        assertThat(made.closedWithin(WAIT_MS)).isTrue()
+        assertThat(factory.connectCalls).isEqualTo(0)
     }
 
     @Test
@@ -185,7 +214,7 @@ class DefaultBoundedImageDecoderTest {
         sessionFactory: IsolatedWorkerSessionFactory<ImageDecodeBinder>,
         openPfd: (ImageSource) -> ParcelFileDescriptor?,
         workerInput: WorkerInputFactory = WorkerInputFactory { _, _ -> WorkerInput.Ready(made) },
-        readTimeoutMs: Long = ImageDecodeConfig.DEFAULT_DECODE_TIMEOUT_MS,
+        sourceTimeoutMs: Long = DefaultBoundedImageDecoder.SOURCE_TIMEOUT_MS,
     ): DefaultBoundedImageDecoder =
         DefaultBoundedImageDecoder(
             appContext = context,
@@ -193,7 +222,7 @@ class DefaultBoundedImageDecoderTest {
                 sessionFactoryFor = { sessionFactory },
                 openPfd = openPfd,
                 workerInput = workerInput,
-                readTimeoutMs = readTimeoutMs,
+                sourceTimeoutMs = sourceTimeoutMs,
             ),
         )
 
@@ -208,11 +237,13 @@ class DefaultBoundedImageDecoderTest {
 
     /** Wraps a real PFD to record whether the decoder closed it. */
     private class TrackingPfd(wrapped: ParcelFileDescriptor) : ParcelFileDescriptor(wrapped) {
-        var closed: Boolean = false
-            private set
+        private val closing = CountDownLatch(1)
+        val closed: Boolean get() = closing.count == 0L
+
+        fun closedWithin(timeoutMs: Long): Boolean = closing.await(timeoutMs, TimeUnit.MILLISECONDS)
 
         override fun close() {
-            closed = true
+            closing.countDown()
             super.close()
         }
     }
@@ -264,6 +295,7 @@ class DefaultBoundedImageDecoderTest {
 
     private companion object {
         const val MAX_W = 64
+        const val WAIT_MS = 10_000L
         const val MAX_H = 64
     }
 }
