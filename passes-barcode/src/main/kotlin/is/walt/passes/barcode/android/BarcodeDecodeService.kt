@@ -17,7 +17,7 @@ import kotlin.coroutines.cancellation.CancellationException
  * UID with no INTERNET, no storage, no clipboard, no Keystore, no card material, and
  * cannot reach any of them even after a codec compromise. A decoder use-after-free here is in
  * this process, not the wallet. A compromised decoder can still see, and forge the result for,
- * later images while it stays bound (`SECURITY.md`, Known residuals).
+ * whatever else its own session sends it (`SECURITY.md`, Known residuals).
  *
  * The service exposes exactly one binder transaction ([BarcodeDecodeBinder.decode]); there
  * is intentionally no method to extract a `Bitmap`, the source bytes, or image metadata.

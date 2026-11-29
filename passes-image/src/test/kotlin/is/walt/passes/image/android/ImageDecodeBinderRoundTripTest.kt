@@ -99,6 +99,16 @@ class ImageDecodeBinderRoundTripTest {
     }
 
     @Test
+    fun replyWhoseBufferFarExceedsItsRasterIsDecoderUnavailable() = runTest {
+        val sm = SharedMemory.create("walt-test-image-padded", OVERSIZED_BUFFER_BYTES)
+        val client = clientFor(StaticImpl(ImageDecodeResult.Ok(sm, WIDTH_PX, HEIGHT_PX, ASPECT)))
+
+        val result = client.decode(pipeRead, maxWidthPx = WIDTH_PX, maxHeightPx = HEIGHT_PX)
+
+        assertThat(result).isEqualTo(ImageDecodeResult.Rejected(ImageDecodeRejectedKind.DecoderUnavailable))
+    }
+
+    @Test
     fun rejectedRoundTripCarriesEachKind() = runTest {
         for (kind in allKinds) {
             val client = clientFor(StaticImpl(ImageDecodeResult.Rejected(kind)))
@@ -197,5 +207,6 @@ class ImageDecodeBinderRoundTripTest {
         const val ASPECT = 2.0f
         const val BYTES_PER_PIXEL = 4
         const val PIXEL_BYTES = WIDTH_PX * HEIGHT_PX * BYTES_PER_PIXEL
+        const val OVERSIZED_BUFFER_BYTES = 1024 * 1024
     }
 }

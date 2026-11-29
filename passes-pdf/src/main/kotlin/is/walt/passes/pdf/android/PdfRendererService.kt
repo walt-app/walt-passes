@@ -20,8 +20,8 @@ import kotlin.math.roundToInt
  * `android:isolatedProcess="true"` and zero `uses-permission` entries, the service runs
  * under an isolated UID with no INTERNET, no storage permission, no clipboard, no
  * anything (ADR 0005 D3). A PDFium use-after-free here is in the renderer, not the
- * wallet. A compromised renderer can still see, and forge the output for, later documents
- * while it stays bound (`SECURITY.md`, Known residuals).
+ * wallet. A compromised renderer can still see, and forge the output for, whatever else its
+ * own session renders (`SECURITY.md`, Known residuals).
  *
  * The service exposes exactly two binder transactions ([PdfRendererBinder.probe] and
  * [PdfRendererBinder.render]). There is intentionally no method to extract text,

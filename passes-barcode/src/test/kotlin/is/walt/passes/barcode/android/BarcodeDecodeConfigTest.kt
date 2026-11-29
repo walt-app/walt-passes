@@ -2,6 +2,7 @@ package `is`.walt.passes.barcode.android
 
 import com.google.common.truth.Truth.assertThat
 import `is`.walt.passes.barcode.DecodeLadder
+import `is`.walt.passes.isolation.AndroidIsolatedWorkerSessionFactory
 import org.junit.Test
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -19,6 +20,17 @@ class BarcodeDecodeConfigTest {
         val config = BarcodeDecodeConfig()
 
         assertThat(config.symbolDecodeBudgetMs).isLessThan(config.decodeTimeoutMs)
+    }
+
+    @Test
+    fun watchdogEndsASlowDecodeBeforeTheHostDeadlineDoes() {
+        assertThat(BarcodeDecodeConfig().decodeTimeoutMs)
+            .isLessThan(AndroidIsolatedWorkerSessionFactory.TRANSACT_TIMEOUT_MS)
+    }
+
+    @Test
+    fun sourceHasTheThirtySecondsSecurityMdStates() {
+        assertThat(DefaultBarcodeImageDecoder.SOURCE_TIMEOUT_MS).isEqualTo(30_000L)
     }
 
     @Test

@@ -6,22 +6,16 @@ import android.os.ParcelFileDescriptor
 import `is`.walt.passes.core.BarcodeDecodeResult
 import `is`.walt.passes.core.DecodeFailureReason
 import `is`.walt.passes.isolation.AndroidIsolatedWorkerSessionFactory
+import `is`.walt.passes.isolation.AppMadeWorkerInputFactory
 import `is`.walt.passes.isolation.ConnectResult
 import `is`.walt.passes.isolation.IsolatedWorkerSessionFactory
+import `is`.walt.passes.isolation.WorkerInput
+import `is`.walt.passes.isolation.WorkerInputFactory
+import `is`.walt.passes.isolation.awaitInput
 
 /**
- * Default [BarcodeImageDecoder]. Orchestrates one decode: open the source as a file
- * descriptor, bind the isolated decode service through the shared `passes-isolation` facade,
- * hand the fd across, collect the pure result, and tear the session down — in a `finally`,
- * so `unbindService` and the fd close run whether the decode succeeded, was rejected, or
- * threw.
- *
- * This class reads no image bytes: it hands the worker a descriptor, and the bounded decode and ZXing run there.
- * A caller that passes a descriptor over bytes it already read, as the document importer does, holds them itself.
- *
- * Seams are folded into [Deps] so unit tests exercise the orchestration without a live bind
- * or a real `ContentResolver`; production callers never construct [Deps] because the public
- * [BarcodeImageDecoder.create] factory builds the production default.
+ * Default [BarcodeImageDecoder]. Reads the source in this process, without decoding it, and hands the worker a
+ * descriptor made here ([AppMadeWorkerInputFactory]); the codec and ZXing run only in that worker.
  */
 internal class DefaultBarcodeImageDecoder(
     private val appContext: Context,
@@ -32,6 +26,8 @@ internal class DefaultBarcodeImageDecoder(
             AndroidIsolatedWorkerSessionFactory(ctx, BarcodeDecodeService::class.java) { BarcodeDecodeClient(it) }
         },
         val openPfd: (BarcodeImageSource) -> ParcelFileDescriptor? = ::defaultOpenPfd,
+        val workerInput: WorkerInputFactory = AppMadeWorkerInputFactory(MEMFD_DEBUG_NAME),
+        val sourceTimeoutMs: Long = SOURCE_TIMEOUT_MS,
     )
 
     private val sessionFactory: IsolatedWorkerSessionFactory<BarcodeDecodeBinder> by lazy {
@@ -39,28 +35,30 @@ internal class DefaultBarcodeImageDecoder(
     }
 
     override suspend fun decode(source: BarcodeImageSource): BarcodeDecodeResult {
-        val pfd =
-            deps.openPfd(source)
-                ?: return BarcodeDecodeResult.DecodeFailed(DecodeFailureReason.SourceUnreadable)
-        return try {
-            when (val conn = sessionFactory.connect()) {
-                ConnectResult.BindFailed ->
-                    BarcodeDecodeResult.DecodeFailed(DecodeFailureReason.DecoderUnavailable)
-                is ConnectResult.Connected -> conn.session.use { it.client.decode(pfd) }
-            }
-        } finally {
-            runCatching { pfd.close() }
+        val maxBytes = BarcodeDecodeConfig.DEFAULT_MAX_BYTES
+        return when (val input = deps.workerInput.awaitInput(deps.sourceTimeoutMs, maxBytes) { deps.openPfd(source) }) {
+            WorkerInput.Unreadable -> failed(DecodeFailureReason.SourceUnreadable)
+            WorkerInput.TooLarge -> failed(DecodeFailureReason.ImageTooLarge)
+            is WorkerInput.Ready -> input.use { decodeInWorker(it.descriptor) }
         }
     }
 
+    private suspend fun decodeInWorker(image: ParcelFileDescriptor): BarcodeDecodeResult =
+        when (val conn = sessionFactory.connect()) {
+            ConnectResult.BindFailed -> failed(DecodeFailureReason.DecoderUnavailable)
+            is ConnectResult.Connected -> conn.session.use { it.client.decode(image) }
+        }
+
+    private fun failed(reason: DecodeFailureReason): BarcodeDecodeResult = BarcodeDecodeResult.DecodeFailed(reason)
+
     internal companion object {
-        /**
-         * Open [source] as a [ParcelFileDescriptor] without reading its bytes into this
-         * process. Mirrors the PDF importer's source discipline: the `content://` scheme
-         * allowlist closes the `file://` escape hatch (`openFileDescriptor` would otherwise
-         * resolve an arbitrary filesystem path), and the [BarcodeImageSource.FileDescriptor]
-         * arm is `dup`'d so closing our copy never disturbs the caller's original fd.
-         */
+        // Cosmetic memfd label, visible in /proc/<pid>/fd.
+        const val MEMFD_DEBUG_NAME: String = "walt-barcode-decode"
+
+        /** How long a source has to be opened and read: room for a provider that downloads the file first. */
+        const val SOURCE_TIMEOUT_MS: Long = 30_000L
+
+        /** Only `content://` is opened: `openFileDescriptor` would resolve a `file://` path. Ours to close. */
         internal fun defaultOpenPfd(source: BarcodeImageSource): ParcelFileDescriptor? =
             when (source) {
                 is BarcodeImageSource.ContentUri ->

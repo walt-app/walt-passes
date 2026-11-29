@@ -17,7 +17,7 @@ Thirteen Gradle modules. `docs/module-map.md` holds the full contract of each (w
 | `passes-core` | pure JVM | Parser, model, signature verifier, `.strings` parser, `TelemetryGuard`, `PassBundleReader`, `PassEncoder`, `PngHeader`, `PngDecoder` |
 | `passes-document-core` | pure JVM | Sealed `Document` model (PDF, image, composite barcoded image), `DocumentRejectedKind`, PDF header sniff, import config, `DocumentThumbnailBounds`, `DocumentTelemetryGuard` |
 | `passes-barcode-core` | pure JVM | The one ZXing symbol decode and the symbology allowlist |
-| `passes-isolation` | Android, mechanism only | memfd `PfdFactory`, isolated-worker bind/teardown session, bounded fd read, `rasterReplyFits` |
+| `passes-isolation` | Android, mechanism only | memfd `PfdFactory`, isolated-worker session (a process per session, transact deadline), worker input copy, bounded fd read, `rasterReplyFits` |
 | `passes-image-decode` | Android, mechanism only | The single bounded `ImageDecoder` primitive, used only inside the sandboxes |
 | `passes-pdf` | Android | Isolated-process PDF renderer service |
 | `passes-barcode` | Android | Isolated-process barcode-from-image decode; returns only `{payload, format}` |

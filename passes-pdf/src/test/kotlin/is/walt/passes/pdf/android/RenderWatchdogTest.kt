@@ -1,6 +1,8 @@
 package `is`.walt.passes.pdf.android
 
 import com.google.common.truth.Truth.assertThat
+import `is`.walt.passes.document.PdfImportConfig
+import `is`.walt.passes.isolation.AndroidIsolatedWorkerSessionFactory
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -30,6 +32,12 @@ import org.junit.Test
  * rather see a CI timeout than a green build.
  */
 class RenderWatchdogTest {
+    @Test
+    fun watchdogEndsASlowRenderBeforeTheHostDeadlineDoes() {
+        assertThat(PdfImportConfig().renderTimeoutMs)
+            .isLessThan(AndroidIsolatedWorkerSessionFactory.TRANSACT_TIMEOUT_MS)
+    }
+
     @Test(timeout = TEST_TIMEOUT_MS)
     fun timeoutFiresKillerForCooperativelySuspendingBlock() =
         runBlocking {

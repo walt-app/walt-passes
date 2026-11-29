@@ -115,6 +115,14 @@ class PdfRendererBinderRoundTripTest {
     }
 
     @Test
+    fun renderReplyWhoseBufferFarExceedsItsRasterIsRejected() = runTest {
+        val sm = SharedMemory.create("walt-test-render-padded", OVERSIZED_BUFFER_BYTES)
+        val client = clientFor(StaticImpl(renderResult = RenderResult.Ok(sm, WIDTH_PX, HEIGHT_PX, 1f)))
+        val result = client.render(pipeRead, page = 0, widthPx = WIDTH_PX, heightPx = HEIGHT_PX)
+        assertThat(result).isEqualTo(RenderResult.Rejected(DocumentRejectedKind.RendererFailed))
+    }
+
+    @Test
     fun renderReplySmallerThanTheRequestIsAccepted() = runTest {
         val sm = SharedMemory.create("walt-test-render-small", PIXEL_BYTES)
         val client = clientFor(StaticImpl(renderResult = RenderResult.Ok(sm, WIDTH_PX, HEIGHT_PX, 2f)))
@@ -294,5 +302,6 @@ class PdfRendererBinderRoundTripTest {
         const val HEIGHT_PX = 16
         const val BYTES_PER_PIXEL = 4
         const val PIXEL_BYTES = WIDTH_PX * HEIGHT_PX * BYTES_PER_PIXEL
+        const val OVERSIZED_BUFFER_BYTES = 1024 * 1024
     }
 }

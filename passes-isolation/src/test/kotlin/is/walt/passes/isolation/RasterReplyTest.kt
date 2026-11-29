@@ -17,7 +17,7 @@ class RasterReplyTest {
     @Test
     fun exactFitIsAccepted() {
         assertThat(fits()).isTrue()
-        assertThat(fits(widthPx = 10, heightPx = 10)).isTrue()
+        assertThat(fits(widthPx = 10, heightPx = 10, bufferBytes = 400)).isTrue()
     }
 
     @Test
@@ -43,9 +43,29 @@ class RasterReplyTest {
     }
 
     @Test
+    fun bufferEndingInsideThePageTheRasterEndsInIsAccepted() {
+        assertThat(fits(bufferBytes = 20_001)).isTrue()
+        assertThat(fits(bufferBytes = 2 * PAGE)).isTrue()
+        assertThat(fits(widthPx = 64, heightPx = 64, maxWidthPx = 64, maxHeightPx = 64, bufferBytes = PAGE)).isTrue()
+    }
+
+    @Test
+    fun bufferPastThePageTheRasterEndsInIsRefused() {
+        assertThat(fits(bufferBytes = 2 * PAGE + 1)).isFalse()
+        // A raster that ends on a page boundary gets no slack at all.
+        val pageSized = fits(widthPx = 64, heightPx = 64, maxWidthPx = 64, maxHeightPx = 64, bufferBytes = PAGE + 1)
+        assertThat(pageSized).isFalse()
+        assertThat(fits(bufferBytes = Long.MAX_VALUE)).isFalse()
+    }
+
+    @Test
     fun hugeClaimDoesNotOverflow() {
         val max = Int.MAX_VALUE
         assertThat(rasterReplyFits(max, max, max, max, Long.MAX_VALUE, Long.MAX_VALUE)).isFalse()
         assertThat(rasterReplyFits(20_000, 20_000, max, max, 4L * 1024 * 1024, 4_096)).isFalse()
+    }
+
+    private companion object {
+        const val PAGE = 16L * 1024
     }
 }

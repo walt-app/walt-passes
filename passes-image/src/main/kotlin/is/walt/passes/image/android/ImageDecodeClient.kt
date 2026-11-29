@@ -13,15 +13,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Client-side counterpart to [ImageDecodeBinderProxy]. Wraps a bound [IBinder] (obtained from
- * `Context.bindService` against [ImageDecodeService] through the shared `passes-isolation`
- * facade) and exposes the same suspend contract as [ImageDecodeBinder]: one decode call, a
- * raster-or-rejection result, no extraction surface.
+ * Client-side counterpart to [ImageDecodeBinderProxy]. Wraps a bound [IBinder] (obtained
+ * through `AndroidIsolatedWorkerSessionFactory` against [ImageDecodeService]) and exposes the
+ * same suspend contract as [ImageDecodeBinder]: one decode call, a raster-or-rejection result,
+ * no extraction surface.
  *
  * Implementing [ImageDecodeBinder] rather than re-declaring `decode` means
  * [ImageDecodeBinderSurfaceTest] on the interface already covers the client's surface; a
- * future extraction passthrough cannot land without breaking it. `public` so a host (the
- * wpass-i9x consumer) can build the client over its own bound binder, but the display surface
+ * future extraction passthrough cannot land without breaking it. `public` so a host can build
+ * the client over a session from `AndroidIsolatedWorkerSessionFactory`, but the display surface
  * is expected to take the [ImageDecodeBinder] interface, never this concrete type — same
  * discipline as `passes-pdf`'s `PdfRendererClient`.
  *

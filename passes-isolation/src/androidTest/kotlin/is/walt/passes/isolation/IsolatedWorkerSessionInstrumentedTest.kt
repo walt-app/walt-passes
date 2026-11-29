@@ -1,46 +1,156 @@
 package `is`.walt.passes.isolation
 
+import android.app.Service
+import android.os.Build
+import android.os.DeadObjectException
+import android.os.IBinder
+import android.os.Parcel
+import android.os.Process
+import android.os.RemoteException
+import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import org.junit.Ignore
+import androidx.test.platform.app.InstrumentationRegistry
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertThrows
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
-/**
- * Instrumented coverage for [AndroidIsolatedWorkerSessionFactory]. The real `bindService`
- * round trip — connect, hand the binder to `wrapBinder`, transact, and unbind on `close` —
- * against a real isolated process is what Robolectric cannot reach; the bind dance itself is
- * unit-tested in [AndroidIsolatedWorkerSessionFactoryTest]. The two
- * concrete consumers (`passes-pdf`'s renderer, `passes-barcode`'s decoder) prove the
- * end-to-end path through their own instrumented tests; this module-level test pins the
- * shared facade's contract directly so a regression in the bind dance surfaces here rather
- * than only downstream.
- *
- * @Ignore'd at check-in. CI's connected matrix now runs this module, so dropping the @Ignore
- * runs them; `connectSurvivesServiceRestart` would prove the rebind guard against a real restart.
- */
+/** [AndroidIsolatedWorkerSessionFactory] against a real isolated process ([TestWorkerService]). */
 @RunWith(AndroidJUnit4::class)
 class IsolatedWorkerSessionInstrumentedTest {
+    private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
+
     @Test
-    @Ignore("Pending on-device CI wiring")
-    fun connectBindsWrapsAndCloseUnbinds() {
-        // Declare a trivial test Service in the androidTest manifest, connect through the
-        // factory, assert the result is Connected and client is the wrapped binder, transact
-        // once, then close() and assert the service's onUnbind ran.
+    fun connectedSessionReachesAnIsolatedWorkerAndCloseEndsIt() {
+        val session = connect()
+        val gone = deathOf(session.client)
+
+        assertThat(workerPid(session.client)).isNotEqualTo(Process.myPid())
+        session.close()
+
+        assertThat(gone.await(DEATH_WAIT_S, TimeUnit.SECONDS)).isTrue()
+        assertThrows(DeadObjectException::class.java) { workerPid(session.client) }
     }
 
     @Test
-    @Ignore("Pending on-device CI wiring")
-    fun connectToMissingServiceYieldsBindFailed() {
-        // Point the factory at a Service class absent from the manifest; bindService returns
-        // false and connect() must resolve to ConnectResult.BindFailed (not hang, not throw).
+    fun bindToAnUndeclaredServiceFoldsToBindFailed() {
+        val result = runBlocking { factory(UndeclaredService::class.java).connect() }
+
+        assertThat(result).isEqualTo(ConnectResult.BindFailed)
     }
 
     @Test
-    @Ignore("Pending on-device CI wiring")
-    fun connectSurvivesServiceRestart() {
-        // The double-resume guard: bind, kill the isolated process mid-session so
-        // BIND_AUTO_CREATE recreates it and re-fires onServiceConnected, and assert the main
-        // process does NOT crash (the second resume is skipped). This is the on-device proof
-        // of the IllegalStateException-on-rebind fix the unit suite cannot reach.
+    fun twoSessionsGetDifferentWorkerProcesses() {
+        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+        val first = connect()
+        val second = connect()
+        try {
+            assertThat(workerPid(first.client)).isNotEqualTo(workerPid(second.client))
+        } finally {
+            first.close()
+            second.close()
+        }
+    }
+
+    @Test
+    fun overlappingSessionsShareOneWorkerOnApi28() {
+        assumeTrue(Build.VERSION.SDK_INT < Build.VERSION_CODES.Q)
+        val first = connect()
+        val second = connect()
+        try {
+            assertThat(workerPid(first.client)).isEqualTo(workerPid(second.client))
+        } finally {
+            first.close()
+            second.close()
+        }
+    }
+
+    @Test
+    fun sessionOpenedAfterACloseGetsANewWorker() {
+        val first = connect()
+        val firstPid = workerPid(first.client)
+        val gone = deathOf(first.client)
+        first.close()
+        assertThat(gone.await(DEATH_WAIT_S, TimeUnit.SECONDS)).isTrue()
+
+        val second = connect()
+        try {
+            assertThat(workerPid(second.client)).isNotEqualTo(firstPid)
+        } finally {
+            second.close()
+        }
+    }
+
+    @Test
+    fun workerThatNeverRepliesIsUnboundAtTheDeadline() {
+        val session = connect(transactTimeoutMs = SHORT_DEADLINE_MS)
+        val gone = deathOf(session.client)
+        val startedAt = SystemClock.elapsedRealtime()
+
+        // The call can return only because the worker died: TestWorkerService never answers CODE_HANG.
+        assertThrows(RemoteException::class.java) { transact(session.client, TestWorkerService.CODE_HANG) }
+        val elapsedMs = SystemClock.elapsedRealtime() - startedAt
+
+        assertThat(elapsedMs).isAtLeast(SHORT_DEADLINE_MS)
+        assertThat(elapsedMs).isLessThan(SHORT_DEADLINE_MS + KILL_MARGIN_MS)
+        assertThat(gone.await(DEATH_WAIT_S, TimeUnit.SECONDS)).isTrue()
+        assertThrows(DeadObjectException::class.java) { workerPid(session.client) }
+        session.close()
+    }
+
+    @Test
+    fun workerRecreatedWhileBoundLeavesTheHostRunning() {
+        val session = connect()
+        val gone = deathOf(session.client)
+
+        assertThrows(RemoteException::class.java) { transact(session.client, TestWorkerService.CODE_DIE) }
+        assertThat(gone.await(DEATH_WAIT_S, TimeUnit.SECONDS)).isTrue()
+        // The system recreates the still-bound worker and calls onServiceConnected again, on the main thread.
+        SystemClock.sleep(RECREATE_WAIT_MS)
+        InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+
+        assertThrows(RemoteException::class.java) { workerPid(session.client) }
+        session.close()
+        connect().close()
+    }
+
+    private fun factory(
+        service: Class<out Service>,
+        transactTimeoutMs: Long = AndroidIsolatedWorkerSessionFactory.TRANSACT_TIMEOUT_MS,
+    ) = AndroidIsolatedWorkerSessionFactory(context, service, transactTimeoutMs, ::bindFreshWorker) { it }
+
+    private fun connect(
+        transactTimeoutMs: Long = AndroidIsolatedWorkerSessionFactory.TRANSACT_TIMEOUT_MS,
+    ): IsolatedWorkerSession<IBinder> {
+        val result = runBlocking { factory(TestWorkerService::class.java, transactTimeoutMs).connect() }
+        return (result as ConnectResult.Connected).session
+    }
+
+    private fun deathOf(binder: IBinder): CountDownLatch =
+        CountDownLatch(1).also { latch -> binder.linkToDeath({ latch.countDown() }, 0) }
+
+    private fun workerPid(binder: IBinder): Int = transact(binder, TestWorkerService.CODE_PID)
+
+    private fun transact(binder: IBinder, code: Int): Int {
+        val data = Parcel.obtain()
+        val reply = Parcel.obtain()
+        try {
+            check(binder.transact(code, data, reply, 0)) { "transact not handled" }
+            return reply.readInt()
+        } finally {
+            reply.recycle()
+            data.recycle()
+        }
+    }
+
+    private companion object {
+        const val SHORT_DEADLINE_MS = 2_000L
+        const val KILL_MARGIN_MS = 10_000L
+        const val DEATH_WAIT_S = 10L
+        const val RECREATE_WAIT_MS = 3_000L
     }
 }

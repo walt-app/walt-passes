@@ -4,21 +4,16 @@ import android.content.ContentResolver
 import android.content.Context
 import android.os.ParcelFileDescriptor
 import `is`.walt.passes.isolation.AndroidIsolatedWorkerSessionFactory
+import `is`.walt.passes.isolation.AppMadeWorkerInputFactory
 import `is`.walt.passes.isolation.ConnectResult
 import `is`.walt.passes.isolation.IsolatedWorkerSessionFactory
+import `is`.walt.passes.isolation.WorkerInput
+import `is`.walt.passes.isolation.WorkerInputFactory
+import `is`.walt.passes.isolation.awaitInput
 
 /**
- * Production [BoundedImageDecoder]. Opens a descriptor for the [ImageSource], binds the
- * `:imageDecoder` sandbox through the shared `passes-isolation` session factory, runs one
- * decode over the typed [ImageDecodeClient], and unbinds in the `use {}` regardless of
- * outcome. Structurally identical to `passes-barcode`'s `DefaultBarcodeImageDecoder`; the only
- * differences are the service class / client it parameterises the factory with and the extra
- * output-bound arguments.
- *
- * [Deps] folds the two injectable seams into one record so the constructor stays small and
- * tests can substitute a fake session factory (no real `bindService`) and a fake PFD opener
- * (no real `ContentResolver`). Production callers never construct [Deps]; the
- * [BoundedImageDecoder.create] factory builds this with the production defaults.
+ * Production [BoundedImageDecoder]. Reads the source in this process, without decoding it, and hands the worker a
+ * descriptor made here ([AppMadeWorkerInputFactory]); the codec runs only in that worker.
  */
 internal class DefaultBoundedImageDecoder(
     private val appContext: Context,
@@ -29,6 +24,8 @@ internal class DefaultBoundedImageDecoder(
             AndroidIsolatedWorkerSessionFactory(ctx, ImageDecodeService::class.java) { ImageDecodeClient(it) }
         },
         val openPfd: (ImageSource) -> ParcelFileDescriptor? = ::defaultOpenPfd,
+        val workerInput: WorkerInputFactory = AppMadeWorkerInputFactory(MEMFD_DEBUG_NAME),
+        val sourceTimeoutMs: Long = SOURCE_TIMEOUT_MS,
     )
 
     private val sessionFactory: IsolatedWorkerSessionFactory<ImageDecodeBinder> by lazy {
@@ -40,23 +37,34 @@ internal class DefaultBoundedImageDecoder(
         maxWidthPx: Int,
         maxHeightPx: Int,
     ): ImageDecodeResult {
-        val pfd =
-            deps.openPfd(source)
-                ?: return ImageDecodeResult.Rejected(ImageDecodeRejectedKind.DecodeFailed)
-        return try {
-            when (val conn = sessionFactory.connect()) {
-                ConnectResult.BindFailed ->
-                    ImageDecodeResult.Rejected(ImageDecodeRejectedKind.DecoderUnavailable)
-                is ConnectResult.Connected -> conn.session.use { it.client.decode(pfd, maxWidthPx, maxHeightPx) }
-            }
-        } finally {
-            // We own `pfd`: a freshly opened descriptor for ContentUri, or a dup() for
-            // FileDescriptor. Closing it never closes the caller's original.
-            runCatching { pfd.close() }
+        val maxBytes = ImageDecodeConfig.DEFAULT_MAX_BYTES
+        return when (val input = deps.workerInput.awaitInput(deps.sourceTimeoutMs, maxBytes) { deps.openPfd(source) }) {
+            WorkerInput.Unreadable -> rejected(ImageDecodeRejectedKind.DecodeFailed)
+            WorkerInput.TooLarge -> rejected(ImageDecodeRejectedKind.OversizedAtImport)
+            is WorkerInput.Ready -> input.use { decodeInWorker(it.descriptor, maxWidthPx, maxHeightPx) }
         }
     }
 
+    private suspend fun decodeInWorker(
+        image: ParcelFileDescriptor,
+        maxWidthPx: Int,
+        maxHeightPx: Int,
+    ): ImageDecodeResult =
+        when (val conn = sessionFactory.connect()) {
+            ConnectResult.BindFailed -> rejected(ImageDecodeRejectedKind.DecoderUnavailable)
+            is ConnectResult.Connected -> conn.session.use { it.client.decode(image, maxWidthPx, maxHeightPx) }
+        }
+
+    private fun rejected(kind: ImageDecodeRejectedKind): ImageDecodeResult = ImageDecodeResult.Rejected(kind)
+
     internal companion object {
+        // Cosmetic memfd label, visible in /proc/<pid>/fd.
+        const val MEMFD_DEBUG_NAME: String = "walt-image-decode"
+
+        /** How long a source has to be opened and read: room for a provider that downloads the file first. */
+        const val SOURCE_TIMEOUT_MS: Long = 30_000L
+
+        /** Only `content://` is opened: `openFileDescriptor` would resolve a `file://` path. Ours to close. */
         internal fun defaultOpenPfd(source: ImageSource): ParcelFileDescriptor? =
             when (source) {
                 is ImageSource.ContentUri ->

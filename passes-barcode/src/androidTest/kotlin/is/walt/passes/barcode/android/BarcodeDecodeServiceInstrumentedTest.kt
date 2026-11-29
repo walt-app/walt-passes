@@ -22,6 +22,8 @@ import com.google.zxing.MultiFormatWriter
 import `is`.walt.passes.core.BarcodeDecodeResult
 import `is`.walt.passes.core.DecodeFailureReason
 import `is`.walt.passes.core.ScannableFormat
+import `is`.walt.passes.isolation.AndroidIsolatedWorkerSessionFactory
+import `is`.walt.passes.isolation.ConnectResult
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -42,13 +44,8 @@ import java.util.zip.Deflater
  * fixtures are generated in-process (ZXing writer → [Bitmap] → PNG fd, or crafted raw PNG
  * bytes for the canvas bomb) so the corpus is auditable in source.
  *
- * The two runtime-isolation scenarios that the facade deliberately gives the caller no handle
- * for — [decodeProcessCannotReachAppDataOrKeystore] and
- * [decodeServiceReturnsNoBitmapOrSourceBytesOverBinder] — drop below the facade: the first
- * binds a test-only `isolatedProcess` probe ([BarcodeSandboxProbeService]) to run privilege
- * checks from inside the sandbox; the second raw-`transact`s the real service and inspects the
- * reply parcel. They are the runtime companions to the static pins in [ManifestPermissionsTest]
- * and [BarcodeDecodeBinderSurfaceTest].
+ * Scenarios the facade gives the caller no handle for drop below it: a test-only isolated probe
+ * ([BarcodeSandboxProbeService]), a raw `transact`, or a session bound here to reach the worker directly.
  *
  * These run in CI's connected-tests matrix (API 28/31/34/36) and are verified on a physical
  * device. None are `@Ignore`'d: `./gradlew check` does not run androidTest, so a workstation
@@ -164,32 +161,43 @@ class BarcodeDecodeServiceInstrumentedTest {
     }
 
     @Test
-    fun slowLorisSourceTimesOutAndReportsDecodeTimedOut() {
-        // The wpass-qw3 premise, end to end: a watchdog kill must reach the host as a
-        // RemoteException at or past the budget and surface as DecodeTimedOut. The unit tests
-        // pin the arithmetic with an injected clock; only this pins the chain it rests on.
-        //
-        // Holding the write end open is load-bearing: it is what makes readBoundedBytes block.
-        // Closing it would signal EOF and the decode would finish as a malformed-image reject.
-        val pipe = ParcelFileDescriptor.createPipe()
-        val readEnd = pipe[0]
-        val writeEnd = pipe[1]
+    fun sourceThatNeverDeliversIsGivenUpOnByTheHost() {
+        // The host reads the source before it binds. The write end stays open, so the read never ends.
+        val (readEnd, writeEnd) = ParcelFileDescriptor.createPipe()
+        val decoder =
+            DefaultBarcodeImageDecoder(context, DefaultBarcodeImageDecoder.Deps(sourceTimeoutMs = SHORT_SOURCE_MS))
 
-        val elapsedMs: Long
-        val result: BarcodeDecodeResult
-        try {
-            val startedAt = SystemClock.uptimeMillis()
-            result = readEnd.use { decode(it) }
-            elapsedMs = SystemClock.uptimeMillis() - startedAt
+        val startedAt = SystemClock.uptimeMillis()
+        val result = try {
+            runBlocking { decoder.decode(BarcodeImageSource.FileDescriptor(readEnd)) }
         } finally {
+            runCatching { readEnd.close() }
+            runCatching { writeEnd.close() }
+        }
+        val elapsedMs = SystemClock.uptimeMillis() - startedAt
+
+        assertThat(result).isEqualTo(BarcodeDecodeResult.DecodeFailed(DecodeFailureReason.SourceUnreadable))
+        assertThat(elapsedMs).isAtLeast(SHORT_SOURCE_MS)
+    }
+
+    @Test
+    fun descriptorThatNeverDeliversIsEndedByTheWatchdogAndReportsDecodeTimedOut() {
+        // Below the facade, which would copy the source first: the worker itself blocks on the pipe, its watchdog
+        // kills it at the budget, and the host must read the dropped binder as DecodeTimedOut.
+        val (readEnd, writeEnd) = ParcelFileDescriptor.createPipe()
+        val sessions =
+            AndroidIsolatedWorkerSessionFactory(context, BarcodeDecodeService::class.java) { BarcodeDecodeClient(it) }
+
+        val result = try {
+            runBlocking {
+                (sessions.connect() as ConnectResult.Connected).session.use { it.client.decode(readEnd) }
+            }
+        } finally {
+            runCatching { readEnd.close() }
             runCatching { writeEnd.close() }
         }
 
-        assertThat(result)
-            .isEqualTo(BarcodeDecodeResult.DecodeFailed(DecodeFailureReason.DecodeTimedOut))
-        // A sanity floor, not a measurement: this window also covers spawn, warm-up and bind, so
-        // bind cost alone could satisfy it. The DecodeTimedOut assertion above is the real one.
-        assertThat(elapsedMs).isAtLeast(BarcodeDecodeConfig.DEFAULT_DECODE_TIMEOUT_MS)
+        assertThat(result).isEqualTo(BarcodeDecodeResult.DecodeFailed(DecodeFailureReason.DecodeTimedOut))
     }
 
     @Test
@@ -389,6 +397,7 @@ class BarcodeDecodeServiceInstrumentedTest {
 
     private companion object {
         const val BIND_TIMEOUT_SECONDS = 10L
+        const val SHORT_SOURCE_MS = 2_000L
         const val MAX_PURE_REPLY_BYTES = 256
 
         // Android packs (userId * 100000 + appId); an appId at/above the isolated floor proves

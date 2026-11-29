@@ -484,7 +484,9 @@ path:
   `isolatedProcess` service, where the still-image codec (libwebp / Skia / Quram, the
   historical RCE class) runs with no Keystore, no network, no storage. Only
   `BarcodeDecodeResult` (`{payload, format}`) crosses the binder back; raw bytes never
-  decode in the app process.
+  decode in the app process. The app reads them, undecoded, and hands the decoder a
+  copy in a descriptor it made, and each decode gets a process of its own on API 29 and
+  later; `SECURITY.md`, Known residuals, says what a compromised decoder still holds.
 - **Live-camera frames decode in-process but carry no still-image codec.** `decodeYPlane`
   (`passes-barcode-core`) reads a first-party `YUV_420_888` luminance plane from CameraX
   `ImageAnalysis`: already-decoded sensor pixels, never a file format, so the RCE class

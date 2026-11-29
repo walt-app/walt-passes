@@ -17,10 +17,9 @@ import kotlin.time.Duration.Companion.milliseconds
  * slow-loris descriptor and terminates the sandbox on expiry ([DecodeWatchdog]);
  * [symbolDecodeBudgetMs] is the slice of that budget the scale ladder may spend.
  *
- * Every field here is enforced INSIDE the sandbox. [decodeTimeoutMs] is additionally read by the
- * host, which compares elapsed time against it to attribute a dropped binder — see
- * [BarcodeDecodeClient]. The host's bind deadline is not a sandbox cap; it lives in the shared
- * `passes-isolation` session factory.
+ * Every field here is enforced in the sandbox. The host reads two as well: [decodeTimeoutMs], to
+ * attribute a dropped binder ([BarcodeDecodeClient]), and [maxBytes], for its own read of the source.
+ * The host's bind and transact deadlines live in the `passes-isolation` session factory.
  *
  * Exposed as constants so tests and the service refer to the same numbers and changing a
  * default is a deliberate, test-breaking edit.

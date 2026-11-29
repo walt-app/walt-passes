@@ -6,7 +6,7 @@
   ZERO uses-permission entries by design. The service runs in an isolated process and
   inherits no app permissions: no INTERNET, no storage, no clipboard, no anything. A
   PDFium use-after-free here is in the renderer process, not the wallet. A compromised
-  renderer can still see, and forge the output for, later documents while it stays bound
+  renderer can still see, and forge the output for, whatever else its own session renders
   (SECURITY.md, Known residuals). Adding a uses-permission entry to this manifest is a
   security-policy change requiring re-review; ManifestPermissionsTest pins the invariant
   from a unit test.
