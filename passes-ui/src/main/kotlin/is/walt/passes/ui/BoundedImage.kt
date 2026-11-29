@@ -1,6 +1,7 @@
 package `is`.walt.passes.ui
 
-import android.graphics.ImageDecoder
+import android.graphics.Bitmap
+import android.graphics.ColorSpace
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
@@ -14,19 +15,18 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import `is`.walt.passes.core.ImageBytes
 import `is`.walt.passes.core.ImageRole
-import `is`.walt.passes.core.PngHeader
-import `is`.walt.passes.core.PngPicture
-import `is`.walt.passes.image.decode.BoundedBitmap
-import `is`.walt.passes.image.decode.BoundedDecodePolicy
-import `is`.walt.passes.image.decode.DecodeSize
-import `is`.walt.passes.image.decode.decodeBounded
+import `is`.walt.passes.core.PngColorSpace
+import `is`.walt.passes.core.PngDecodeResult
+import `is`.walt.passes.core.PngDecoder
+import `is`.walt.passes.core.PngRefusal
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.nio.ByteBuffer
 
 /**
- * The only path from pass image bytes to pixels, and a list's for a document's stored thumbnail: a bounded PNG decode
- * to at most [bounds], kept in [cache] if given. A refusal draws nothing and reports to [telemetry]; an OOM propagates.
+ * The only path from pass image bytes to pixels, and a list's for a document's stored thumbnail: a PNG decoded in
+ * Kotlin to at most [bounds], kept in [cache] if given. A refusal draws nothing and reports to [telemetry].
  */
 @Composable
 @Suppress("LongParameterList")
@@ -64,8 +64,8 @@ public fun BoundedImage(
 }
 
 /**
- * Pass image decodes running at once in the process. The codec can hold an interlaced source whole,
- * so the first show of a list would otherwise hold one per visible image.
+ * Pass image decodes running at once in the process. Each holds its output twice while it builds the
+ * bitmap, so the first show of a list would otherwise hold that for every visible image.
  */
 internal const val DECODE_PARALLELISM: Int = 2
 
@@ -88,62 +88,57 @@ internal suspend fun loadPassImage(
     }
 
 /**
- * Source pixel count above which an image is refused from its header, before the bitmap is
- * allocated. Equal to the parser's default cap, so a non-interlaced PNG a default import admits can render.
+ * Source pixel count above which an image is refused from its header, before anything is allocated.
+ * Equal to the parser's default cap, so a PNG a default import admits can render.
  */
 internal const val MAX_SOURCE_PIXELS: Long = 4096L * 4096L
-
-/**
- * The lower ceiling of an interlaced PNG, which the platform codec holds whole at any output
- * size: the area of [ImageRenderBounds.Default].
- */
-internal const val MAX_INTERLACED_SOURCE_PIXELS: Long = 1920L * 1920L
-
-private const val PNG_MIME_TYPE = "image/png"
-
-/** The refusal read from the bytes themselves. A refused image is never given to the platform decoder. */
-internal fun pngRejection(rawBytes: ByteArray): ImageDecodeRejection? {
-    val header = PngHeader.read(rawBytes) ?: return ImageDecodeRejection.NotPng
-    val ceiling = if (header.interlaced) MAX_INTERLACED_SOURCE_PIXELS else MAX_SOURCE_PIXELS
-    return if (header.exceedsPixelCount(ceiling)) ImageDecodeRejection.ExceedsArea else null
-}
-
-/** The refusal again, from the type and size the platform decoder reports. It cannot see interlacing. */
-internal fun sourceRejection(mimeType: String?, width: Int, height: Int): ImageDecodeRejection? =
-    when {
-        mimeType != PNG_MIME_TYPE -> ImageDecodeRejection.NotPng
-        width.toLong() * height.toLong() > MAX_SOURCE_PIXELS -> ImageDecodeRejection.ExceedsArea
-        else -> null
-    }
 
 /** The decode behind [BoundedImage], split out so tests can drive it without a composition. */
 internal fun decodePassImage(
     rawBytes: ByteArray,
     bounds: ImageRenderBounds,
-): PassImage {
-    pngRejection(rawBytes)?.let { return PassImage.Refused(it) }
-    // Only the chunks that draw reach the platform reader, so a metadata chunk costs the decode nothing.
-    val picture = PngPicture.of(rawBytes)
-    val decoded =
-        if (picture == null) {
-            BoundedBitmap.Rejected(ImageDecodeRejection.Malformed)
-        } else {
-            decodeBounded(rawBytes = picture, policy = displayPolicy(bounds))
+): PassImage =
+    try {
+        when (val result = PngDecoder.decode(rawBytes, bounds.maxWidthPx, bounds.maxHeightPx, MAX_SOURCE_PIXELS)) {
+            is PngDecodeResult.Decoded -> PassImage.Decoded(result.toBitmap())
+            is PngDecodeResult.Refused -> PassImage.Refused(result.reason.toRejection())
         }
-    return when (decoded) {
-        is BoundedBitmap.Decoded -> PassImage.Decoded(decoded.bitmap)
-        is BoundedBitmap.Rejected -> PassImage.Refused(decoded.reason)
+    } catch (_: RuntimeException) {
+        PassImage.Refused(ImageDecodeRejection.Other)
+    }
+
+private fun PngDecodeResult.Decoded.toBitmap(): Bitmap {
+    val bitmap =
+        try {
+            Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888, hasAlpha, colorSpace.toPlatform())
+        } catch (_: IllegalArgumentException) {
+            Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888, hasAlpha, ColorSpace.get(ColorSpace.Named.SRGB))
+        }
+    // A copy, not a conversion: the pixels stay in the colour space the bitmap is tagged with.
+    return bitmap.apply { copyPixelsFromBuffer(ByteBuffer.wrap(premultipliedRgba)) }
+}
+
+/** The platform's named space when the numbers match one, as its own decode reports; sRGB for numbers it refuses. */
+internal fun PngColorSpace.toPlatform(): ColorSpace {
+    val srgb = ColorSpace.get(ColorSpace.Named.SRGB)
+    return when (this) {
+        PngColorSpace.Srgb -> srgb
+        is PngColorSpace.Rgb ->
+            try {
+                val t = transfer
+                val parameters = ColorSpace.Rgb.TransferParameters(t.a, t.b, t.c, t.d, t.e, t.f, t.g)
+                ColorSpace.match(toXyzD50, parameters) ?: ColorSpace.Rgb(UNNAMED_SPACE, toXyzD50, parameters)
+            } catch (_: IllegalArgumentException) {
+                srgb
+            }
     }
 }
 
-private fun displayPolicy(bounds: ImageRenderBounds): BoundedDecodePolicy<ImageDecodeRejection> =
-    BoundedDecodePolicy(
-        // Display only, so a hardware bitmap is fine.
-        allocator = ImageDecoder.ALLOCATOR_DEFAULT,
-        gate = ::sourceRejection,
-        maxSize = DecodeSize(bounds.maxWidthPx, bounds.maxHeightPx),
-        onMalformed = { ImageDecodeRejection.Malformed },
-        onRuntimeFailure = { ImageDecodeRejection.Other },
-        // The host has no rejection bucket for an OOM, so it propagates.
-        onOutOfMemory = null,
-    )
+private fun PngRefusal.toRejection(): ImageDecodeRejection =
+    when (this) {
+        PngRefusal.NotPng -> ImageDecodeRejection.NotPng
+        PngRefusal.ExceedsArea -> ImageDecodeRejection.ExceedsArea
+        PngRefusal.Malformed -> ImageDecodeRejection.Malformed
+    }
+
+private const val UNNAMED_SPACE = "PNG"

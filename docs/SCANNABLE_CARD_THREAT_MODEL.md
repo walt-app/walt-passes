@@ -104,12 +104,12 @@ consumer's list is permitted strictly when all five hold:
    - The host renders no barcode from the pass in the list, at any size, on the pass
      tile or off it.
    - The image decodes in the app process through the kernel's `BoundedImage`, at
-     `ImageRenderBounds.Default` or tighter, which decodes a PNG and nothing else,
-     gives the platform decoder only the chunks that carry the picture, caps the
-     dimensions of the bitmap it returns and refuses an image over the kernel's source
-     ceiling without decoding it. That is the path the kernel provides for pass images,
-     not the isolated process that images a user imports decode in (C5; ADR 0005 D3 and
-     section I).
+     `ImageRenderBounds.Default` or tighter, which decodes a PNG and nothing else in
+     Kotlin, with no platform image codec, reads only the chunks that carry the picture,
+     caps the dimensions of the bitmap it returns and refuses an image over the kernel's
+     source ceiling from its header. That is the path the kernel provides for pass
+     images, not the isolated process that images a user imports decode in (C5; ADR 0005
+     D3 and section I).
 
    A document tile may show the document's stored thumbnail: page 0 of a PDF, or the
    image of an image document or a composite. Those pixels are whoever produced the
@@ -135,9 +135,9 @@ consumer's list is permitted strictly when all five hold:
      the list.
    - The thumbnail decodes in the app process through `BoundedImage`, at
      `ImageRenderBounds.Default` or tighter, under the limits a pass image meets. They
-     hold whatever the stored bytes are, so no codec but the platform's PNG reader runs
-     on them in the app process. The bytes a user imported still decode only in the
-     isolated process (C5; ADR 0005 D3 and section I).
+     hold whatever the stored bytes are, so no image codec runs on them in the app
+     process; the kernel's Kotlin PNG decoder reads them. The bytes a user imported still
+     decode only in the isolated process (C5; ADR 0005 D3 and section I).
 
    Every other pixel source stays out of the list: an image the user picks to decorate
    any item, and a code rendered on any item, from a card's or composite's payload or

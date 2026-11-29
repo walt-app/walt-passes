@@ -201,42 +201,58 @@ reaches `onImageDecodeRejected` as a pass image's does.
 **Trust claim.** Four limits apply to every pass image, whatever configuration its
 bytes were imported or stored under. No parameter loosens the first three.
 
-- **PNG only.** `BoundedImage` reads the PNG signature and IHDR chunk from the bytes
-  with `passes-core`'s `PngHeader`. Bytes that do not start with both are refused
-  before the platform decoder is given them, so no JPEG, WebP, GIF, HEIF or other
-  codec parses pass bytes, header included. Behind that check, the decode is refused
-  again unless the platform decoder itself reports `image/png`.
-- **Picture chunks only.** The platform decoder is not given the stored bytes. It is
-  given a copy that `passes-core`'s `PngPicture` builds from them, holding only the
-  chunks that carry the picture: IHDR, then sRGB, gAMA, cHRM, iCCP, PLTE and tRNS
-  ahead of the image data, every IDAT, and an empty IEND. Each of those kinds is
-  decided by its first chunk alone: it is kept when its length is within the range the
-  PNG format sets for the kind, and a later chunk of the kind is never looked at. A
-  colour profile (iCCP) is kept only when its chunk is at most 263,168 bytes and holds
-  one whole stream, with nothing after it, that inflates to at most 262,144 bytes and
-  opens with its own inflated length, as an ICC profile does. Everything else is left
-  out: text (tEXt, zTXt, iTXt), EXIF, animation, a gain map, nine-patch and unknown
-  chunks, any chunk but image data once the image data has begun, and every byte after
-  IEND. On API 34 and 36, where it was measured, the platform PNG reader holds a text
-  chunk for the whole decode, inflated when it is compressed, before or after the
-  image data, and on API 36 it decodes a gain map carried in a PNG. Neither is done for
-  a pass image. A PNG within its ceiling that ends inside a chunk is refused as
-  `Malformed` before the platform decoder is given anything. The stored bytes are not changed.
+- **PNG only, decoded in Kotlin.** `BoundedImage` decodes with `passes-core`'s
+  `PngDecoder`, a PNG decoder written in Kotlin, and builds the bitmap from the pixels
+  it returns. No platform image codec reads pass image bytes: not the platform's PNG
+  reader, and no JPEG, WebP, GIF, HEIF or other codec, header included. Bytes that do
+  not start with a PNG signature and IHDR chunk are refused as `NotPng`. `passes-ui`
+  does not depend on `passes-image-decode`, and `NoPlatformImageCodecTest` holds its
+  sources free of `ImageDecoder` and `BitmapFactory`.
+- **Picture chunks only.** The decoder walks the chunks from IHDR to the end of the
+  image data and reads nothing after it. Ahead of the image data it keeps PLTE, tRNS,
+  sRGB, gAMA, cHRM and iCCP. Each kind is decided by its first chunk alone, kept when
+  its length is within the range the format sets for the kind, and a later chunk of
+  the kind is never looked at. Every other chunk is skipped unread and not remembered:
+  text (tEXt, zTXt, iTXt), EXIF, animation, a gain map, nine-patch and unknown chunks.
+  The image data is inflated only as far as the header says the picture needs, so data
+  past that costs nothing. A colour profile (iCCP) is inflated only when its chunk is
+  at most 263,168 bytes and holds one whole stream, with nothing after it, that
+  inflates to at most 262,144 bytes and opens with its own inflated length, as an ICC
+  profile does. The profile is then read in Kotlin as a matrix and one tone curve, the
+  shape of RGB display profiles, and handed to the platform as numbers
+  (`android.graphics.ColorSpace`), so no native code parses it. A tone curve stored as
+  a table is read as sRGB's curve. The colour space comes, in the format's order, from
+  a readable profile, else an sRGB chunk, else gAMA and cHRM, each of those two taking
+  sRGB's value when missing or unusable, else sRGB. Numbers no display has are passed
+  over the same way: a matrix that is not finite, not invertible, has a value past 2,
+  has a colorant with no luminance or does not map white to D50, and a curve the
+  platform's own checks refuse or with a gamma at or below 0 (the platform reads -2
+  and -3 as HDR curves). A PNG whose header the format does not define, a palette
+  image without a whole palette, and image data that is missing, cut short, corrupt,
+  asks for a dictionary or names an undefined filter are refused as `Malformed`. No
+  chunk's CRC is checked. The stored bytes are not changed.
 - **Source ceiling.** A PNG declaring more than 4096 x 4096 pixels of area
-  (16,777,216, the parser's default `maxImagePixelCount`) is refused. An interlaced PNG
-  is refused above 1920 x 1920 pixels of area (3,686,400), because the platform codec
-  holds an interlaced image whole at any output size. Both are decided from the bytes,
-  and the first again from the size the platform decoder reports.
+  (16,777,216, the parser's default `maxImagePixelCount`) is refused as `ExceedsArea`,
+  interlaced or not, and so is one with a side over 65,535 px, which bounds the buffer
+  a row needs, or one whose output would not fit one array. All are decided from the
+  header, before anything is allocated.
 - **Output bound.** The bitmap handed to the UI never exceeds the caller's
   `ImageRenderBounds` (default 1920 x 1920). A larger source is decoded at its size
-  divided by the smallest whole number that fits the bounds. On its tighter axis it
-  comes back between half the bounds and the bounds, and its aspect ratio is kept up to
-  rounding. A smaller source is never upscaled. A host that draws a small tile can pass
-  a small box and decode a small bitmap; with a box of twice the drawn size, a source
-  at least as large as the tile comes back at least as large as the tile.
+  divided by the smallest whole number that fits the bounds, keeping the middle pixel
+  of each block, as the platform samples when asked for that size. On its tighter axis
+  it comes back between half the bounds and the bounds, and its aspect ratio is kept
+  up to rounding. A smaller source is never upscaled. A host that draws a small tile
+  can pass a small box and decode a small bitmap; with a box of twice the drawn size,
+  a source at least as large as the tile comes back at least as large as the tile.
 
-A refused image is never decoded. One refused from its bytes never reaches the platform
-decoder; one the platform's own reading refuses ends before its image data is read.
+The bitmap is `ARGB_8888` in memory, never a hardware bitmap, with 16-bit samples
+rounded to 8 bits. It is tagged with the colour space above: the platform's named
+space when the numbers match one, as the platform's own decode reports it, else a
+space of the PNG's own numbers, and sRGB when the platform refuses those numbers.
+
+A refused image draws nothing. Every input ends in pixels or a refusal; a fault inside
+the decode that no check names is refused as `Other`. An `OutOfMemoryError`
+propagates.
 
 **Reuse and concurrency.** At most two pass image decodes run at once in the process.
 A host may hoist a `PassImageCache` and pass it to every `BoundedImage` in a list. It
@@ -253,6 +269,12 @@ first result kept. A decode that has started is kept when its row leaves composi
 unless the cache was cleared since the row asked for it; one still waiting for a
 decode slot then never runs.
 
+**What every host must do.** Draw pass images and stored document thumbnails only
+through `BoundedImage`, and decode their bytes with no platform image codec in its own
+process (`SECURITY.md`, the app's controls). The claim that no native image codec
+reads them holds only then. The host's test: no call site outside `BoundedImage` hands
+those bytes to `ImageDecoder`, `BitmapFactory` or an image loader.
+
 **What a host that keeps a cache must do.** Clear it after the composition that drops a
 deleted pass's or document's row, for example from an effect keyed on the list's
 items. A `PassImageCache` keeps a deleted item's image bytes and decoded pixels in
@@ -261,96 +283,104 @@ clear but before that composition decodes and keeps the image again, so clearing
 soon as the list's data drops the item is too early. The host's test: once a deleted
 item's row has left composition, the list's cache has been cleared.
 
-**Residual risk.** The picture chunks of an accepted PNG are fed through the platform's
-PNG codec in the app process, not in an isolated one. A memory-safety bug in that codec
-that a crafted image reaches is code execution in the app process, with everything the
-process can reach (`SECURITY.md`, Known residuals); an image in a stored pass
-reaches the codec each time it is shown and not already cached, so at least once
-in each app run that shows it. What the codec buffers is the
-platform's, and was measured only for the cases named here:
+**Residual risk.** No native image codec reads a pass image, but native code still
+sees its bytes: the platform's zlib (`java.util.zip.Inflater`) inflates the image data
+and a kept colour profile in the app process, as it inflates every archive entry on
+import. A memory-safety bug in zlib that crafted data reaches is code execution in the
+app process, with everything the process can reach (`SECURITY.md`, Known residuals).
+An image in a stored pass is inflated each time it is shown and not already cached, so
+at least once in each app run that shows it. The decoder itself is Kotlin: a bug in it
+is a refusal, a wrong picture, or time and memory within the limits below, not memory
+corruption. What a decode costs was measured only for the cases named here:
 
-- On API 34, a non-interlaced PNG decodes without a full-size intermediate (the device
-  test below pins that).
-- An interlaced PNG is held whole whatever the output size. At the lower ceiling that
-  measured about 14 MB for an 8-bit image on API 35 and 39 MB for a 16-bit RGBA one on
-  API 34, on top of the output bitmap. No test pins those figures.
-- Two decodes at once hold two of those buffers. On an API 34 emulator, twelve
-  interlaced 16-bit RGBA images at the lower ceiling, started together and decoded
-  into a small tile, peaked at 75 MB two at a time, against about 400 MB with no
-  limit. No test pins those figures. A decode that exhausts memory can take the host
-  process down; an `OutOfMemoryError` from it propagates to the host.
+- Time. On arm64 emulators running the debug test build, against the platform's own
+  decode at the same output size. 8-bit images as Android encodes them: a 480 x 150
+  RGBA logo took 1 to 2 ms, a 1125 x 369 RGBA strip 12 to 16 ms against 9, a 2048 x
+  1536 RGB image 46 to 57 ms against 35, and a 4096 x 4096 RGBA gradient 59 ms on API
+  28 and 68 ms on API 34, against 49 and 31. The slowest case measured, 4096 x 4096
+  16-bit RGBA with zero-filled rows under the Paeth filter, took 1.5 s non-interlaced
+  and 1.3 s interlaced on API 28, against the platform's 1.1 and 2.5 s, and 1.0 and
+  1.3 s on API 34, against 0.3 and 0.8 s. Other content can cost more. A slow phone
+  takes several times as long. No test pins these figures.
+- Memory. Each decode holds its output twice while it builds the bitmap, 4 bytes a
+  pixel each: once in an array on the Java heap and once in the bitmap. At the default
+  bounds that is up to about 15 MB each. It also holds two rows of the source and no
+  full-size copy of it, interlaced or not, and remembers at most the six chunk kinds
+  it keeps, however many chunks the file has. Two decodes at once hold two of those. A
+  decode that exhausts memory can take the host process down; an `OutOfMemoryError`
+  from it propagates to the host.
 - A `PassImageCache` holds image bytes, every chunk included, and decoded pixels in
   process memory, never on disk. After eviction or a clear they stay until nothing
   references them: a row still on screen may be drawing the bitmap, and it is not
   recycled. The kernel does not clear the cache on its own, on deletion or under
   memory pressure.
-- A PNG whose chunks can be walked and whose image data is malformed still reaches the
-  codec, which is where it is found to be malformed. No chunk's CRC is checked before
-  the codec.
-- A kept colour profile is parsed by the platform in the app process.
-- Each decode holds up to two more copies of the image's bytes while it builds the
-  picture. To measure a colour profile it inflates at most one chunk of at most
-  263,168 bytes into an 8 KiB scratch buffer, stopping within 8 KiB past the cap.
+- Image data that inflates and unfilters cleanly draws whatever pixels it holds; no
+  CRC is checked. A file the PNG format calls invalid can draw: one that ends after
+  its image data, or carries a chunk the decoder skips that the format forbids.
+- What the decoder does not apply: an EXIF orientation, a gain map, a `cICP` colour
+  description, and a tone curve stored as a table other than sRGB's.
 
 **How tested.**
 
-- `BoundedImageDecodeTest` pins, on the JVM: both ceilings' values, the first's parity
-  with the parser default, the refusal of JPEG, WebP, GIF, HEIF, truncated and empty
-  bytes from the bytes alone, that the decode returns a refusal only the bytes can
-  give, that a PNG ending inside a chunk is `Malformed` from the bytes, and the second
-  check's refusal of every reported type but `image/png`.
-  `passes-core`'s `PngHeaderTest` pins the header read. `passes-image-decode`'s
-  `BoundedBitmapDecodeTest` pins the division arithmetic.
-- `passes-core`'s `PngPictureTest` pins, on the JVM: which chunks are kept and that the
-  kept ones come back byte for byte, both ends of each kind's length range, that a kind
-  is decided by its first chunk even when that one is left out, that nothing but image
-  data is kept once it has begun, the end at the first IEND, the profile cap at
-  262,144 bytes and one byte over, the profile chunk cap at 263,168 bytes and one byte
-  over, a profile that cannot be read, has bytes after its stream or declares another
-  length than it has, and the refusal of bytes that end inside a chunk or declare a
-  chunk longer than the file.
-- `BoundedImageDecodeInstrumentedTest` runs the platform decoder (CI on API 28, 31, 34
-  and 36): an image over the bounds comes back inside them and reports nothing, an
-  image inside them keeps its size, a 4096 x 4096 image decodes to 1365 x 1365, an
-  image one column over the ceiling is refused at bounds below, at and above the
-  default, real JPEG, WebP and GIF files are refused as not PNG, an interlaced PNG
-  decodes at its ceiling and is refused one column over it, and a 16-bit RGB PNG
-  decodes at source size and downsampled; that fixture must decode to 8 bytes per
-  pixel on API 34 and up, and the test skips on a lower level where it does not.
-  Three tests cover the
-  picture chunks. A PNG carrying 32 MB of inflated text decodes for under 4 MB; the
+- `passes-core`'s `PngDecoderTest` pins, on the JVM: for every colour type and bit
+  depth the format allows, interlaced or not, at four sizes, that a PNG written from
+  known samples with every filter type in turn is read back by `javax.imageio` as
+  those samples and decoded by `PngDecoder` to the RGBA they define. Also the tRNS
+  keys for grey and RGB, palette transparency and an index past the palette; image
+  data split into one-byte and empty chunks; the middle-pixel sampling and the output
+  sizes the platform gives; the refusals from the header (not a PNG, over the ceiling,
+  over the side cap, an output too large for one array) and of malformed files (an
+  undefined header, a missing or ragged palette, an undefined filter, image data
+  short, cut, corrupt or asking for a dictionary, a chunk cut short before the image
+  data); that nothing after the image data is read, that metadata chunks are skipped
+  and that 10,000 chunks of other kinds are walked past; that every cut of a file and
+  3,000 corrupted files each end in a result; and the premultiply rounding for every
+  value and alpha. `PngHeaderTest` pins the header read.
+- `PngColorSpaceTest` pins the colour space: a readable profile first, then an sRGB
+  chunk, then gAMA and cHRM each in force without the other, adapted to D50 (sRGB and
+  Display P3 primaries held to their known matrices); a matrix profile with each
+  parametric function and each curve form; the profile caps at 262,144 bytes and one
+  byte over; each profile shape and each set of numbers that is passed over; and 3,000
+  corrupted profiles, each read or passed over.
+- `BoundedImageDecodeTest` pins, under Robolectric: the ceiling's parity with the
+  parser default, the refusals from the header, and the colour space tagged: the named
+  space when the numbers match one, the PNG's own numbers otherwise, and sRGB for
+  numbers the platform refuses.
+- `BoundedImageDecodeInstrumentedTest` runs on devices (CI on API 28, 31, 34 and 36):
+  an image over the bounds comes back inside them and reports nothing, an image inside
+  them keeps its size, a 4096 x 4096 image decodes to 1365 x 1365, interlaced or not,
+  an image one column over the ceiling is refused at bounds below, at and above the
+  default, real JPEG, WebP and GIF files are refused as not PNG, and a 16-bit PNG
+  decodes to 8 bits a channel at source size and downsampled. Against the platform's
+  own decode of the same file into memory: an sRGB PNG with and without alpha gives
+  the same pixels, at source size and divided by four; an interlaced 4-bit palette
+  image with transparency gives the same pixels; a 16-bit RGBA image comes within 2 of
+  each byte, where each rounds 16 bits to 8 its own way (skipped where the platform
+  will not decode it to 8 bits); and a Display P3 PNG with metadata gives the same
+  pixels and colour space, a fixture that must decode as Display P3 on API 34 and up.
+  A PNG carrying 32 MB of inflated text decodes for under 4 MB of native heap; the
   platform's own decode of it must cost over 16 MB on API 34 and up, and the test
-  skips on a lower level where it does not. A Display P3 PNG with metadata decodes to
-  the pixels and colour space the platform gives the same file; the fixture must
-  decode as Display P3 on API 34 and up. A PNG with a gain map decodes without one;
+  skips on a lower level where it does not. A PNG with a gain map decodes without one;
   the platform's own decode must read one on API 36 and up, and the test skips on API
   34 where it does not. PNGs encoded as the document importers encode them, at 600 x
   800, 600 x 450 and 2048 x 1536, decode inside tile bounds.
-- `PassImageCacheTest` pins, under Robolectric: a cached image is not decoded again and
-  the same bytes at other bounds are another entry; without a cache every load
+- `PassImageCacheTest` pins, under Robolectric: a cached image is not decoded again
+  and the same bytes at other bounds are another entry; without a cache every load
   decodes; two loads of one image at once share one result; a decode that started is
   kept when its caller leaves, dropped when the cache is cleared during it, and never
   run when cancelled while waiting; at most two decodes run at once; pixels, image
   bytes and the per-entry overhead count against the budget; a cached image draws in
   the first composition; a refusal is reported on each entry, with a cache or without
-  one, and by each of two rows showing the same cached refusal. `ByteBoundedLruTest` pins the
-  eviction order, the budget arithmetic, the first value winning and a value from
-  before a clear being dropped. Two tests in `BoundedImageDecodeInstrumentedTest` run
-  on the platform decoder: a decoded bitmap counts at least a byte a pixel against the
-  budget, whatever config the platform chose, and an image decoded once draws from the
-  cache in the first frame it is shown again.
-- `passes-image-decode`'s `BoundedBitmapDecodeInstrumentedTest` pins the shared
-  mechanism: a box larger than the source never enlarges it, a box never rescues an
-  image the header gate refused, decoding a 3839 x 3839 image into a 1920 x 1920
-  box peaks below half the memory of the full-size bitmap, and refusing an interlaced
-  image costs under 1 MB where decoding it costs its full size.
+  one, and by each of two rows showing the same cached refusal. `ByteBoundedLruTest`
+  pins the eviction order, the budget arithmetic, the first value winning and a value
+  from before a clear being dropped. Two tests in `BoundedImageDecodeInstrumentedTest`
+  run on a device: a decoded bitmap counts at least a byte a pixel against the budget,
+  and an image decoded once draws from the cache in the first frame it is shown again.
 - `PublicApiSurfaceTest` pins `ImageRenderBounds.Default` to 1920 x 1920 and rejects
   non-positive dimensions at construction. It pins `PassImageCache` to a budget-only
   constructor and `clear()` with no companion methods, its 32 MiB default, and its
-  refusal of a non-positive budget. `ComposableSurfaceLockTest` pins `BoundedImage`
-  to seven parameters and one declared overload.
-- Coil's default decoder is not used for pass images; only the
-  `ImageDecoder.setOnHeaderDecodedListener` path is.
+  refusal of a non-positive budget. `ComposableSurfaceLockTest` pins `BoundedImage` to
+  seven parameters and one declared overload.
 
 ## Out of scope for `passes-ui`
 

@@ -12,7 +12,7 @@ android {
         unitTests.all {
             it.systemProperty("walt.passes.ui.moduleDir", projectDir.absolutePath)
         }
-        // The device tests read painted pixels and run the platform image decoder, which
+        // The device tests read painted pixels and compare with the platform image decoder, which
         // Robolectric cannot do. Same API span as the sibling modules; CI runs every arm.
         managedDevices {
             localDevices {
@@ -53,9 +53,6 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
 
-    // The shared bounded ImageDecoder mechanism. The policy (source ceiling, fit, rejection
-    // taxonomy) stays here, and no passes-image-decode type appears on this module's surface.
-    implementation(project(":passes-image-decode"))
     // androidx.activity.compose pulls in BackHandler, which the trust-claim-bearing
     // PassImportConfirm uses so system back-press routes through the same dismiss
     // telemetry as the Cancel button (no silent escape hatch).

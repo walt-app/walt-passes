@@ -37,8 +37,8 @@ public fun <R : Any> decodeBounded(
     } catch (_: IllegalArgumentException) {
         // setTargetSize, or a header with a non-positive side.
         BoundedBitmap.Rejected(policy.onMalformed())
-    } catch (oom: OutOfMemoryError) {
-        containOutOfMemory(policy) ?: throw oom
+    } catch (_: OutOfMemoryError) {
+        containOutOfMemory(policy)
     } catch (_: RuntimeException) {
         BoundedBitmap.Rejected(policy.onRuntimeFailure())
     }
@@ -60,21 +60,18 @@ internal fun decodeSize(header: DecodeSize, maxSize: DecodeSize?): DecodeSize {
 // Both operands are positive, as DecodeSize requires.
 private fun ceilDiv(dividend: Int, divisor: Int): Int = (dividend - 1) / divisor + 1
 
-/** The contained rejection when [policy] folds an OOM, or null when it lets the error propagate. */
-internal fun <R : Any> containOutOfMemory(policy: BoundedDecodePolicy<R>): BoundedBitmap<R>? =
-    policy.onOutOfMemory?.let { BoundedBitmap.Rejected(it()) }
+/** An OOM folded into the caller's rejection: every consumer decodes in a sandbox that can afford it. */
+internal fun <R : Any> containOutOfMemory(policy: BoundedDecodePolicy<R>): BoundedBitmap<R> =
+    BoundedBitmap.Rejected(policy.onOutOfMemory())
 
-/**
- * One call site's decode posture. [maxSize] null decodes at source size; [onOutOfMemory] null lets
- * an OOM propagate, which is the in-process display posture.
- */
+/** One call site's decode posture. [maxSize] null decodes at source size. */
 public class BoundedDecodePolicy<R : Any>(
     public val allocator: Int,
     public val gate: ImageHeaderGate<R>,
     public val maxSize: DecodeSize?,
     public val onMalformed: () -> R,
     public val onRuntimeFailure: () -> R,
-    public val onOutOfMemory: (() -> R)?,
+    public val onOutOfMemory: () -> R,
 )
 
 /**

@@ -20,28 +20,18 @@ class BoundedBitmapDecodeTest {
     // for DecodeFailureReason / ImageDecodeRejection.
     private enum class Reason { TooLarge, Malformed, RuntimeFailure, Oom }
 
-    private fun policy(
-        maxSide: Int,
-        onOutOfMemory: (() -> Reason)? = { Reason.Oom },
-    ) = BoundedDecodePolicy(
+    private fun policy(maxSide: Int) =
+        BoundedDecodePolicy(
         allocator = ImageDecoder.ALLOCATOR_SOFTWARE,
         gate = { _, w, h -> if (w > maxSide || h > maxSide) Reason.TooLarge else null },
         maxSize = null,
         onMalformed = { Reason.Malformed },
         onRuntimeFailure = { Reason.RuntimeFailure },
-        onOutOfMemory = onOutOfMemory,
+        onOutOfMemory = { Reason.Oom },
     )
 
     @Test
-    fun containOutOfMemoryPropagatesWhenNoFold() {
-        // In-process display posture: no rejection bucket for an OOM, so signal propagate.
-        val contained = containOutOfMemory(policy(maxSide = 8, onOutOfMemory = null))
-        assertThat(contained).isNull()
-    }
-
-    @Test
-    fun containOutOfMemoryFoldsWhenSupplied() {
-        // Sandbox posture: an OOM is contained as the caller's fold value.
+    fun containOutOfMemoryFoldsIntoTheCallersRejection() {
         val contained = containOutOfMemory(policy(maxSide = 8))
         assertThat(contained).isEqualTo(BoundedBitmap.Rejected(Reason.Oom))
     }
@@ -126,7 +116,7 @@ class BoundedBitmapDecodeTest {
                 maxSize = null,
                 onMalformed = { Reason.Malformed },
                 onRuntimeFailure = { Reason.Malformed },
-                onOutOfMemory = null,
+                onOutOfMemory = { Reason.Oom },
             )
         val result = decodeBounded(rawBytes = STUB_INPUT, policy = recording)
         assertThat(result).isInstanceOf(BoundedBitmap.Decoded::class.java)
@@ -144,7 +134,7 @@ class BoundedBitmapDecodeTest {
                 maxSize = null,
                 onMalformed = { "malformed" },
                 onRuntimeFailure = { "runtime" },
-                onOutOfMemory = null,
+                onOutOfMemory = { "oom" },
             )
         val result = decodeBounded(rawBytes = STUB_INPUT, policy = stringPolicy)
         assertThat(result).isEqualTo(BoundedBitmap.Rejected("too-big"))

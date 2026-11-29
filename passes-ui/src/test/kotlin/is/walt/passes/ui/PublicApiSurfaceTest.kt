@@ -21,9 +21,7 @@ import java.io.File
  * `passes-storage`: every sealed arm and every enum is reached via an exhaustive
  * `when` so adding or removing an arm forces a compile-time conversation.
  *
- * Composable behavior (Compose runtime, ZXing rendering, ImageDecoder bounds
- * enforcement) is exercised by the implementation bead's instrumentation tests;
- * this file stays JVM-only.
+ * Composable behavior and pixels are tested on devices; this file stays JVM-only.
  */
 class PublicApiSurfaceTest {
 
