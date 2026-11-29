@@ -5,6 +5,8 @@ name: Dependency submission
 on:
   push:
     branches: [main]
+  # TEMPORARY dry run of both jobs on this pull request. Reverted before merge.
+  pull_request:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
