@@ -122,15 +122,14 @@ public sealed interface ScannableCardRejectionReason {
 }
 
 /**
- * Why a pass write was refused: [LabelTooLong] from [PassRepository.updatePassUserLabel],
- * [ArchiveEmpty] / [ArchiveOversized] from [PassRepository.upsert]'s archive cap
- * ([PassArchiveBounds.MAX_BYTES]). Mirrors [DocumentStorageRejectedKind] in shape but
- * lives separately so a future pass-side cap cannot silently collide with a document-side cap.
+ * Why a pass write was refused: [LabelTooLong] from [PassRepository.updatePassUserLabel]; from [PassRepository.upsert],
+ * [ArchiveEmpty] / [ArchiveOversized] ([PassArchiveBounds]) and [TextOversized] ([PassTextBounds]).
  */
 public enum class PassUpdateRejectedKind {
     LabelTooLong,
     ArchiveEmpty,
     ArchiveOversized,
+    TextOversized,
 }
 
 /**

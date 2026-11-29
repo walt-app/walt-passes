@@ -55,6 +55,9 @@ internal sealed interface PassJsonFailure {
      */
     data object JsonStringTooLong : PassJsonFailure
 
+    /** A string the decoded [Pass] would keep is over its text cap; [limit] names which. */
+    data class TextTooLong(val limit: `is`.walt.passes.core.ResourceLimit) : PassJsonFailure
+
     /**
      * `formatVersion` is not `1`. [version] is `0` if `formatVersion` was missing or
      * non-integer; the parser-glue bead can choose to coalesce that onto

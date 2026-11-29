@@ -1,27 +1,8 @@
 package `is`.walt.passes.core
 
 /**
- * Defensive limits and trust toggles applied during parsing. Defaults are tuned for the v1
- * consumer (Walt Android), erring on the side of generosity for legitimate passes from large
- * carriers (which can carry sizeable backgrounds and many locales) while still cutting off
- * obvious zip-bomb / JSON-bomb / decompression-bomb shapes far below process-OOM territory.
- *
- * Limits are enforced *before* full materialization, e.g. [maxArchiveBytes] is checked
- * against the input stream length before unzipping; [maxEntries] is checked while iterating
- * the central directory; [maxJsonDepth] is enforced inside the JSON reader.
- *
- * [maxInflatedBytes] bounds the sum of every entry's decompressed bytes in one archive,
- * directory payloads included, so many entries that each fit [maxEntryBytes] cannot add up
- * to a heap-exhausting total.
- *
- * [maxJsonStringBytes] is intentionally cross-format: it bounds individual string
- * values in `pass.json` *and* individual values in `<locale>.lproj/pass.strings`. The
- * two formats share an attack surface (a single oversized string deferring allocation
- * to a downstream consumer), so a single ceiling is the right knob; introducing a
- * separate `maxStringsValueBytes` would be a knob without a turner. Tighten this value
- * and both parsers tighten with it.
- *
- * Use [Strict] for tests and audit tooling that should reject anything not Apple-signed.
+ * Parse limits and trust toggles; ADR 0001 D5 gives each default and why. Text caps count the
+ * UTF-16 chars a [Pass] keeps. [Strict] rejects anything not Apple-signed.
  */
 public data class ParserConfig(
     public val maxArchiveBytes: Long = DEFAULT_MAX_ARCHIVE_BYTES,
@@ -35,6 +16,11 @@ public data class ParserConfig(
     public val acceptSelfSignedCertificates: Boolean = true,
     public val telemetryGuard: TelemetryGuard = TelemetryGuard.NoOp,
     public val maxInflatedBytes: Long = DEFAULT_MAX_INFLATED_BYTES,
+    public val maxNameChars: Int = DEFAULT_MAX_NAME_CHARS,
+    public val maxValueChars: Int = DEFAULT_MAX_VALUE_CHARS,
+    public val maxStringsEntries: Int = DEFAULT_MAX_STRINGS_ENTRIES,
+    public val maxStringsChars: Int = DEFAULT_MAX_STRINGS_CHARS,
+    public val maxCertificates: Int = DEFAULT_MAX_CERTIFICATES,
 ) {
     public companion object {
         public const val DEFAULT_MAX_ARCHIVE_BYTES: Long = 10L * 1024 * 1024
@@ -45,6 +31,11 @@ public data class ParserConfig(
         public const val DEFAULT_MAX_JSON_STRING_BYTES: Int = 1 * 1024 * 1024
         public const val DEFAULT_MAX_IMAGE_PIXEL_COUNT: Int = 4096 * 4096
         public const val DEFAULT_MAX_LOCALE_COUNT: Int = 64
+        public const val DEFAULT_MAX_NAME_CHARS: Int = 256
+        public const val DEFAULT_MAX_VALUE_CHARS: Int = 8 * 1024
+        public const val DEFAULT_MAX_STRINGS_ENTRIES: Int = 1024
+        public const val DEFAULT_MAX_STRINGS_CHARS: Int = 1024 * 1024
+        public const val DEFAULT_MAX_CERTIFICATES: Int = 8
 
         /**
          * A configuration that rejects unsigned and self-signed archives. Provided for tests
@@ -60,13 +51,8 @@ public data class ParserConfig(
 }
 
 /**
- * The configured ceiling for this resource limit, expressed in the unit the parser actually
- * compares against (bytes for size limits, count for everything else). Returned as `Long`
- * so the caller can compare without overflow concerns on archive sizes.
- *
- * The exhaustive `when` is the drift detector: adding a [ResourceLimit] arm without giving
- * it a [ParserConfig] field is a compile error here, so an enum value can never silently
- * lack a backing limit.
+ * This limit's ceiling in the unit the parser compares. The exhaustive `when` makes a
+ * [ResourceLimit] arm without a [ParserConfig] field a compile error.
  */
 public fun ResourceLimit.limitFrom(config: ParserConfig): Long =
     when (this) {
@@ -78,4 +64,9 @@ public fun ResourceLimit.limitFrom(config: ParserConfig): Long =
         ResourceLimit.ImagePixelCount -> config.maxImagePixelCount.toLong()
         ResourceLimit.LocaleCount -> config.maxLocaleCount.toLong()
         ResourceLimit.InflatedSize -> config.maxInflatedBytes
+        ResourceLimit.NameLength -> config.maxNameChars.toLong()
+        ResourceLimit.ValueLength -> config.maxValueChars.toLong()
+        ResourceLimit.StringsEntryCount -> config.maxStringsEntries.toLong()
+        ResourceLimit.StringsSize -> config.maxStringsChars.toLong()
+        ResourceLimit.CertificateCount -> config.maxCertificates.toLong()
     }

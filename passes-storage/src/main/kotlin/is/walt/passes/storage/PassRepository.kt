@@ -365,6 +365,14 @@ public object PassArchiveBounds {
 }
 
 /**
+ * Storage ceiling on a pass's text as encoded for its rows, every locale included. The parser's
+ * text caps admit up to about 6 MiB here, since each control character encodes as six bytes.
+ */
+public object PassTextBounds {
+    public const val MAX_ENCODED_BYTES: Long = 4L * 1024 * 1024
+}
+
+/**
  * Common surrogate-key surface shared by [PassRecordId] and [DocumentRecordId]. Carrying
  * a sealed wrapper rather than a raw `Long` keeps [StorageError.IntegrityViolation] honest:
  * the arm names which table the unknown id belongs to, so a future telemetry consumer or

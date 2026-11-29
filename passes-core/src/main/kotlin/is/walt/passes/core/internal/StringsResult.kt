@@ -6,10 +6,8 @@ import `is`.walt.passes.core.LocalizedStrings
  * Outcome of running [parseStrings] over a single `<locale>.lproj/pass.strings` payload.
  * Internal only: [DefaultPassParser] decides what a [Failed] means for the pass.
  *
- * Every arm except [StringsFailure.ValueTooLong] drops that one locale and the pass
- * still parses; the integrity checks over the file's bytes ran before this
- * parse and are unaffected. [StringsFailure.ValueTooLong] is a resource-limit trip
- * and fails the pass as [`is`.walt.passes.core.MalformedReason.ResourceLimitExceeded].
+ * A structural arm drops that one locale; a cap arm ([StringsFailure.ValueTooLong],
+ * [StringsFailure.TextTooLong], [StringsFailure.TooManyEntries]) fails the pass as a resource limit.
  */
 internal sealed interface StringsResult {
     data class Ok(val strings: LocalizedStrings) : StringsResult
@@ -18,11 +16,8 @@ internal sealed interface StringsResult {
 }
 
 /**
- * Why [parseStrings] rejected a `pass.strings` payload. Arms are finer-grained than
- * the caller needs so each can be routed independently: the structural arms drop the
- * locale, while [ValueTooLong] lifts to
- * [`is`.walt.passes.core.MalformedReason.ResourceLimitExceeded] with
- * [`is`.walt.passes.core.ResourceLimit.JsonStringSize].
+ * Why [parseStrings] rejected a `pass.strings` payload; [DefaultPassParser] maps each cap
+ * arm to its [`is`.walt.passes.core.ResourceLimit].
  */
 internal sealed interface StringsFailure {
     /** The bytes did not decode under the sniffed charset's strict policy (REPORT on malformed input). */
@@ -56,4 +51,10 @@ internal sealed interface StringsFailure {
      * [`is`.walt.passes.core.ParserConfig.maxJsonStringBytes].
      */
     data object ValueTooLong : StringsFailure
+
+    /** A key or value is longer than [`is`.walt.passes.core.ParserConfig.maxValueChars]. */
+    data object TextTooLong : StringsFailure
+
+    /** More distinct keys than [`is`.walt.passes.core.ParserConfig.maxStringsEntries]. */
+    data object TooManyEntries : StringsFailure
 }

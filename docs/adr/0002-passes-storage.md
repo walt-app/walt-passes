@@ -193,3 +193,7 @@ The kernel defines no wallet backup container, sidecar schema or file encryption
 ## Addendum: what a delete covers
 
 A delete covers what `passes-storage` holds: the row and the rows stored beside it (images, locales, the archive, a document's thumbnail). A pass image a host keeps decoded in memory through `passes-ui`'s `PassImageCache` is outside it; such a host must clear that cache after the composition that drops a deleted pass's or document's row (`passes-ui/TRUST_CLAIMS.md` section 6).
+
+## Addendum: a ceiling on stored pass text
+
+`upsert` encodes a pass's `pass_json` and every locale's `strings_json`, and refuses the pass before any write when they total more than `PassTextBounds.MAX_ENCODED_BYTES` (4 MiB), as `StorageError.PassRejected(PassUpdateRejectedKind.TextOversized)`. The parser's text caps (ADR 0001, "Addendum: caps on what a parsed pass keeps") bound characters, but storage encodes each control character as six JSON bytes, so a pass within every parser cap can still encode to about 6 MiB, and these rows are read at every load. Real passes encode to a few KB. A consumer with an exhaustive `when` over `PassUpdateRejectedKind` gains one arm.

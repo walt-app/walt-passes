@@ -125,6 +125,11 @@ public enum class ParseFailureReason {
     ImagePixelCountLimit,
     LocaleCountLimit,
     InflatedSizeLimit,
+    NameLengthLimit,
+    ValueLengthLimit,
+    StringsEntryCountLimit,
+    StringsSizeLimit,
+    CertificateCountLimit,
 
     // UnsupportedReason arms.
     UnsupportedFormatVersion,
@@ -133,7 +138,7 @@ public enum class ParseFailureReason {
 }
 
 /**
- * Maps a [ParseFailureReason] to its enclosing [ParseFailureKind] bucket. Encodes the 22→4
+ * Maps a [ParseFailureReason] to its enclosing [ParseFailureKind] bucket. Encodes the many-to-4
  * narrowing that exists implicitly across [toFailureReason] / [toFailureKind] so that the
  * cross-field invariant on [ParseFailedEvent] (`reason ∈ buckets-of(outcome)`) is checkable
  * in code rather than enforced by convention. Adding a new [ParseFailureReason] arm without
@@ -165,6 +170,11 @@ public fun ParseFailureReason.toKind(): ParseFailureKind =
         ParseFailureReason.ImagePixelCountLimit,
         ParseFailureReason.LocaleCountLimit,
         ParseFailureReason.InflatedSizeLimit,
+        ParseFailureReason.NameLengthLimit,
+        ParseFailureReason.ValueLengthLimit,
+        ParseFailureReason.StringsEntryCountLimit,
+        ParseFailureReason.StringsSizeLimit,
+        ParseFailureReason.CertificateCountLimit,
         -> ParseFailureKind.ResourceLimitExceeded
 
         ParseFailureReason.UnsupportedFormatVersion,

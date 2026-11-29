@@ -41,6 +41,10 @@ internal object PassJsonCodec {
         return surrogate.toPass()
     }
 
+    /** What [encode] and [encodeStrings] write for [pass], every locale included. */
+    fun encodedTextBytes(pass: Pass): Long =
+        encode(pass).size.toLong() + pass.locales.values.sumOf { encodeStrings(it).size.toLong() }
+
     fun encodeStrings(strings: LocalizedStrings): ByteArray =
         json.encodeToString(LocalizedStringsSurrogate.serializer(), LocalizedStringsSurrogate(strings.entries))
             .encodeToByteArray()

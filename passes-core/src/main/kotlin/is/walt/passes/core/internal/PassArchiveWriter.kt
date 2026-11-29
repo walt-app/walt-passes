@@ -49,6 +49,7 @@ internal fun writePassArchive(
     val limit =
         entryLimit(ordered, config)
             ?: jsonLimit(members.getValue(PASS_JSON_FILE_NAME), config)
+            ?: passTextLimit(pass, config)
             ?: stringsLimit(pass, config)
             ?: imageLimit(pass, config)
     return limit?.let { PassEncodeResult.LimitExceeded(it) } ?: zipWithinArchiveCap(ordered, config)
@@ -97,8 +98,7 @@ private fun stringsLimit(
         }
     return when {
         pass.locales.size > config.maxLocaleCount -> ResourceLimit.LocaleCount
-        valueOver -> ResourceLimit.JsonStringSize
-        else -> null
+        else -> stringsTextLimit(pass.locales, config) ?: ResourceLimit.JsonStringSize.takeIf { valueOver }
     }
 }
 

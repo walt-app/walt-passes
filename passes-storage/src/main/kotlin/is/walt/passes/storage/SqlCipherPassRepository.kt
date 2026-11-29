@@ -15,6 +15,7 @@ import `is`.walt.passes.core.toKind
 import `is`.walt.passes.storage.internal.DocumentInsertRequest
 import `is`.walt.passes.storage.internal.DocumentStore
 import `is`.walt.passes.storage.internal.OpenedDatabase
+import `is`.walt.passes.storage.internal.PassJsonCodec
 import `is`.walt.passes.storage.internal.PassStore
 import `is`.walt.passes.storage.internal.ScannableCardInsertRequest
 import `is`.walt.passes.storage.internal.ScannableCardStore
@@ -106,6 +107,10 @@ public class SqlCipherPassRepository internal constructor(
         signatureStatus: SignatureStatus,
         archiveBytes: ByteArray?,
     ): StorageResult<PassRecordId> {
+        // Every launch loads these rows, so a pass the parser admitted can still be too big to keep.
+        if (PassJsonCodec.encodedTextBytes(pass) > PassTextBounds.MAX_ENCODED_BYTES) {
+            return rejectPass(PassUpdateRejectedKind.TextOversized)
+        }
         val outcome = writeMutex.withLock {
             val o = store.upsert(pass, signatureStatus, archiveBytes, clock())
             _passes.value = store.listSummaries()

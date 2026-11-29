@@ -32,16 +32,8 @@ import java.nio.charset.StandardCharsets
  *     supplementary-plane codepoints arrive as paired `\Uxxxx\Uxxxx` surrogates,
  *     block comments do not nest, and a backslash before EOL yields the line break
  *     itself rather than a line continuation.
- *  3. Per-value byte cap — [ParserConfig.maxJsonStringBytes] applies to the decoded
- *     value of each entry (UTF-8 byte equivalent, summed as a conservative upper
- *     bound on a per-Char basis so an oversized value is rejected mid-read rather
- *     than after full materialization). A shorthand entry's key becomes its value, so
- *     the cap is applied to it there. Total file size is already bounded by
- *     [ParserConfig.maxEntryBytes] upstream.
- *
- * The cap is applied to values only, not keys. Keys in real .strings files routinely
- * exceed any sensible value cap (they are often dotted human-readable identifiers);
- * the cap exists to bound memory expansion on the rendered surface, not key length.
+ *  3. Caps, checked mid-read: [ParserConfig.maxValueChars] on every key and value,
+ *     [ParserConfig.maxJsonStringBytes] on each value's UTF-8 size, [ParserConfig.maxStringsEntries] on keys.
  *
  * Surrogate handling. Supplementary-plane codepoints (emoji etc.) appear in the
  * source as `\UD83D\UDE00`-style pairs. The lexer accepts a high surrogate followed
@@ -59,7 +51,7 @@ internal fun parseStrings(
         decodeStringsBytes(bytes)
             ?: return StringsResult.Failed(StringsFailure.InvalidEncoding)
     return try {
-        StringsResult.Ok(StringsLexer(text, config.maxJsonStringBytes).parse())
+        StringsResult.Ok(StringsLexer(text, config).parse())
     } catch (e: StringsParseException) {
         StringsResult.Failed(e.failure)
     }
@@ -160,8 +152,11 @@ internal fun Char.utf8Bytes(): Int =
 
 private class StringsLexer(
     private val text: String,
-    private val maxValueBytes: Int,
+    config: ParserConfig,
 ) {
+    private val maxValueBytes = config.maxJsonStringBytes
+    private val maxTokenChars = config.maxValueChars
+    private val maxEntries = config.maxStringsEntries
     private var pos = 0
 
     fun parse(): LocalizedStrings {
@@ -185,6 +180,7 @@ private class StringsLexer(
                 }
             consumeAfterWhitespace(';')
             map[key] = value
+            if (map.size > maxEntries) stringsFail(StringsFailure.TooManyEntries)
         }
         if (braced) {
             consumeAfterWhitespace('}')
@@ -243,6 +239,7 @@ private class StringsLexer(
     private fun readUnquotedString(maxBytes: Int): String {
         val start = pos
         while (pos < text.length && text[pos].isUnquotedTokenChar()) pos++
+        if (pos - start > maxTokenChars) stringsFail(StringsFailure.TextTooLong)
         if (pos - start > maxBytes) stringsFail(StringsFailure.ValueTooLong)
         return text.substring(start, pos)
     }
@@ -272,6 +269,7 @@ private class StringsLexer(
                     sb.append(c)
                 }
             }
+            if (sb.length > maxTokenChars) stringsFail(StringsFailure.TextTooLong)
         }
         stringsFail(StringsFailure.UnterminatedString)
     }

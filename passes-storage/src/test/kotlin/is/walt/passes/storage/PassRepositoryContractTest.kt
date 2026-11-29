@@ -16,6 +16,7 @@ import `is`.walt.passes.core.PassField
 import `is`.walt.passes.core.PassFields
 import `is`.walt.passes.core.PassInstant
 import `is`.walt.passes.core.PassLocale
+import `is`.walt.passes.core.ParserConfig
 import `is`.walt.passes.core.PassType
 import `is`.walt.passes.core.ScannableCard
 import `is`.walt.passes.core.ScannableFormat
@@ -702,6 +703,31 @@ class PassRepositoryContractTest {
     }
 
     @Test
+    fun upsertRejectsAPassWhoseEncodedTextIsOverTheBudgetBeforeWritingAnything() = runTest {
+        val store = FakePassStore()
+        val telemetry = RecordingGuard()
+        val repo = newRepo(store, telemetry)
+
+        // Within every parser cap, but each control character encodes as six JSON bytes.
+        val result = repo.upsert(passWithStringsText('\u0001'), SignatureStatus.SelfSigned, sampleArchive())
+
+        check(result is StorageResult.Failure)
+        assertThat(result.error).isEqualTo(StorageError.PassRejected(PassUpdateRejectedKind.TextOversized))
+        assertThat(store.listSummaries()).isEmpty()
+        assertThat(store.archiveCount).isEqualTo(0)
+        assertThat(telemetry.events).containsExactly("init:StrongBox", "pass-rejected:TextOversized").inOrder()
+    }
+
+    @Test
+    fun upsertAcceptsPlainTextAtEveryParserCap() = runTest {
+        val repo = newRepo(FakePassStore())
+
+        val result = repo.upsert(passWithStringsText('x'), SignatureStatus.SelfSigned, sampleArchive())
+
+        check(result is StorageResult.Success)
+    }
+
+    @Test
     fun deleteDropsTheRetainedArchiveWithThePass() = runTest {
         val store = FakePassStore()
         val repo = newRepo(store)
@@ -998,6 +1024,14 @@ class PassRepositoryContractTest {
             updatedAt = PassInstant(updatedAt),
             userLabel = userLabel,
         )
+
+        /** One locale filled to the parser's per-pass `.strings` budget with values of [c]. */
+        fun passWithStringsText(c: Char): Pass {
+            val value = c.toString().repeat(ParserConfig.DEFAULT_MAX_VALUE_CHARS)
+            val count = ParserConfig.DEFAULT_MAX_STRINGS_CHARS / (ParserConfig.DEFAULT_MAX_VALUE_CHARS + 4)
+            val entries = (0 until count).associate { "k%03d".format(it) to value }
+            return samplePass(serial = "S1").copy(locales = mapOf(PassLocale("en") to LocalizedStrings(entries)))
+        }
 
         fun samplePass(serial: String): Pass = Pass(
             type = PassType.BoardingPass,

@@ -22,4 +22,7 @@ internal sealed interface SignatureVerifyResult {
     data class Ok(val status: SignatureStatus) : SignatureVerifyResult
 
     data class Failed(val reason: TamperReason) : SignatureVerifyResult
+
+    /** The signature carries more than [`is`.walt.passes.core.ParserConfig.maxCertificates] certificates. */
+    data object TooManyCertificates : SignatureVerifyResult
 }

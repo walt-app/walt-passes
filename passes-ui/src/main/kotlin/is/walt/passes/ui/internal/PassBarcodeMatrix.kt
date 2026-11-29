@@ -5,12 +5,12 @@ import com.google.zxing.EncodeHintType
 import com.google.zxing.MultiFormatWriter
 import com.google.zxing.common.BitMatrix
 import com.google.zxing.common.CharacterSetECI
+import `is`.walt.passes.core.BarcodeMessageEncoding
 import java.nio.charset.Charset
 
 /**
- * Encodes an issuer barcode so the symbol carries [message] in the pass's declared
- * [messageEncoding]. Returns null, never a silently altered payload, when the charset is
- * unknown, cannot represent [message] or be announced to a scanner, or ZXing refuses the content.
+ * Encodes an issuer barcode so the symbol carries [message] in the pass's declared [messageEncoding].
+ * Null, never an altered payload, when [BarcodeMessageEncoding] refuses the charset or it cannot carry [message].
  */
 internal fun encodePassBarcodeMatrix(
     message: String,
@@ -19,7 +19,7 @@ internal fun encodePassBarcodeMatrix(
     widthPx: Int,
     heightPx: Int,
 ): BitMatrix? {
-    val charset = runCatching { Charset.forName(messageEncoding) }.getOrNull() ?: return null
+    val charset = BarcodeMessageEncoding.of(messageEncoding)?.charset() ?: return null
     val hint = charsetHint(message, charset, format)
     val encodable = runCatching { charset.newEncoder().canEncode(message) }.getOrDefault(false)
     // Without an ECI a scanner cannot know the charset, so the symbol would decode to other text.
@@ -50,3 +50,11 @@ private fun charsetHint(
     val unhinted = sameAsDefault || format == ZxingFormat.CODE_128
     return if (unhinted) null else charset.name()
 }
+
+private fun BarcodeMessageEncoding.charset(): Charset =
+    when (this) {
+        BarcodeMessageEncoding.Utf8 -> Charsets.UTF_8
+        BarcodeMessageEncoding.Iso88591 -> Charsets.ISO_8859_1
+        BarcodeMessageEncoding.UsAscii -> Charsets.US_ASCII
+        BarcodeMessageEncoding.Utf16 -> Charsets.UTF_16
+    }

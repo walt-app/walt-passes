@@ -16,6 +16,7 @@ import org.bouncycastle.asn1.ASN1TaggedObject
 import org.bouncycastle.asn1.DLSet
 import org.bouncycastle.asn1.cms.Attribute
 import org.bouncycastle.asn1.cms.CMSAttributes
+import org.bouncycastle.asn1.cms.SignedData
 import org.bouncycastle.cert.X509CertificateHolder
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter
 import org.bouncycastle.cms.CMSProcessableByteArray
@@ -165,11 +166,15 @@ private fun verifyAndClassify(
     ctx: VerifyContext,
 ): SignatureVerifyResult {
     val signedData = CMSSignedData(CMSProcessableByteArray(manifestBytes), signatureBytes)
-    val signerCert =
-        firstSignerWithCert(signedData)
-            ?: return SignatureVerifyResult.Failed(TamperReason.SignerCertificateMissing)
-    return finalizeVerification(signerCert, signedData, signatureBytes, manifestBytes, ctx)
+    if (certificateCount(signedData) > ctx.config.maxCertificates) return SignatureVerifyResult.TooManyCertificates
+    return firstSignerWithCert(signedData)
+        ?.let { finalizeVerification(it, signedData, signatureBytes, manifestBytes, ctx) }
+        ?: SignatureVerifyResult.Failed(TamperReason.SignerCertificateMissing)
 }
+
+/** Read from the parsed ASN.1 set, before any certificate object is built or chained. */
+private fun certificateCount(signedData: CMSSignedData): Int =
+    SignedData.getInstance(signedData.toASN1Structure().content).certificates?.size() ?: 0
 
 private fun finalizeVerification(
     signerCert: SignerWithHolder,
