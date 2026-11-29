@@ -5,6 +5,7 @@ import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.artifacts.ArtifactCollection
 import org.gradle.api.artifacts.VersionCatalogsExtension
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.file.FileCollection
 import org.gradle.api.tasks.Classpath
 import org.gradle.api.tasks.Internal
@@ -17,6 +18,9 @@ import org.jetbrains.kotlin.gradle.dsl.ExplicitApiMode
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinAndroidProjectExtension
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.util.Properties
 
 /**
@@ -74,16 +78,17 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
                 }
             }
 
-            // Gradle downloads Robolectric's Android jars, so a test run never fetches them itself.
-            // One configuration each: in one, version conflict resolution would keep only the newest.
+            // Gradle downloads Robolectric's Android jars, so a test run never fetches them itself. Each jar is a
+            // version of one module, so each gets its own configuration: a shared one would keep only the newest.
             val catalog = extensions.getByType<VersionCatalogsExtension>().named("libs")
             val androidAll =
-                listOf("sdk30", "sdk34").map { sdk ->
-                    val jar = configurations.create("robolectricAndroidAll${sdk.replaceFirstChar(Char::uppercase)}") {
+                catalog.libraryAliases.filter { it.startsWith("robolectric.android.all.") }.map { alias ->
+                    val sdk = alias.substringAfterLast('.').replaceFirstChar(Char::uppercase)
+                    val jar = configurations.create("robolectricAndroidAll$sdk") {
                         isCanBeConsumed = false
                         isTransitive = false
                     }
-                    dependencies.add(jar.name, catalog.findLibrary("robolectric-android-all-$sdk").get())
+                    dependencies.add(jar.name, catalog.findLibrary(alias).get())
                     jar.incoming.artifacts
                 }
             tasks.withType<Test>().configureEach {
@@ -112,10 +117,15 @@ private class RobolectricJars(
     override fun asArguments(): List<String> {
         val byCoordinate = Properties()
         for (artifact in artifacts.flatten()) {
-            byCoordinate[artifact.id.componentIdentifier.displayName] = artifact.file.absolutePath
+            val id = artifact.id.componentIdentifier as ModuleComponentIdentifier
+            byCoordinate["${id.group}:${id.module}:${id.version}"] = artifact.file.absolutePath
         }
+        // Written aside and moved, so a test JVM never reads it half written.
         propertiesFile.parentFile.mkdirs()
-        propertiesFile.outputStream().use { byCoordinate.store(it, null) }
-        return listOf("-Drobolectric-deps.properties=${propertiesFile.absolutePath}")
+        val staged = File.createTempFile(propertiesFile.name, null, propertiesFile.parentFile)
+        staged.outputStream().use { byCoordinate.store(it, null) }
+        Files.move(staged.toPath(), propertiesFile.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+        // Offline as well, so a Robolectric that ignores the file fails instead of downloading.
+        return listOf("-Drobolectric-deps.properties=${propertiesFile.absolutePath}", "-Drobolectric.offline=true")
     }
 }
