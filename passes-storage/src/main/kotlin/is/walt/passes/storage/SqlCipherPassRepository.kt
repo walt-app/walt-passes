@@ -546,10 +546,13 @@ public class SqlCipherPassRepository internal constructor(
                 StorageResult.Failure(StorageError.Unknown(kind = UnknownStorageFailureKind.Other, cause = e))
             }
             if (result is StorageResult.Failure) {
-                telemetryGuard.onStorageFailure(
-                    kind = result.error.toFailureKind(),
-                    unknownKind = (result.error as? StorageError.Unknown)?.kind,
-                )
+                // A throwing guard must not turn a failure the caller can handle into a crash.
+                runCatching {
+                    telemetryGuard.onStorageFailure(
+                        kind = result.error.toFailureKind(),
+                        unknownKind = (result.error as? StorageError.Unknown)?.kind,
+                    )
+                }
             }
             return result
         }
@@ -587,6 +590,8 @@ public class SqlCipherPassRepository internal constructor(
             try {
                 SqlCipherDatabaseFactory.openOrCreate(context, key)
             } catch (e: Throwable) {
+                // Zeros the key if the factory threw before taking it; a no-op once taken.
+                runCatching { key.withBytes { } }
                 StorageResult.Failure(StorageError.Unknown(kind = UnknownStorageFailureKind.DatabaseCorrupt, cause = e))
             }
 

@@ -1,6 +1,7 @@
 package `is`.walt.passes.storage
 
 import android.content.Context
+import android.content.ContextWrapper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
@@ -9,14 +10,14 @@ import `is`.walt.passes.storage.internal.WrappedKeyStorage
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import java.io.File
 import java.security.ProviderException
 import javax.crypto.Cipher
 import javax.crypto.SecretKey
 
 /**
- * Bootstrap branches of [AndroidKeystorePassKeyProvider] reachable without Keystore: a fake
- * [WrappedKeyStorage], a plain AES key standing in for the master key, and injected key
- * setup. JVM crypto throws other types than Keystore does, so these pin the mapping only.
+ * [AndroidKeystorePassKeyProvider] without Keystore: a fake envelope store, a plain AES master
+ * key and injected key setup. These pin the error mapping; the device suite pins real Keystore.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34])
@@ -40,7 +41,7 @@ class AndroidKeystorePassKeyProviderTest {
             wrappedKeyStorage = FakeWrappedKeyStorage(initial = null),
             databaseFileExists = { false },
             masterKey = {
-                val key = AndroidKeystorePassKeyProvider.generateMasterKey(strongBoxAllowed = true) {
+                val key = AndroidKeystorePassKeyProvider.generateMasterKey {
                     attempts += it
                     throw ProviderException("keystore")
                 }
@@ -54,7 +55,7 @@ class AndroidKeystorePassKeyProviderTest {
     @Test
     fun strongBoxProviderExceptionFallsBackToANonStrongBoxKey() {
         val attempts = mutableListOf<Boolean>()
-        val key = AndroidKeystorePassKeyProvider.generateMasterKey(strongBoxAllowed = true) { strongBox ->
+        val key = AndroidKeystorePassKeyProvider.generateMasterKey { strongBox ->
             attempts += strongBox
             if (strongBox) throw ProviderException("strongbox") else TestMasterKey
         }
@@ -102,6 +103,12 @@ class AndroidKeystorePassKeyProviderTest {
     }
 
     @Test
+    fun truncatedCiphertextSurfacesKeyUnwrapFailed() {
+        val envelope = freshEnvelope()
+        assertUnwrapFailed(FakeWrappedKeyStorage(initial = envelope.copy(ciphertext = envelope.ciphertext.copyOf(8))))
+    }
+
+    @Test
     fun envelopeHoldingAShortKeySurfacesKeyUnwrapFailed() {
         val cipher = Cipher.getInstance(AndroidKeystorePassKeyProvider.GCM_TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, TestMasterKey)
@@ -134,6 +141,32 @@ class AndroidKeystorePassKeyProviderTest {
             databaseFileExists = { true },
         ).provideDatabaseKey()
         assertThat(result).isEqualTo(StorageResult.Failure(StorageError.KeyUnavailable))
+    }
+
+    @Test
+    fun providerExceptionWhileReadingTheKeySurfacesKeyUnavailable() {
+        val storage = FakeWrappedKeyStorage(initial = null, readFailure = ProviderException("keystore"))
+        val result = provider(storage, databaseFileExists = true).provideDatabaseKey()
+        assertThat(storage.readCount).isEqualTo(1)
+        assertThat(result).isEqualTo(StorageResult.Failure(StorageError.KeyUnavailable))
+    }
+
+    @Test
+    fun createReturnsUnknownWhenTheContextThrows() {
+        val thrown = IllegalStateException("storage locked")
+        val context = object : ContextWrapper(ApplicationProvider.getApplicationContext()) {
+            var calls = 0
+            override fun getApplicationContext(): Context = this
+            override fun getDatabasePath(name: String?): File {
+                calls++
+                throw thrown
+            }
+        }
+        val result = AndroidKeystorePassKeyProvider.create(context)
+        assertThat(context.calls).isEqualTo(1)
+        assertThat(result).isEqualTo(
+            StorageResult.Failure(StorageError.Unknown(UnknownStorageFailureKind.Other, thrown)),
+        )
     }
 
     @Test

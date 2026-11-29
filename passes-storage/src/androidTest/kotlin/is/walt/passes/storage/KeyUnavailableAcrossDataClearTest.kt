@@ -1,6 +1,7 @@
 package `is`.walt.passes.storage
 
 import android.content.Context
+import android.util.Base64
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
@@ -40,6 +41,9 @@ import java.security.KeyStore
  *     on user-auth-bound keys, OS upgrade dropped the entry) and unwrap fails on a real
  *     Keystore instance, surfacing as `UnrecoverableKeyException` / `KeyStoreException`
  *     and translating to [StorageError.KeyUnavailable].
+ *
+ * A damaged envelope on real Keystore (one flipped byte, or truncated) must fail closed as
+ * [StorageError.KeyUnwrapFailed], the tamper signal, not as a generic failure.
  *
  * The bead's "delete the data dir or use pm clear" suggestion does NOT itself reach
  * [StorageError.KeyUnavailable] — wiping both the DB AND the envelope leaves the bootstrap
@@ -116,6 +120,34 @@ class KeyUnavailableAcrossDataClearTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun tamperedEnvelopeSurfacesKeyUnwrapFailed() {
+        assertDamagedEnvelopeFailsClosed { it.also { bytes -> bytes[0] = (bytes[0].toInt() xor 1).toByte() } }
+    }
+
+    @Test
+    fun truncatedEnvelopeSurfacesKeyUnwrapFailed() {
+        assertDamagedEnvelopeFailsClosed { it.copyOf(8) }
+    }
+
+    private fun assertDamagedEnvelopeFailsClosed(damage: (ByteArray) -> ByteArray) {
+        bootstrapAndWriteOnePass()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs = context.getSharedPreferences(WrappedKeyStorage.PREFS_NAME, Context.MODE_PRIVATE)
+        val stored = Base64.decode(checkNotNull(prefs.getString("ciphertext", null)), Base64.NO_WRAP)
+        val damaged = Base64.encodeToString(damage(stored), Base64.NO_WRAP)
+        check(prefs.edit().putString("ciphertext", damaged).commit())
+
+        val keyResult = AndroidKeystorePassKeyProvider.create(context)
+        check(keyResult is StorageResult.Success) { "Master alias unexpectedly unavailable: $keyResult" }
+        val repoResult = SqlCipherPassRepository.create(
+            context = context,
+            keyProvider = keyResult.value,
+            telemetryGuard = NoOpStorageTelemetryGuard,
+        )
+        assertThat(repoResult).isEqualTo(StorageResult.Failure(StorageError.KeyUnwrapFailed))
     }
 
     private fun bootstrapAndWriteOnePass() {

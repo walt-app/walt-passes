@@ -95,7 +95,7 @@ internal object SqlCipherDatabaseFactory {
         } catch (e: CancellationException) {
             closeQuietly(db, keyHandle, isDebuggable, phase = "PRAGMA/schema-probe")
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             return databaseCorrupt(db, keyHandle, e, isDebuggable, phase = "PRAGMA/schema-probe")
         }
 
@@ -143,7 +143,7 @@ internal object SqlCipherDatabaseFactory {
         } catch (e: CancellationException) {
             closeQuietly(db, keyHandle, isDebuggable, phase = "DDL/migration")
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             return databaseCorrupt(db, keyHandle, e, isDebuggable, phase = "DDL/migration")
         }
         return StorageResult.Success(OpenedDatabase(db, keyHandle))
@@ -176,7 +176,7 @@ internal object SqlCipherDatabaseFactory {
         } catch (e: CancellationException) {
             keyBuffer.close()
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             keyBuffer.close()
             return openCorrupt(e, isDebuggable)
         }
@@ -189,7 +189,7 @@ internal object SqlCipherDatabaseFactory {
      * path, so this method has no resources to release.
      */
     private fun openCorrupt(
-        cause: Exception,
+        cause: Throwable,
         isDebuggable: Boolean,
     ): StorageResult<OpenedDatabase> {
         if (isDebuggable) {
@@ -206,7 +206,7 @@ internal object SqlCipherDatabaseFactory {
     private fun databaseCorrupt(
         db: SQLiteDatabase,
         keyHandle: AutoCloseable,
-        cause: Exception,
+        cause: Throwable,
         isDebuggable: Boolean,
         phase: String,
     ): StorageResult<OpenedDatabase> {

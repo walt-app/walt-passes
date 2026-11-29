@@ -256,6 +256,48 @@ class PassRepositoryContractTest {
     }
 
     @Test
+    fun createReturnsTheFailureWhenTheTelemetryGuardThrows() {
+        val provider = FakeKeyProvider { StorageResult.Failure(StorageError.KeyUnavailable) }
+        val guard = object : StorageTelemetryGuard by RecordingGuard() {
+            var calls = 0
+            override fun onStorageFailure(kind: StorageFailureKind, unknownKind: UnknownStorageFailureKind?) {
+                calls++
+                error("guard")
+            }
+        }
+
+        val result = SqlCipherPassRepository.create(
+            context = ApplicationProvider.getApplicationContext(),
+            keyProvider = provider,
+            telemetryGuard = guard,
+        )
+
+        assertThat(guard.calls).isEqualTo(1)
+        assertThat(result).isEqualTo(StorageResult.Failure(StorageError.KeyUnavailable))
+    }
+
+    @Test
+    fun createZerosTheKeyWhenTheDatabaseOpenThrowsBeforeTakingIt() {
+        // No SQLCipher native library on the JVM: the factory throws before it copies the key.
+        val raw = ByteArray(32) { (it + 1).toByte() }
+        val telemetry = RecordingGuard()
+
+        val result = SqlCipherPassRepository.create(
+            context = ApplicationProvider.getApplicationContext(),
+            keyProvider = FakeKeyProvider { StorageResult.Success(DatabaseKey(raw)) },
+            telemetryGuard = telemetry,
+        )
+
+        check(result is StorageResult.Failure)
+        val error = result.error
+        check(error is StorageError.Unknown)
+        assertThat(error.kind).isEqualTo(UnknownStorageFailureKind.DatabaseCorrupt)
+        assertThat(error.cause).isInstanceOf(UnsatisfiedLinkError::class.java)
+        assertThat(raw.all { it.toInt() == 0 }).isTrue()
+        assertThat(telemetry.events).containsExactly("failure:Unknown:DatabaseCorrupt")
+    }
+
+    @Test
     fun updatePassUserLabelSetsTheLabelAndEmitsUserLabelUpdatedTelemetry() = runTest {
         val store = FakePassStore(
             initial = listOf(sampleSummary(id = 1L, updatedAt = 500L)),
