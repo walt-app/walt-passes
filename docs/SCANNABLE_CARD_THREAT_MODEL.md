@@ -90,12 +90,14 @@ consumer's list is permitted strictly when all five hold:
 4. No list item draws artifact imagery (issuer artwork, document page, image or code),
    with two exceptions: a pkpass item's pass tile and a document item's document tile.
    A pass tile may show one image from the pass file, on the pass file's
-   `backgroundColor` or on the item's class or user colour. Those pixels and the file's
-   colour are the issuer's and can imitate any mark the host draws, so the exception is
-   bound:
+   `backgroundColor`, on the item's class or user colour, or, while the host has no
+   `backgroundColor` from the file, on a palette tint (the colour concession below).
+   Those pixels and the file's colour are the issuer's and can imitate any mark the host
+   draws, so the exception is bound:
    - The image, and the colour when it is the file's, are taken from the pass file
      alone and are the same for every signature status. Showing or withholding them by
-     verification outcome would make them a verified affordance (condition 1).
+     verification outcome would make them a verified affordance (condition 1). A
+     palette tint is the same for every signature status too.
    - The pass tile has a host-fixed size and position, the same on every pkpass item.
      No pixel or colour from the pass file, or derived from it, reaches outside it.
    - The pass mark, the item's text (issuer text included) and its controls sit on the
@@ -261,7 +263,7 @@ tests are expected to pin that:
 
 ### C1 / C2 concession: colour carries no trust meaning, for any class
 
-The colour of an item's face or pass tile has one of two sources, and neither depends
+The colour of an item's face or pass tile has one of three sources, and none depends
 on signature status:
 
 - **Class colour.** A consumer may colour any item by artifact class and let the user
@@ -273,6 +275,13 @@ on signature status:
   unsigned one. On a list item it stays inside the pass tile, so a pass file cannot
   recolour the pass mark into its background or restyle host text (the attack ADR 0003
   D4 names).
+- **Palette tint.** While the host has no `backgroundColor` from the pass file (none
+  declared, or not yet read), a pkpass item's pass tile may take a colour from the
+  consumer's class palette in place of its class colour. The host picks it from the
+  pass's serial number together with its organization name, the same way every time,
+  and never from the organization name alone: one claimed issuer's passes spread over
+  the palette, so no palette colour belongs to an issuer. It is the host's colour, like
+  a class colour, and stays inside the pass tile.
 
 **The verified-band confusion class is closed on these premises.** It does not rest on
 "a user-created artifact cannot wear the chrome a signed pass wears," since no item
@@ -289,7 +298,9 @@ colour is exclusive to a signed pass.
 3. **No item colour attests a provenance.** A class colour is a default the user can
    override, so a recoloured PDF is a preference, not a spoof. An issuer colour may
    suggest an issuer, but any pass file can declare it, so an unsigned pass can wear
-   the colour a signed one uses. Nothing may be inferred from either.
+   the colour a signed one uses. A palette tint varies from pass to pass within one
+   issuer, and any pass file can land on any tint. Nothing may be inferred from any of
+   them.
 
 **Kernel surface.** `ScannableCardScreen(faceTint = ...)` and `DocumentView(faceTint = ...)`
 let the consumer tint the card face. Both are presentation-only and bound by four rules:
@@ -319,14 +330,16 @@ observes (its test checks only that the surface composes intact). The predicate 
 legibility, not provenance.
 
 **Bound of this row.** Granted: a consumer-chosen face tint on the two detail surfaces,
-the consumer's freedom to colour its own list items by class or user choice, and the
-pass file's `backgroundColor` on that pass's pass tile. Not granted (each amends this
-document): an item colour, face tint or pass tile colour chosen or varied by signature
-status, verification outcome, signing identity or an identity the pass file claims, in
-the kernel or on a consumer's list; a colour from a pass file, or derived from one,
-outside `PassFront` and that pass's pass tile; a colour field on the scannable card or
-document models or their storage tables; a `faceTint` reaching the code panel or page
-render. The document-side mirror is ADR 0005 D1.C.
+the consumer's freedom to colour its own list items by class or user choice, the pass
+file's `backgroundColor` on that pass's pass tile, and a palette tint on a pass tile
+without it. Not granted (each amends this document): an item colour, face tint or pass
+tile colour chosen or varied by signature status, verification outcome or signing
+identity, in the kernel or on a consumer's list; one chosen or varied by an identity the
+pass file claims, except a palette tint picked from the serial number together with the
+organization name; a colour from a pass file, or derived from one, outside `PassFront`
+and that pass's pass tile; a colour field on the scannable card or document models or
+their storage tables; a `faceTint` reaching the code panel or page render. The
+document-side mirror is ADR 0005 D1.C.
 
 ### C2: the host "Pass type" row (detail surface)
 
@@ -802,13 +815,15 @@ v2"; each is deliberately absent because it re-opens a threat row above.
   recognition re-opens a parser surface this document does not cover.
 - **No "Verified" or "Trusted" badge on any ScannableCard surface** under any combination
   of consumer theming. C2 forbids it.
-- **No colour-derived trust signal anywhere in the kernel.** No item colour, face tint or
-  pass tile colour may be picked or varied by signature status, verification outcome,
-  signing identity or an identity the pass file claims; the `PassFront` pill is the one
-  status-keyed colour. Neither the scannable card nor the document model or storage table
-  may carry a colour field. Colour reaches the scannable card and document surfaces only
-  as a consumer-supplied `faceTint`, a pass file's colours reach only `PassFront` and
-  that pass's pass tile, and nothing may be inferred from either. Re-opens the colour row.
+- **No colour-derived trust signal anywhere in the kernel.** No item colour, face tint
+  or pass tile colour may be picked or varied by signature status, verification outcome
+  or signing identity, nor by an identity the pass file claims, except a palette tint
+  picked from the serial number together with the organization name (the colour
+  concession); the `PassFront` pill is the one status-keyed colour. Neither the
+  scannable card nor the document model or storage table may carry a colour field.
+  Colour reaches the scannable card and document surfaces only as a consumer-supplied
+  `faceTint`, a pass file's colours reach only `PassFront` and that pass's pass tile,
+  and nothing may be inferred from either. Re-opens the colour row.
 - **No server-side validation of payloads against merchant APIs.** Re-opens row 9 and adds
   a key-custody / network surface.
 - **No TOTP / HMAC-OATH / rotating-secret support.** Re-opens row 11.
