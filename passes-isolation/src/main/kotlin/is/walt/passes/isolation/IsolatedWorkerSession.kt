@@ -16,7 +16,7 @@ import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 
-/** One bind to an isolated worker. [close] unbinds once; after it every call on [client] fails. */
+/** One bind to an isolated worker. [close] unbinds it and is safe to repeat. */
 public interface IsolatedWorkerSession<out C> : AutoCloseable {
     public val client: C
 

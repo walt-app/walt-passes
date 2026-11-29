@@ -44,13 +44,13 @@ import java.util.zip.Deflater
  * fixtures are generated in-process (ZXing writer → [Bitmap] → PNG fd, or crafted raw PNG
  * bytes for the canvas bomb) so the corpus is auditable in source.
  *
- * The two runtime-isolation scenarios that the facade deliberately gives the caller no handle
- * for — [decodeProcessCannotReachAppDataOrKeystore] and
- * [decodeServiceReturnsNoBitmapOrSourceBytesOverBinder] — drop below the facade: the first
- * binds a test-only `isolatedProcess` probe ([BarcodeSandboxProbeService]) to run privilege
- * checks from inside the sandbox; the second raw-`transact`s the real service and inspects the
- * reply parcel. They are the runtime companions to the static pins in [ManifestPermissionsTest]
- * and [BarcodeDecodeBinderSurfaceTest].
+ * Three scenarios the facade gives the caller no handle for drop below it.
+ * [decodeProcessCannotReachAppDataOrKeystore] binds a test-only `isolatedProcess` probe
+ * ([BarcodeSandboxProbeService]) to run privilege checks from inside the sandbox.
+ * [decodeServiceReturnsNoBitmapOrSourceBytesOverBinder] raw-`transact`s the real service and
+ * inspects the reply parcel. [descriptorThatNeverDeliversIsEndedByTheWatchdogAndReportsDecodeTimedOut]
+ * hands the worker a descriptor the facade would have copied first. The first two are the runtime
+ * companions to the static pins in [ManifestPermissionsTest] and [BarcodeDecodeBinderSurfaceTest].
  *
  * These run in CI's connected-tests matrix (API 28/31/34/36) and are verified on a physical
  * device. None are `@Ignore`'d: `./gradlew check` does not run androidTest, so a workstation
