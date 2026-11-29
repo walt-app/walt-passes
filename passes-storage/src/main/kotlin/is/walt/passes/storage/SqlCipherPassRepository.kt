@@ -14,6 +14,7 @@ import `is`.walt.passes.core.SignatureStatus
 import `is`.walt.passes.core.toKind
 import `is`.walt.passes.storage.internal.DocumentInsertRequest
 import `is`.walt.passes.storage.internal.DocumentStore
+import `is`.walt.passes.storage.internal.OpenedDatabase
 import `is`.walt.passes.storage.internal.PassStore
 import `is`.walt.passes.storage.internal.ScannableCardInsertRequest
 import `is`.walt.passes.storage.internal.ScannableCardStore
@@ -528,8 +529,8 @@ public class SqlCipherPassRepository internal constructor(
         private const val IMAGE_PAGE_COUNT: Int = 1
 
         /**
-         * Provisions SQLCipher with the `keyProvider`'s database key, runs [Schema.DDL] on
-         * first open, and returns a [PassRepository] ready for use.
+         * Opens (creating on first use) the SQLCipher store with [keyProvider]'s key. Never throws:
+         * every failure, the initial list reads included, is a [StorageResult.Failure] reported once.
          */
         @JvmStatic
         public fun create(
@@ -539,53 +540,84 @@ public class SqlCipherPassRepository internal constructor(
             ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
             clock: () -> Long = { System.currentTimeMillis() },
         ): StorageResult<SqlCipherPassRepository> {
-            val keyResult = keyProvider.provideDatabaseKey()
-            val key = when (keyResult) {
+            val result = try {
+                openRepository(context, keyProvider, telemetryGuard, ioDispatcher, clock)
+            } catch (e: Throwable) {
+                StorageResult.Failure(StorageError.Unknown(kind = UnknownStorageFailureKind.Other, cause = e))
+            }
+            if (result is StorageResult.Failure) {
+                telemetryGuard.onStorageFailure(
+                    kind = result.error.toFailureKind(),
+                    unknownKind = (result.error as? StorageError.Unknown)?.kind,
+                )
+            }
+            return result
+        }
+
+        private fun openRepository(
+            context: Context,
+            keyProvider: PassKeyProvider,
+            telemetryGuard: StorageTelemetryGuard,
+            ioDispatcher: CoroutineDispatcher,
+            clock: () -> Long,
+        ): StorageResult<SqlCipherPassRepository> {
+            val keyBacking = keyProvider.keyBacking
+            val key = when (val keyResult = keyProvider.provideDatabaseKey()) {
                 is StorageResult.Success -> keyResult.value
-                is StorageResult.Failure -> {
-                    telemetryGuard.onStorageFailure(
-                        kind = keyResult.error.toFailureKind(),
-                        unknownKind = (keyResult.error as? StorageError.Unknown)?.kind,
+                is StorageResult.Failure -> return keyResult
+            }
+            return when (val openResult = openDatabase(context, key)) {
+                is StorageResult.Failure -> openResult
+                is StorageResult.Success -> {
+                    val opened = openResult.value
+                    fromStores(
+                        store = SqlCipherPassStore(opened.db, opened.keyHandle, telemetryGuard),
+                        documentStore = SqlCipherDocumentStore(opened.db),
+                        scannableCardStore = SqlCipherScannableCardStore(opened.db, telemetryGuard),
+                        telemetryGuard = telemetryGuard,
+                        ioDispatcher = ioDispatcher,
+                        clock = clock,
+                        keyBacking = keyBacking,
                     )
-                    return StorageResult.Failure(keyResult.error)
                 }
             }
-            val openResult = try {
+        }
+
+        private fun openDatabase(context: Context, key: DatabaseKey): StorageResult<OpenedDatabase> =
+            try {
                 SqlCipherDatabaseFactory.openOrCreate(context, key)
             } catch (e: Throwable) {
-                val unknown = StorageError.Unknown(
-                    kind = UnknownStorageFailureKind.DatabaseCorrupt,
-                    cause = e,
-                )
-                telemetryGuard.onStorageFailure(
-                    kind = unknown.toFailureKind(),
-                    unknownKind = unknown.kind,
-                )
-                return StorageResult.Failure(unknown)
+                StorageResult.Failure(StorageError.Unknown(kind = UnknownStorageFailureKind.DatabaseCorrupt, cause = e))
             }
-            val opened = when (openResult) {
-                is StorageResult.Success -> openResult.value
-                is StorageResult.Failure -> {
-                    telemetryGuard.onStorageFailure(
-                        kind = openResult.error.toFailureKind(),
-                        unknownKind = (openResult.error as? StorageError.Unknown)?.kind,
-                    )
-                    return StorageResult.Failure(openResult.error)
-                }
-            }
-            val store = SqlCipherPassStore(opened.db, opened.keyHandle, telemetryGuard)
-            val documentStore = SqlCipherDocumentStore(opened.db)
-            val scannableCardStore = SqlCipherScannableCardStore(opened.db, telemetryGuard)
-            val repo = SqlCipherPassRepository(
-                store = store,
-                documentStore = documentStore,
-                scannableCardStore = scannableCardStore,
-                telemetryGuard = telemetryGuard,
-                ioDispatcher = ioDispatcher,
-                clock = clock,
-                keyBacking = keyProvider.keyBacking,
+
+        /** Constructs the repository, whose initial list reads can throw; on a throw, closes the stores. */
+        @Suppress("LongParameterList")
+        internal fun fromStores(
+            store: PassStore,
+            documentStore: DocumentStore,
+            scannableCardStore: ScannableCardStore,
+            telemetryGuard: StorageTelemetryGuard,
+            ioDispatcher: CoroutineDispatcher,
+            clock: () -> Long,
+            keyBacking: KeyBacking,
+        ): StorageResult<SqlCipherPassRepository> = try {
+            StorageResult.Success(
+                SqlCipherPassRepository(
+                    store = store,
+                    documentStore = documentStore,
+                    scannableCardStore = scannableCardStore,
+                    telemetryGuard = telemetryGuard,
+                    ioDispatcher = ioDispatcher,
+                    clock = clock,
+                    keyBacking = keyBacking,
+                ),
             )
-            return StorageResult.Success(repo)
+        } catch (e: Throwable) {
+            // Same order as close(): the pass store closes the database, then zeros the key.
+            runCatching { scannableCardStore.close() }
+            runCatching { documentStore.close() }
+            runCatching { store.close() }
+            StorageResult.Failure(StorageError.Unknown(kind = UnknownStorageFailureKind.Other, cause = e))
         }
     }
 }

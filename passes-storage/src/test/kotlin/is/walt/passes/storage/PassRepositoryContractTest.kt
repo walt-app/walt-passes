@@ -1,5 +1,6 @@
 package `is`.walt.passes.storage
 
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -54,6 +55,8 @@ import org.robolectric.annotation.Config
  *     `IntegrityViolation` instead.
  *  6. Deletion is irreversible at the repository surface: there is no `undelete` /
  *     `restore` / soft-delete arm reachable from the public API.
+ *  7. Start-up never throws: a throwing key provider or initial list read is a `Failure`,
+ *     and the stores are closed.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
@@ -179,6 +182,77 @@ class PassRepositoryContractTest {
             "init:Tee",
             "failure:DatabaseLocked:n/a",
         ).inOrder()
+    }
+
+    @Test
+    fun constructionReturnsFailureAndClosesTheStoreWhenTheFirstListQueryThrows() {
+        val thrown = OutOfMemoryError("list")
+        val store = FakePassStore(listFailure = thrown)
+        val telemetry = RecordingGuard()
+
+        val result = fromStores(store, telemetry = telemetry)
+
+        assertThat(store.listCalls).isEqualTo(1)
+        check(result is StorageResult.Failure)
+        assertThat(result.error)
+            .isEqualTo(StorageError.Unknown(kind = UnknownStorageFailureKind.Other, cause = thrown))
+        assertThat(store.closeCount).isEqualTo(1)
+        // create() reports the failure; construction never got as far as the init event.
+        assertThat(telemetry.events).isEmpty()
+    }
+
+    @Test
+    fun constructionReturnsTheListFailureWhenClosingTheStoreAlsoThrows() {
+        val thrown = IllegalStateException("cards")
+        val store = FakePassStore(closeFailure = IllegalStateException("close"))
+        val cards = object : ScannableCardStore by NoOpScannableCardStore {
+            var listCalls = 0
+            override fun listAll(): List<ScannableCard> {
+                listCalls++
+                throw thrown
+            }
+        }
+
+        val result = fromStores(store, scannableCardStore = cards)
+
+        assertThat(cards.listCalls).isEqualTo(1)
+        check(result is StorageResult.Failure)
+        assertThat((result.error as StorageError.Unknown).cause).isSameInstanceAs(thrown)
+        assertThat(store.closeCount).isEqualTo(1)
+    }
+
+    @Test
+    fun createReturnsFailureWhenTheKeyProviderThrows() {
+        val thrown = IllegalStateException("provider")
+        val provider = FakeKeyProvider { throw thrown }
+        val telemetry = RecordingGuard()
+
+        val result = SqlCipherPassRepository.create(
+            context = ApplicationProvider.getApplicationContext(),
+            keyProvider = provider,
+            telemetryGuard = telemetry,
+        )
+
+        assertThat(provider.calls).isEqualTo(1)
+        check(result is StorageResult.Failure)
+        assertThat(result.error)
+            .isEqualTo(StorageError.Unknown(kind = UnknownStorageFailureKind.Other, cause = thrown))
+        assertThat(telemetry.events).containsExactly("failure:Unknown:Other")
+    }
+
+    @Test
+    fun createReportsATypedKeyFailureOnce() {
+        val provider = FakeKeyProvider { StorageResult.Failure(StorageError.KeyUnavailable) }
+        val telemetry = RecordingGuard()
+
+        val result = SqlCipherPassRepository.create(
+            context = ApplicationProvider.getApplicationContext(),
+            keyProvider = provider,
+            telemetryGuard = telemetry,
+        )
+
+        assertThat(result).isEqualTo(StorageResult.Failure(StorageError.KeyUnavailable))
+        assertThat(telemetry.events).containsExactly("failure:KeyUnavailable:n/a")
     }
 
     @Test
@@ -591,7 +665,11 @@ class PassRepositoryContractTest {
      * works in JVM. Sequence is single-threaded; tests use [UnconfinedTestDispatcher] so
      * `withContext(ioDispatcher)` runs in the calling test thread.
      */
-    private class FakePassStore(initial: List<PassSummary> = emptyList()) : PassStore {
+    private class FakePassStore(
+        initial: List<PassSummary> = emptyList(),
+        private val listFailure: Throwable? = null,
+        private val closeFailure: Throwable? = null,
+    ) : PassStore {
         private val rows: LinkedHashMap<Long, StoredPass> = LinkedHashMap()
         private val summaries: LinkedHashMap<Long, PassSummary> = LinkedHashMap()
         // Sidecar, like the `pass_archives` table: seeded rows have no entry (legacy).
@@ -616,7 +694,14 @@ class PassRepositoryContractTest {
             }
         }
 
-        override fun listSummaries(): List<PassSummary> = summaries.values.toList()
+        var listCalls: Int = 0
+            private set
+
+        override fun listSummaries(): List<PassSummary> {
+            listCalls++
+            listFailure?.let { throw it }
+            return summaries.values.toList()
+        }
         override fun loadById(id: PassRecordId): StoredPass? = rows[id.value]
         override fun summaryById(id: PassRecordId): PassSummary? = summaries[id.value]
 
@@ -693,6 +778,7 @@ class PassRepositoryContractTest {
 
         override fun close() {
             closeCount++
+            closeFailure?.let { throw it }
         }
     }
 
@@ -781,6 +867,32 @@ class PassRepositoryContractTest {
         override fun delete(id: ScannableCardRecordId): ScannableCardDeleteOutcome? = null
         override fun close() = Unit
     }
+
+    private class FakeKeyProvider(
+        private val provide: () -> StorageResult<DatabaseKey>,
+    ) : PassKeyProvider {
+        var calls: Int = 0
+            private set
+        override val keyBacking: KeyBacking = KeyBacking.Tee
+        override fun provideDatabaseKey(): StorageResult<DatabaseKey> {
+            calls++
+            return provide()
+        }
+    }
+
+    private fun fromStores(
+        store: FakePassStore,
+        scannableCardStore: ScannableCardStore = NoOpScannableCardStore,
+        telemetry: RecordingGuard = RecordingGuard(),
+    ): StorageResult<SqlCipherPassRepository> = SqlCipherPassRepository.fromStores(
+        store = store,
+        documentStore = NoOpDocumentStore,
+        scannableCardStore = scannableCardStore,
+        telemetryGuard = telemetry,
+        ioDispatcher = UnconfinedTestDispatcher(),
+        clock = { 1_000L },
+        keyBacking = KeyBacking.Tee,
+    )
 
     private fun newRepo(
         store: FakePassStore,
