@@ -29,8 +29,8 @@ class BarcodeDecodeConfigTest {
     }
 
     @Test
-    fun sourceGetsLongerToArriveThanADecodeGetsToRun() {
-        assertThat(DefaultBarcodeImageDecoder.SOURCE_TIMEOUT_MS).isGreaterThan(BarcodeDecodeConfig().decodeTimeoutMs)
+    fun sourceHasTheThirtySecondsSecurityMdStates() {
+        assertThat(DefaultBarcodeImageDecoder.SOURCE_TIMEOUT_MS).isEqualTo(30_000L)
     }
 
     @Test

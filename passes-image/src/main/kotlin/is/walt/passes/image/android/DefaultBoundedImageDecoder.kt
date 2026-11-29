@@ -39,7 +39,6 @@ internal class DefaultBoundedImageDecoder(
     ): ImageDecodeResult {
         val maxBytes = ImageDecodeConfig.DEFAULT_MAX_BYTES
         return when (val input = deps.workerInput.awaitInput(deps.sourceTimeoutMs, maxBytes) { deps.openPfd(source) }) {
-            null -> rejected(ImageDecodeRejectedKind.DecoderUnavailable)
             WorkerInput.Unreadable -> rejected(ImageDecodeRejectedKind.DecodeFailed)
             WorkerInput.TooLarge -> rejected(ImageDecodeRejectedKind.OversizedAtImport)
             is WorkerInput.Ready -> input.use { decodeInWorker(it.descriptor, maxWidthPx, maxHeightPx) }

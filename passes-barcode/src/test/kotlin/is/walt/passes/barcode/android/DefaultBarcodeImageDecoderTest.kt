@@ -97,7 +97,7 @@ class DefaultBarcodeImageDecoderTest {
     }
 
     @Test
-    fun sourceStillBeingReadAtTheDeadlineIsDecodeTimedOutAndNeverBinds() = runTest {
+    fun sourceStillBeingReadAtTheDeadlineIsSourceUnreadableAndNeverBinds() = runTest {
         val sourceDelivers = CountDownLatch(1)
         val factory = RecordingSessionFactory()
         val decoder =
@@ -113,7 +113,7 @@ class DefaultBarcodeImageDecoderTest {
 
         val result = decoder.decode(fileDescriptorSource())
 
-        assertThat(result).isEqualTo(BarcodeDecodeResult.DecodeFailed(DecodeFailureReason.DecodeTimedOut))
+        assertThat(result).isEqualTo(BarcodeDecodeResult.DecodeFailed(DecodeFailureReason.SourceUnreadable))
         assertThat(factory.connectCalls).isEqualTo(0)
         sourceDelivers.countDown()
     }
@@ -216,6 +216,18 @@ class DefaultBarcodeImageDecoderTest {
     }
 
     @Test
+    fun defaultOpenerDupsThroughTheDescriptorItself() {
+        // A memfd made in this process keeps its type only through its own dup(), and that type is what lets
+        // document import skip a second copy.
+        val source = BarcodeImageSource.FileDescriptor(SelfDuping(pipeReadEnd()))
+
+        val opened = DefaultBarcodeImageDecoder.defaultOpenPfd(source)
+
+        assertThat(opened).isInstanceOf(SelfDuping::class.java)
+        opened?.close()
+    }
+
+    @Test
     fun nonContentSchemeUriIsRejectedByDefaultOpener() {
         // file:// is the canonical escape-hatch shape the scheme allowlist closes:
         // openFileDescriptor would otherwise resolve an arbitrary filesystem path.
@@ -249,6 +261,10 @@ class DefaultBarcodeImageDecoderTest {
         val pipe = ParcelFileDescriptor.createPipe()
         runCatching { pipe[1].close() }
         return pipe[0]
+    }
+
+    private class SelfDuping(wrapped: ParcelFileDescriptor) : ParcelFileDescriptor(wrapped) {
+        override fun dup(): ParcelFileDescriptor = SelfDuping(super.dup())
     }
 
     /** Wraps a real PFD to record whether the decoder closed it. */

@@ -95,8 +95,9 @@ class WorkerInputInstrumentedTest {
     @Test
     fun closingTheInputEndsAPipeFeedNobodyReads() {
         val (input, feeder) = pipeFeed(bytes)
-        // A worker that keeps its copy of the read end and never reads it.
-        input.descriptor.dup().also(opened::add)
+        // A worker that keeps its copy of the read end and stops reading: one byte proves the feed is under way.
+        val workerCopy = input.descriptor.dup().also(opened::add)
+        assertThat(Os.read(workerCopy.fileDescriptor, ByteArray(1), 0, 1)).isEqualTo(1)
 
         input.close()
         feeder.join(FEED_END_WAIT_MS)

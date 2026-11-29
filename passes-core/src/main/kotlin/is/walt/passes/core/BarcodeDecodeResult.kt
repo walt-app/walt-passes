@@ -60,8 +60,7 @@ public enum class DecodeFailureReason {
 
     /**
      * The decode exceeded its wall-clock budget and the isolated process was terminated by its
-     * watchdog, or the source was not opened and read within the host's budget. Split from
-     * [DecoderUnavailable] (wpass-qw3) because the two call for opposite
+     * watchdog. Split from [DecoderUnavailable] (wpass-qw3) because the two call for opposite
      * responses: an unavailable decoder will not succeed on retry, whereas a timed-out one is a
      * load signal and the same image may decode fine later.
      *

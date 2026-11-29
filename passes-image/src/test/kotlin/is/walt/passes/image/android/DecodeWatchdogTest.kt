@@ -24,8 +24,8 @@ import org.junit.Test
  */
 class DecodeWatchdogTest {
     @Test
-    fun sourceGetsLongerToArriveThanADecodeGetsToRun() {
-        assertThat(DefaultBoundedImageDecoder.SOURCE_TIMEOUT_MS).isGreaterThan(ImageDecodeConfig().decodeTimeoutMs)
+    fun sourceHasTheThirtySecondsSecurityMdStates() {
+        assertThat(DefaultBoundedImageDecoder.SOURCE_TIMEOUT_MS).isEqualTo(30_000L)
     }
 
     @Test

@@ -176,7 +176,7 @@ class BarcodeDecodeServiceInstrumentedTest {
         }
         val elapsedMs = SystemClock.uptimeMillis() - startedAt
 
-        assertThat(result).isEqualTo(BarcodeDecodeResult.DecodeFailed(DecodeFailureReason.DecodeTimedOut))
+        assertThat(result).isEqualTo(BarcodeDecodeResult.DecodeFailed(DecodeFailureReason.SourceUnreadable))
         assertThat(elapsedMs).isAtLeast(SHORT_SOURCE_MS)
     }
 

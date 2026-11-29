@@ -92,8 +92,8 @@ public sealed interface ImageDecodeResult {
  *    after a successful decode, or the caller requested an out-of-bounds output size. The
  *    underlying decoder error string is never reported.
  *  - [DecoderUnavailable] — the isolated decode process could not be bound, or went away
- *    (e.g. killed by the watchdog) before returning a result, or the source was not opened and
- *    read within the facade's budget. Surfaced by the facade / client, not the in-sandbox decode.
+ *    (e.g. killed by the watchdog) before returning a result. Surfaced by the facade /
+ *    client, not the in-sandbox decode.
  */
 public sealed interface ImageDecodeRejectedKind {
     public data object NotAnImage : ImageDecodeRejectedKind

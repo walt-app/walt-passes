@@ -3,6 +3,7 @@ package `is`.walt.passes.isolation
 import android.os.ParcelFileDescriptor
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
@@ -13,7 +14,9 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
+import kotlin.coroutines.CoroutineContext
 
 /** The wait for a source: [workerInputWithin] and the suspending [awaitInput] over it. */
 @RunWith(AndroidJUnit4::class)
@@ -111,6 +114,40 @@ class WorkerInputWithinTest {
         assertThat(factory.awaitInput(LONG_MS, CAP) { null }).isEqualTo(WorkerInput.Unreadable)
     }
 
+    @Test
+    fun sourceNotReadyInTimeIsUnreadableAndWhatArrivesLateIsClosed() = runBlocking {
+        val descriptor = TrackingPfd(pipeEnd())
+        val sourceDelivers = CountDownLatch(1)
+        val factory =
+            WorkerInputFactory { _, _ ->
+                sourceDelivers.await()
+                WorkerInput.Ready(descriptor)
+            }
+
+        val input = factory.awaitInput(SHORT_MS, CAP) { pipeEnd() }
+
+        assertThat(input).isEqualTo(WorkerInput.Unreadable)
+        sourceDelivers.countDown()
+        assertThat(descriptor.closedWithin(LONG_MS)).isTrue()
+    }
+
+    @Test
+    fun inputReturnedToACallerCancelledBeforeItResumesIsClosedOnce() = runBlocking {
+        val descriptor = TrackingPfd(pipeEnd())
+        val callerThread = HoldingDispatcher()
+        val factory = WorkerInputFactory { _, _ -> WorkerInput.Ready(descriptor) }
+        val caller = launch(callerThread) { factory.awaitInput(LONG_MS, CAP) { pipeEnd() } }
+        // The wait has returned the input, and the caller's resumption is held back.
+        callerThread.resumeHeld.await()
+
+        caller.cancel()
+        callerThread.letResume.countDown()
+        caller.join()
+
+        assertThat(caller.isCancelled).isTrue()
+        assertThat(descriptor.closeCount.get()).isEqualTo(1)
+    }
+
     @Test(timeout = LONG_MS)
     fun callerCancelledMidReadGetsOutAtOnceAndTheLateInputIsClosed() = runBlocking {
         val descriptor = TrackingPfd(pipeEnd())
@@ -161,13 +198,33 @@ class WorkerInputWithinTest {
 
     private class TrackingPfd(wrapped: ParcelFileDescriptor) : ParcelFileDescriptor(wrapped) {
         private val closing = CountDownLatch(1)
+        val closeCount = AtomicInteger()
         val isClosed: Boolean get() = closing.count == 0L
 
         fun closedWithin(timeoutMs: Long): Boolean = closing.await(timeoutMs, TimeUnit.MILLISECONDS)
 
         override fun close() {
+            closeCount.incrementAndGet()
             closing.countDown()
             super.close()
+        }
+    }
+
+    /** Runs the coroutine's first dispatch at once and holds every later one, its resumptions, until released. */
+    private class HoldingDispatcher : CoroutineDispatcher() {
+        private val dispatches = AtomicInteger()
+        val resumeHeld = CountDownLatch(1)
+        val letResume = CountDownLatch(1)
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            val isResumption = dispatches.getAndIncrement() > 0
+            thread {
+                if (isResumption) {
+                    resumeHeld.countDown()
+                    letResume.await()
+                }
+                block.run()
+            }
         }
     }
 

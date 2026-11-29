@@ -37,7 +37,6 @@ internal class DefaultBarcodeImageDecoder(
     override suspend fun decode(source: BarcodeImageSource): BarcodeDecodeResult {
         val maxBytes = BarcodeDecodeConfig.DEFAULT_MAX_BYTES
         return when (val input = deps.workerInput.awaitInput(deps.sourceTimeoutMs, maxBytes) { deps.openPfd(source) }) {
-            null -> failed(DecodeFailureReason.DecodeTimedOut)
             WorkerInput.Unreadable -> failed(DecodeFailureReason.SourceUnreadable)
             WorkerInput.TooLarge -> failed(DecodeFailureReason.ImageTooLarge)
             is WorkerInput.Ready -> input.use { decodeInWorker(it.descriptor) }

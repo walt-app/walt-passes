@@ -155,14 +155,15 @@ that receive MediaProvider Mainline updates.
 **Status.** Mitigated against lateral movement: the renderer has no
 database, keys or network. Persistence is limited to one session. Every bind
 through `AndroidIsolatedWorkerSessionFactory` gets a renderer process of its
-own (`bindIsolatedService` with a fresh instance name; PDF import needs
-API 34, so no stored PDF exists where the API 28 exception in `SECURITY.md`
-applies). The importer opens one session per import, so the next import
-binds a different renderer process and a renderer compromised by one
-document never renders another document's thumbnail. A display session is the host's: `DocumentView` takes a
-host-supplied `PdfRendererBinder` and binds nothing itself, so "one session
-per document" on that path is an obligation on the host (`SECURITY.md`,
-app-held controls). Within a session a compromised renderer still sees, and
+own (`bindIsolatedService` with a fresh instance name, API 29 and later).
+The kernel imports PDFs only on API 34 and later, so its own sessions always
+get one. The importer opens one session per import, so the next import binds
+a different renderer process and a renderer compromised by one document never
+renders another document's thumbnail. A display session is the host's:
+`DocumentView` takes a host-supplied `PdfRendererBinder` and binds nothing
+itself, so "one session per document" on that path is an obligation on the
+host (`SECURITY.md`, app-held controls), and a host that renders a PDF on
+API 28 shares the renderer as `SECURITY.md` describes. Within a session a compromised renderer still sees, and
 can forge the raster for, every page rendered through it.
 The render watchdog runs inside the renderer, so it ends a slow render, not a
 compromised renderer. The session adds a deadline on the host side: a call

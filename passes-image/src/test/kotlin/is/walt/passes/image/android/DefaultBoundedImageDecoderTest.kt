@@ -94,7 +94,7 @@ class DefaultBoundedImageDecoderTest {
     }
 
     @Test
-    fun sourceStillBeingReadAtTheDeadlineIsDecoderUnavailableAndNeverBinds() = runTest {
+    fun sourceStillBeingReadAtTheDeadlineIsDecodeFailedAndNeverBinds() = runTest {
         val sourceDelivers = CountDownLatch(1)
         val factory = RecordingSessionFactory()
         val decoder =
@@ -110,7 +110,7 @@ class DefaultBoundedImageDecoderTest {
 
         val result = decoder.decode(fileDescriptorSource(), MAX_W, MAX_H)
 
-        assertThat(result).isEqualTo(ImageDecodeResult.Rejected(ImageDecodeRejectedKind.DecoderUnavailable))
+        assertThat(result).isEqualTo(ImageDecodeResult.Rejected(ImageDecodeRejectedKind.DecodeFailed))
         assertThat(factory.connectCalls).isEqualTo(0)
         sourceDelivers.countDown()
     }
@@ -200,6 +200,18 @@ class DefaultBoundedImageDecoderTest {
     }
 
     @Test
+    fun defaultOpenerDupsThroughTheDescriptorItself() {
+        // A memfd made in this process keeps its type only through its own dup(), and that type is what lets
+        // document import skip a second copy.
+        val source = ImageSource.FileDescriptor(SelfDuping(pipeReadEnd()))
+
+        val opened = DefaultBoundedImageDecoder.defaultOpenPfd(source)
+
+        assertThat(opened).isInstanceOf(SelfDuping::class.java)
+        opened?.close()
+    }
+
+    @Test
     fun nonContentSchemeUriIsRejectedByDefaultOpener() {
         // file:// is the canonical escape-hatch shape the scheme allowlist closes:
         // openFileDescriptor would otherwise resolve an arbitrary filesystem path.
@@ -233,6 +245,10 @@ class DefaultBoundedImageDecoderTest {
         val pipe = ParcelFileDescriptor.createPipe()
         runCatching { pipe[1].close() }
         return pipe[0]
+    }
+
+    private class SelfDuping(wrapped: ParcelFileDescriptor) : ParcelFileDescriptor(wrapped) {
+        override fun dup(): ParcelFileDescriptor = SelfDuping(super.dup())
     }
 
     /** Wraps a real PFD to record whether the decoder closed it. */
