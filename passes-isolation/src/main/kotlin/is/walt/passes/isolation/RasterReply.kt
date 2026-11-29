@@ -1,9 +1,8 @@
 package `is`.walt.passes.isolation
 
 /**
- * True when an ARGB_8888 raster a sandbox claims to have written is safe for the host to
- * allocate and copy: positive dims within the requested bound, a pixel count within
- * [maxPixels], and a buffer of [bufferBytes] large enough to hold every pixel.
+ * True when a sandbox's ARGB_8888 raster claim is safe to map and copy: positive dims within the request, at most
+ * [maxPixels], and a buffer of [bufferBytes] that holds every pixel and ends in the page the raster ends in.
  */
 @Suppress("LongParameterList")
 public fun rasterReplyFits(
@@ -19,7 +18,13 @@ public fun rasterReplyFits(
         heightPx in 1..maxHeightPx &&
         pixels <= maxPixels &&
         // Divide, not multiply: pixels * 4 can overflow for a hostile claim.
-        bufferBytes / ARGB_8888_BYTES_PER_PIXEL >= pixels
+        bufferBytes / ARGB_8888_BYTES_PER_PIXEL >= pixels &&
+        bufferBytes - pixels * ARGB_8888_BYTES_PER_PIXEL <= bytesToPageEnd(pixels * ARGB_8888_BYTES_PER_PIXEL)
 }
 
+private fun bytesToPageEnd(rasterBytes: Long): Long = (PAGE_BYTES - rasterBytes % PAGE_BYTES) % PAGE_BYTES
+
 private const val ARGB_8888_BYTES_PER_PIXEL = 4L
+
+// The largest page Android runs with. A worker sizes its buffer to the raster, so the slack is only tolerance.
+private const val PAGE_BYTES = 16L * 1024

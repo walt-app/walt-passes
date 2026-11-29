@@ -89,11 +89,11 @@ internal class BarcodeDecodeClient(
 
     private fun parseReply(reply: Parcel): BarcodeDecodeResult =
         when (val tag = reply.readInt()) {
-            TAG_DECODED ->
-                BarcodeDecodeResult.DecodedBarcode(
-                    payload = reply.readString() ?: error("Decode reply missing payload"),
-                    format = ScannableFormatWire.decode(reply.readInt()),
-                )
+            TAG_DECODED -> {
+                val payload = reply.readString() ?: error("Decode reply missing payload")
+                check(payload.length <= MAX_PAYLOAD_CHARS) { "Decode reply payload too long" }
+                BarcodeDecodeResult.DecodedBarcode(payload, ScannableFormatWire.decode(reply.readInt()))
+            }
             TAG_NO_BARCODE -> BarcodeDecodeResult.NoBarcodeFound
             TAG_FAILED -> BarcodeDecodeResult.DecodeFailed(DecodeFailureReasonWire.decode(reply.readInt()))
             else -> error("Unknown decode reply tag: $tag")
@@ -122,4 +122,12 @@ internal class BarcodeDecodeClient(
 
     private fun decoderUnavailable(): BarcodeDecodeResult =
         BarcodeDecodeResult.DecodeFailed(DecodeFailureReason.DecoderUnavailable)
+
+    internal companion object {
+        /**
+         * The most characters one roster symbol holds (a version 40-L QR code of digits), so no real decode is
+         * refused. The per-format caps a saved card must meet are the validator's, which names them to the user.
+         */
+        const val MAX_PAYLOAD_CHARS: Int = 7_089
+    }
 }

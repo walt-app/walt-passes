@@ -1,6 +1,7 @@
 package `is`.walt.passes.image.android
 
 import com.google.common.truth.Truth.assertThat
+import `is`.walt.passes.isolation.AndroidIsolatedWorkerSessionFactory
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -22,6 +23,12 @@ import org.junit.Test
  * fire against it. The sibling-timer design fires regardless.
  */
 class DecodeWatchdogTest {
+    @Test
+    fun watchdogEndsASlowDecodeBeforeTheHostDeadlineDoes() {
+        assertThat(ImageDecodeConfig().decodeTimeoutMs)
+            .isLessThan(AndroidIsolatedWorkerSessionFactory.TRANSACT_TIMEOUT_MS)
+    }
+
     @Test(timeout = TEST_TIMEOUT_MS)
     fun timeoutFiresKillerForCooperativelySuspendingBlock() =
         runBlocking {

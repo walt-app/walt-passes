@@ -83,6 +83,24 @@ class BarcodeDecodeBinderRoundTripTest {
     }
 
     @Test
+    fun payloadAtTheLargestASymbolCanHoldRoundTrips() = runTest {
+        val longest = "7".repeat(BarcodeDecodeClient.MAX_PAYLOAD_CHARS)
+        val client = clientFor(StaticImpl(BarcodeDecodeResult.DecodedBarcode(longest, ScannableFormat.Qr)))
+        assertThat(client.decode(pipeRead)).isEqualTo(BarcodeDecodeResult.DecodedBarcode(longest, ScannableFormat.Qr))
+    }
+
+    @Test
+    fun payloadLongerThanAnySymbolHoldsIsDecoderUnavailable() = runTest {
+        // No roster symbology holds this much, so only a compromised sandbox sends it.
+        val tooLong = "7".repeat(BarcodeDecodeClient.MAX_PAYLOAD_CHARS + 1)
+        for (format in ScannableFormat.entries) {
+            val client = clientFor(StaticImpl(BarcodeDecodeResult.DecodedBarcode(tooLong, format)))
+            assertThat(client.decode(pipeRead))
+                .isEqualTo(BarcodeDecodeResult.DecodeFailed(DecodeFailureReason.DecoderUnavailable))
+        }
+    }
+
+    @Test
     fun decodeFoldsRemoteExceptionIntoDecoderUnavailable() = runTest {
         // A decode process that goes away surfaces as RemoteException from transact. Dying well
         // inside the budget is an absent or crashed decoder, not a timeout.

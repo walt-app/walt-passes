@@ -17,50 +17,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Client-side counterpart to [PdfRendererBinderProxy]. Wraps a bound [IBinder]
- * (obtained from `Context.bindService` against [PdfRendererService]) and exposes the
- * exact same suspend contract as [PdfRendererBinder]: probe-or-rejection, render-or-
- * rejection, no extraction surface.
- *
- * Implementing [PdfRendererBinder] rather than re-declaring the methods means
- * `PublicApiSurfaceTest` on the interface already covers the client's surface; a future
- * `getText` passthrough cannot land without breaking that test. [PdfRendererClientSurfaceTest]
- * adds a second lock at the class level so a contributor cannot grow the client with a
- * non-overriding helper that bypasses the interface's trust contract.
- *
- * The wire format is owned by [PdfRendererBinderProxy.Companion] (transaction codes,
- * tag bytes) and [RejectedKindWire] (rejection-kind codes); [PdfRendererBinderRoundTripTest]
- * pins the field order on both sides.
- *
- * Cancellation: [IBinder.transact] is a synchronous, uninterruptible call. The body is
- * dispatched on [Dispatchers.IO] so a `withTimeout { client.render(...) }` from the
- * caller can cooperatively cancel and free the calling coroutine; the underlying
- * transact still runs to completion on an IO worker, but the caller's coroutine
- * returns. The authoritative timeout for runaway renders lives on the *server* side via
- * `RenderWatchdog`; the client cannot abort an in-flight binder call.
- *
- * Failure-mode posture — runtime vs. wire invariants:
- *
- *  - The [RemoteException] thrown by [IBinder.transact] when the renderer process is
- *    gone is the *designed* runtime failure mode. `RenderWatchdog` is engineered to
- *    terminate the isolated renderer when a render exceeds its `timeoutMs`, and its
- *    KDoc explicitly promises "the main process then observes the dropped binder as a
- *    RemoteException and surfaces RendererFailed." This client is where that promise
- *    is honoured: the exception is caught and folded into
- *    [DocumentRejectedKind.RendererFailed].
- *  - A `false` return from [IBinder.transact] is treated the same way, defensively.
- *    The shape would arise from a proxy `onTransact` that bailed before writing the
- *    reply parcel: the proxy does so when it cannot read a [ParcelFileDescriptor] or a
- *    known source-rect tag out of the request, which is a wire-invariant violation (same
- *    module, same build) rather than a real runtime condition. Folding it in costs one
- *    line and avoids the alternative: decoding an empty reply parcel where `readInt()`
- *    returns `0`, which equals `TAG_OK`, would surface a phantom `Ok(0)`.
- *  - The reply is untrusted: the sender may be a compromised sandbox. An unrecognised
- *    tag or rejection code, a missing SharedMemory, a page count outside
- *    `1..MAX_PAGES`, raster dims outside the request, the pixel cap or the buffer, or
- *    an unusable aspect all fold into [DocumentRejectedKind.RendererFailed] and never
- *    throw. Same-build wire mismatches are still caught by
- *    [PdfRendererBinderRoundTripTest] and [RejectedKindWireSurfaceTest].
+ * Host side of [PdfRendererBinderProxy]. The reply is untrusted: a dead binder, an unhandled transact or a reply
+ * that fails any check folds to [DocumentRejectedKind.RendererFailed]. Only a session's deadline ends a hung call.
  */
 public class PdfRendererClient(
     private val binder: IBinder,
