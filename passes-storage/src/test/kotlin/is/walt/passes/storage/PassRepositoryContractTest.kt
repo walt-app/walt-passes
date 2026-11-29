@@ -611,44 +611,18 @@ class PassRepositoryContractTest {
         assertThat(store.archiveReads).isEqualTo(1)
     }
 
-    @Suppress("DEPRECATION")
     @Test
-    fun legacyTwoArgUpsertStoresNoArchiveAndReadsBackNull() = runTest {
-        val store = FakePassStore()
-        val telemetry = RecordingGuard()
-        val repo = newRepo(store, telemetry)
-
-        val id = (repo.upsert(samplePass(serial = "S1"), SignatureStatus.AppleVerified)
-            as StorageResult.Success).value
-
-        assertThat(store.archiveCount).isEqualTo(0)
-        val loaded = repo.loadArchiveBytes(id)
-        check(loaded is StorageResult.Success)
-        assertThat(loaded.value).isNull()
-        assertThat(telemetry.events).containsExactly(
-            "init:StrongBox",
-            "upsert:BoardingPass:AppleVerified:false",
-        ).inOrder()
-    }
-
-    @Suppress("DEPRECATION")
-    @Test
-    fun legacyTwoArgUpsertReplacingARetainedRowDropsTheOldArchive() = runTest {
-        // The model may have changed under the same identity: a stale archive must not
-        // outlive the import that replaced it.
-        val store = FakePassStore()
+    fun upsertOverARowKeptWithoutItsArchiveRetainsTheNewOne() = runTest {
+        val store = FakePassStore(initial = listOf(sampleSummary(id = 1L)))
         val repo = newRepo(store)
-        val id = (repo.upsert(samplePass(serial = "S1"), SignatureStatus.AppleVerified, sampleArchive())
-            as StorageResult.Success).value
 
-        val replaced = repo.upsert(samplePass(serial = "S1"), SignatureStatus.SelfSigned)
+        val replaced = repo.upsert(samplePass(serial = "S1"), SignatureStatus.SelfSigned, sampleArchive())
         check(replaced is StorageResult.Success)
-        assertThat(replaced.value).isEqualTo(id)
+        assertThat(replaced.value).isEqualTo(PassRecordId(1L))
 
-        assertThat(store.archiveCount).isEqualTo(0)
-        val loaded = repo.loadArchiveBytes(id)
+        val loaded = repo.loadArchiveBytes(PassRecordId(1L))
         check(loaded is StorageResult.Success)
-        assertThat(loaded.value).isNull()
+        assertThat(loaded.value).isEqualTo(sampleArchive())
     }
 
     @Test
@@ -729,7 +703,7 @@ class PassRepositoryContractTest {
     }
 
     @Test
-    fun theTextCeilingIsInclusiveAndAppliesToBothUpsertForms() = runTest {
+    fun theTextCeilingIsInclusive() = runTest {
         val repo = newRepo(FakePassStore())
         fun withValue(length: Long) =
             samplePass(serial = "S1")
@@ -741,9 +715,6 @@ class PassRepositoryContractTest {
         val over = StorageError.PassRejected(PassUpdateRejectedKind.TextOversized)
         val viaArchive = repo.upsert(withValue(room + 1), SignatureStatus.SelfSigned, sampleArchive())
         assertThat((viaArchive as StorageResult.Failure).error).isEqualTo(over)
-        @Suppress("DEPRECATION")
-        val legacy = repo.upsert(withValue(room + 1), SignatureStatus.SelfSigned)
-        assertThat((legacy as StorageResult.Failure).error).isEqualTo(over)
     }
 
     @Test
@@ -830,7 +801,7 @@ class PassRepositoryContractTest {
         override fun upsert(
             pass: Pass,
             signatureStatus: SignatureStatus,
-            archiveBytes: ByteArray?,
+            archiveBytes: ByteArray,
             nowEpochMs: Long,
         ): UpsertOutcome {
             val existing = summaries.values.firstOrNull {
@@ -860,9 +831,8 @@ class PassRepositoryContractTest {
                 createdAt = createdAt,
                 updatedAt = PassInstant(nowEpochMs),
             )
-            // Value semantics, like a BLOB column: the caller's array is never aliased. A
-            // null archive (deprecated overload) drops any prior sidecar row and writes none.
-            if (archiveBytes == null) archives.remove(id.value) else archives[id.value] = archiveBytes.copyOf()
+            // Value semantics, like a BLOB column: the caller's array is never aliased.
+            archives[id.value] = archiveBytes.copyOf()
             return UpsertOutcome(
                 recordId = id,
                 summary = summary,

@@ -178,7 +178,7 @@ D3's table list and D6's cascade include `pass_archives`; the at-rest decision i
 
 **What reads it.** Only `loadArchiveBytes`. The `passes` StateFlow, `load` and `summaryOf` never reference the sidecar. It is a sidecar table rather than a column on `passes` so that "never materialized by the hot path" is a property of the SQL, pinned by a query-shape test, rather than of column-selection discipline.
 
-**Legacy rows.** A row imported before the sidecar existed has no archive; `loadArchiveBytes` returns `Success(null)` and nothing can backfill it. The deprecated two-arg `upsert(pass, signatureStatus)` writes the same shape and, when it replaces a retained row, deletes that row's archive. A consumer must migrate every `upsert` call site in one change: a mixed fleet silently downgrades passes to regenerated, unsigned export on re-import.
+**Legacy rows.** A row stored before the sidecar existed, or through the two-argument `upsert` earlier kernels offered, has no archive; `loadArchiveBytes` returns `Success(null)` and nothing can backfill it. Every `upsert` now takes the archive, so a replace gives such a row one.
 
 **Consumer obligation.** `loadArchiveBytes` returns a credential-bearing blob. The export path must not log it, hash-and-report it, or hand it to telemetry, and the consumer must tell the user that a shared `.pkpass` carries the issuer's update token. `StorageTelemetryGuard` cannot enforce this across the boundary; it is recorded here as a review gate for the export feature.
 

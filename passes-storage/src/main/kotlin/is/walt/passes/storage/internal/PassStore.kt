@@ -19,14 +19,10 @@ internal interface PassStore {
     fun listSummaries(): List<PassSummary>
     fun loadById(id: PassRecordId): StoredPass?
     fun summaryById(id: PassRecordId): PassSummary?
-    /**
-     * [archiveBytes] `null` (deprecated two-arg repository overload) writes no sidecar row;
-     * a replace still drops any archive a prior import retained.
-     */
     fun upsert(
         pass: Pass,
         signatureStatus: SignatureStatus,
-        archiveBytes: ByteArray?,
+        archiveBytes: ByteArray,
         nowEpochMs: Long,
     ): UpsertOutcome
     fun delete(id: PassRecordId): DeleteOutcome?

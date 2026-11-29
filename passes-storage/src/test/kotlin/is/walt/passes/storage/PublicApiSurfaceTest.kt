@@ -3,6 +3,7 @@ package `is`.walt.passes.storage
 import `is`.walt.passes.core.EncoderFailureReason
 import `is`.walt.passes.core.LabelRejection
 import `is`.walt.passes.core.ParserConfig
+import `is`.walt.passes.core.Pass
 import `is`.walt.passes.core.PassType
 import `is`.walt.passes.core.PayloadRejection
 import `is`.walt.passes.core.ScannableFormat
@@ -245,6 +246,15 @@ class PublicApiSurfaceTest {
         assertThat(Schema.MetaKeys.WRAPPED_DB_KEY_IV).isEqualTo("wrapped_db_key_iv")
         assertThat(Schema.MetaKeys.KEY_ALIAS).isEqualTo("key_alias")
         assertThat(Schema.MetaKeys.KEY_BACKING).isEqualTo("key_backing")
+    }
+
+    @Test
+    fun everyUpsertTakesTheArchive() {
+        // A replace without the archive would drop the one a prior import retained.
+        val upserts = PassRepository::class.java.declaredMethods.filter { it.name == "upsert" }
+        val leading = upserts.map { it.parameterTypes.take(3) }
+        assertThat(leading)
+            .containsExactly(listOf(Pass::class.java, SignatureStatus::class.java, ByteArray::class.java))
     }
 
     @Test

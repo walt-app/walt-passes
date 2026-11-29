@@ -10,7 +10,6 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import is.walt.passes.core.Barcode
 import is.walt.passes.core.ImageBytes
-import is.walt.passes.core.ImageRole
 import is.walt.passes.core.Pass
 import is.walt.passes.core.PassInstant
 import is.walt.passes.core.PassLocale
@@ -281,7 +280,6 @@ public fun ExpiredOverlay(
 @Composable
 public fun BoundedImage(
     bytes: ImageBytes,
-    role: ImageRole,
     contentDescription: String?,
     telemetry: UiTelemetryGuard,
     modifier: Modifier = Modifier,

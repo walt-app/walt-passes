@@ -52,24 +52,6 @@ public interface PassRepository {
     ): StorageResult<PassRecordId>
 
     /**
-     * Legacy form of [upsert] for a caller that genuinely lacks the archive bytes (a
-     * one-shot stream parse). Stores NO sidecar row, and on replacement drops any archive
-     * a prior import retained, since the model may have changed. Rows written this way
-     * return `Success(null)` from [loadArchiveBytes] and can only export as a regenerated,
-     * unsigned archive. Retained only until walt-android's call sites migrate (wlt-lasc);
-     * migrate every caller in one change, since a mixed fleet discards archives on re-import.
-     * Refuses oversized text as [upsert] does.
-     */
-    @Deprecated(
-        message = "Pass the original archive bytes: upsert(pass, signatureStatus, archiveBytes).",
-        replaceWith = ReplaceWith("upsert(pass, signatureStatus, archiveBytes)"),
-    )
-    public suspend fun upsert(
-        pass: Pass,
-        signatureStatus: SignatureStatus,
-    ): StorageResult<PassRecordId>
-
-    /**
      * Load a stored pass with all images and locales materialized; list queries use
      * [summaryOf]. The retained archive is NOT loaded here; see [loadArchiveBytes].
      */
@@ -82,8 +64,8 @@ public interface PassRepository {
 
     /**
      * Loads the original `.pkpass` archive bytes retained by [upsert] for the pass with
-     * [id], byte-exact. Returns `null` (inside [StorageResult.Success]) for a legacy row
-     * imported before archive retention landed (schema v8): the pass exists, its archive
+     * [id], byte-exact. Returns `null` (inside [StorageResult.Success]) for a row an
+     * earlier kernel stored without its archive: the pass exists, its archive
      * was never stored, and nothing can backfill it. Such a pass can only be exported as
      * a regenerated, unsigned archive. Returns [StorageError.IntegrityViolation] if no row
      * matches [id].
