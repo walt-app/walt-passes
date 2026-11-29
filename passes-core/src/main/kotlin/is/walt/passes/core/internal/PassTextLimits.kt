@@ -24,7 +24,7 @@ internal fun passTextLimit(
     }
 }
 
-/** The first `.strings` cap that [locales] break, or null. The parser enforces the same caps while lexing. */
+/** The first `.strings` cap that [locales] break, or null. The parser enforces the same caps as it parses. */
 internal fun stringsTextLimit(
     locales: Map<PassLocale, LocalizedStrings>,
     config: ParserConfig,

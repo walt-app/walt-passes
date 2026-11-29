@@ -747,6 +747,14 @@ class PassRepositoryContractTest {
     }
 
     @Test
+    fun theTextCeilingCountsLocaleTags() {
+        fun withTag(tag: String) =
+            samplePass(serial = "S1").copy(locales = mapOf(PassLocale(tag) to LocalizedStrings(mapOf("k" to "v"))))
+        val long = PassJsonCodec.encodedTextBytes(withTag("t".repeat(300)))
+        assertThat(long - PassJsonCodec.encodedTextBytes(withTag("t"))).isEqualTo(299L)
+    }
+
+    @Test
     fun deleteDropsTheRetainedArchiveWithThePass() = runTest {
         val store = FakePassStore()
         val repo = newRepo(store)

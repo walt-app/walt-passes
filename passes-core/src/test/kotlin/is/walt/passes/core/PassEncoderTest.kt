@@ -177,6 +177,7 @@ class PassEncoderTest {
                 ResourceLimit.LocaleCount to (pass to ParserConfig(maxLocaleCount = 1)),
                 ResourceLimit.InflatedSize to (pass to ParserConfig(maxInflatedBytes = 64)),
                 ResourceLimit.NameLength to (pass.copy(organizationName = "x".repeat(257)) to ParserConfig()),
+                ResourceLimit.NameLength to (withStringsValue(pass, "y", tag = "t".repeat(257)) to ParserConfig()),
                 ResourceLimit.ValueLength to (withBackValue(pass, "v".repeat(8 * 1024 + 1)) to ParserConfig()),
                 ResourceLimit.ValueLength to (withStringsValue(pass, "y".repeat(8 * 1024 + 1)) to ParserConfig()),
                 ResourceLimit.StringsEntryCount to (withStringsValue(pass, "y") to ParserConfig(maxStringsEntries = 0)),
@@ -209,7 +210,8 @@ class PassEncoderTest {
     private fun withStringsValue(
         pass: Pass,
         value: String,
-    ): Pass = pass.copy(locales = mapOf(PassLocale("en") to LocalizedStrings(mapOf("k" to value))))
+        tag: String = "en",
+    ): Pass = pass.copy(locales = mapOf(PassLocale(tag) to LocalizedStrings(mapOf("k" to value))))
 
     private fun withImage(
         pass: Pass,
