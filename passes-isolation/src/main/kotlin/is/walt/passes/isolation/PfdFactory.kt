@@ -7,21 +7,8 @@ import android.system.Os
 import android.system.OsConstants
 
 /**
- * Materializes a byte payload into a [ParcelFileDescriptor] suitable for handing across a
- * bind to an isolated worker service. The shared seam both [is.walt.passes.isolation]
- * consumers reach for when they need to put *bytes already in the main process* into an
- * fd the sandbox can read — no plaintext touches disk (ADR 0005 F.1). Consumers read with
- * `pread`/`read` or private mappings: before Linux 6.7 a write-sealed memfd refuses even a
- * read-only shared mapping.
- *
- * Callers that already hold the bytes in RAM (the PDF importer, the document importer) use it;
- * a standalone decoder whose input must never enter the main process passes the source fd instead.
- *
- * Kept behind an interface so unit tests can inject a pipe-backed fake (the real
- * [MemfdPfdFactory] calls `Os.memfd_create`, which is not reachable from the JVM-side test
- * runtime). The same single-implementation discipline applies as before consolidation:
- * adding a third production implementation in walt-android would re-open the
- * parallel-implementation gap this shared module exists to close.
+ * Puts bytes this process holds into a descriptor a worker can read, with no plaintext on disk (ADR 0005 F.1).
+ * An interface so unit tests can fake it: `memfd_create` is not reachable from the JVM test runtime.
  */
 public interface PfdFactory {
     /**

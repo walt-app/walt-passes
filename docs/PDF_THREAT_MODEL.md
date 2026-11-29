@@ -145,24 +145,32 @@ PDFium image-codec path is contained to the isolated renderer process. The
 process has no DB, no Keystore session, no filesystem write outside its
 bitmap output, and no network. The blast radius of a crash is "the user
 re-taps to view the document; the rendering service rebinds." An exploit that
-keeps the process running is handed the documents rendered after it while a
-binding lasts (Status).
+keeps the process running is handed whatever else its own session renders
+(Status).
 
 C1: PDFium ships in MediaProvider Mainline on Android 14+ (API 34), so
 codec fixes flow via Play System Updates without a Walt release on devices
 that receive MediaProvider Mainline updates.
 
 **Status.** Mitigated against lateral movement: the renderer has no
-database, keys or network. Not mitigated against persistence while bound:
-every PDF session binds the same service, so they share one renderer process
-for as long as any binding to it is held. A renderer compromised by one
-document sees, and can forge the raster for, every document rendered after it
-in that time, including the thumbnail stored at a later import. How long a
-display binding lasts is the host's: `DocumentView` takes a host-supplied
-`PdfRendererBinder` and binds nothing itself. The render watchdog runs inside
-that process, so it bounds a hung renderer, not a compromised one. The image
-decoder (`passes-image`) and the barcode decoder (`passes-barcode`) have the
-same shape and the same residual.
+database, keys or network. Persistence is limited to one session. Every bind
+through `AndroidIsolatedWorkerSessionFactory` gets a renderer process of its
+own (`bindIsolatedService` with a fresh instance name; PDF rendering needs
+API 34, so the API 28 exception in `SECURITY.md` does not reach it). The
+importer opens one session per import, so a renderer compromised by one
+document is gone before the next import and never renders another document's
+thumbnail. A display session is the host's: `DocumentView` takes a
+host-supplied `PdfRendererBinder` and binds nothing itself, so "one session
+per document" on that path is an obligation on the host (`SECURITY.md`,
+app-held controls). Within a session a compromised renderer still sees, and
+can forge the raster for, every page rendered through it.
+The render watchdog runs inside the renderer, so it ends a slow render, not a
+compromised renderer. The session adds a deadline on the host side: a call
+that has not returned after 15 s releases the bind, the system kills the
+renderer, and the call ends as `RendererFailed`. The image decoder
+(`passes-image`) and the barcode decoder (`passes-barcode`) bind the same way
+and have the same residual; both also run below API 29, where sessions that
+overlap share a process (`SECURITY.md`, Known residuals).
 CVE-window exposure in the renderer process itself is the residual risk; it is
 not quantified. Builds without Play System Updates (no MediaProvider Mainline
 updates) receive PDFium fixes only with OS releases, which widens that window.
@@ -219,7 +227,8 @@ can raise; storage's fixed `DocumentBounds.MAX_BYTES` is the 25 MB no config
 moves. The page and 4 MP ceilings are
 enforced in the renderer service, and the app-process client
 (`PdfRendererClient`) checks both again on the reply before it allocates from
-it. The 5 s watchdog runs in the renderer. Storage
+it. The 5 s watchdog runs in the renderer; the host's 15 s call deadline
+(threat 7) covers a renderer that switches it off. Storage
 re-checks the byte and page ceilings at insert (defense in depth, so a future
 caller bug cannot land an oversized blob).
 
@@ -239,9 +248,9 @@ Keystore, and cannot bind network sockets. A successful PDFium exploit
 inside the isolated process can corrupt the rendered bitmap; it cannot
 read SQLCipher pages because they are not in that process's memory.
 
-**Status.** Mitigated structurally for app data (it is not reachable). Other
-documents rendered by a compromised renderer while it stays bound are the
-residual of threat 7.
+**Status.** Mitigated structurally for app data (it is not reachable). What a
+compromised renderer still reaches inside its own session is the residual of
+threat 7.
 
 ### 12. Phishing-barcode at the gate
 

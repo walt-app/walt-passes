@@ -14,7 +14,8 @@ import android.os.ParcelFileDescriptor
  * There is intentionally no `Path` / `File` / `ByteArray` arm. A path arm would let a future
  * contributor route bytes from disk-cached locations the consumer never intended; a caller
  * that already holds the bytes wraps them in a memfd (`passes-isolation`'s `PfdFactory`). The
- * image crosses to the decode process only as a file descriptor.
+ * decoder reads the source here, undecoded, and the decode process gets a descriptor this
+ * process made, never the source's own, unless that already is a fully sealed memfd.
  *
  * Ownership: the caller retains ownership of the [ContentResolver], the [Uri], and any
  * [ParcelFileDescriptor] passed in. The decoder reads from these but does not close them;

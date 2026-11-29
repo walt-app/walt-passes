@@ -8,7 +8,7 @@
   in an isolated process and inherits no app permissions: no INTERNET, no storage, no
   clipboard, no Keystore, no card material. A codec use-after-free here is in the decode
   process, not the wallet. A compromised decoder can still see, and forge the result for,
-  later images while it stays bound (SECURITY.md, Known residuals). Adding any
+  whatever else its own session sends it (SECURITY.md, Known residuals). Adding any
   uses-permission entry to this manifest is a security-policy change requiring re-review;
   ManifestPermissionsTest pins both the zero-permission and the isolated/exported
   invariants from a unit test.

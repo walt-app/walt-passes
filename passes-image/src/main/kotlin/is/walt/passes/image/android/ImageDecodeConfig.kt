@@ -42,7 +42,10 @@ internal data class ImageDecodeConfig(
          */
         const val DEFAULT_MAX_AREA_PX: Long = 50_000_000L
 
-        /** Decode wall-clock budget; on expiry [DecodeWatchdog] kills the sandbox (slow-loris guard). */
+        /**
+         * Decode wall-clock budget; on expiry [DecodeWatchdog] kills the sandbox. The host waits as long for a
+         * source's bytes.
+         */
         const val DEFAULT_DECODE_TIMEOUT_MS: Long = 5_000L
 
         /**

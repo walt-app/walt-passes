@@ -8,8 +8,8 @@
   ZERO uses-permission entries by design. The service runs in an isolated process and inherits
   no app permissions: no INTERNET, no storage, no clipboard, no Keystore, no card material. A
   codec use-after-free here is in the decode process, not the wallet. A compromised decoder
-  can still see, and forge the output for, later images while it stays bound (SECURITY.md,
-  Known residuals). Adding a uses-permission entry to this manifest is a security-policy
+  can still see, and forge the output for, whatever else its own session sends it
+  (SECURITY.md, Known residuals). Adding a uses-permission entry to this manifest is a security-policy
   change requiring re-review; ManifestPermissionsTest pins the invariant from a unit test.
 
   android:isolatedProcess="true" is the load-bearing bit. android:exported="false" prevents

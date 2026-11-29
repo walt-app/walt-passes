@@ -19,7 +19,8 @@ import kotlin.time.Duration.Companion.milliseconds
  *
  * Every field here is enforced INSIDE the sandbox. [decodeTimeoutMs] is additionally read by the
  * host, which compares elapsed time against it to attribute a dropped binder — see
- * [BarcodeDecodeClient]. The host's bind and transact deadlines are not sandbox caps; they live in
+ * [BarcodeDecodeClient] — and waits that long for a source's bytes. The host also applies
+ * [maxBytes] to that read. The host's bind and transact deadlines are not sandbox caps; they live in
  * the shared `passes-isolation` session factory.
  *
  * Exposed as constants so tests and the service refer to the same numbers and changing a

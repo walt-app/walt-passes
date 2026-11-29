@@ -13,7 +13,7 @@ import kotlin.coroutines.cancellation.CancellationException
  * entries, it runs under an isolated UID with no INTERNET, no storage, no clipboard, no
  * Keystore, no card material, and cannot reach any of them even after a codec compromise. A
  * decoder use-after-free here is in this process, not the wallet. A compromised decoder can
- * still see, and forge the output for, later images while it stays bound (`SECURITY.md`,
+ * still see, and forge the output for, whatever else its own session sends it (`SECURITY.md`,
  * Known residuals). This is the same posture as `passes-pdf`'s `PdfRendererService` and
  * `passes-barcode`'s `BarcodeDecodeService`.
  *

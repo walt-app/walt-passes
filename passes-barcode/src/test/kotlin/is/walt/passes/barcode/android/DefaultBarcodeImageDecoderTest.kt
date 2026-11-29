@@ -12,10 +12,13 @@ import `is`.walt.passes.core.ScannableFormat
 import `is`.walt.passes.isolation.ConnectResult
 import `is`.walt.passes.isolation.IsolatedWorkerSession
 import `is`.walt.passes.isolation.IsolatedWorkerSessionFactory
+import `is`.walt.passes.isolation.WorkerInput
+import `is`.walt.passes.isolation.WorkerInputFactory
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
 
 /**
  * Behavioural coverage for [DefaultBarcodeImageDecoder]. Each test pins one rule the decoder
@@ -28,10 +31,10 @@ import org.robolectric.annotation.Config
  *    completes into the same arm.
  *  - The binder's result rounds back through `decode` unchanged (the wire arms are pinned
  *    separately by [BarcodeDecodeBinderRoundTripTest]).
- *  - The session is unbound and the source PFD is closed on *every* outcome (the bind-first
- *    / reverse-order teardown discipline).
+ *  - The worker is handed the descriptor made in this process, never the source's own.
+ *  - The session is unbound and both descriptors are closed on *every* outcome.
  *
- * The bind and the source open are injected as `Deps` seams, so the orchestration runs
+ * The bind, the source open and the copy are injected as `Deps` seams, so the orchestration runs
  * without a live isolated process or a real `ContentResolver`. The public surface
  * (`BarcodeImageDecoder.create`) stays untouched.
  */
@@ -39,6 +42,78 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class DefaultBarcodeImageDecoderTest {
     private val context: Context get() = ApplicationProvider.getApplicationContext()
+    private val made = TrackingPfd(pipeReadEnd())
+
+    @Test
+    fun workerIsHandedTheDescriptorMadeHereNotTheSource() = runTest {
+        val opened = TrackingPfd(pipeReadEnd())
+        val binder = StaticDecodeBinder(BarcodeDecodeResult.NoBarcodeFound)
+        var copied: Pair<ParcelFileDescriptor, Long>? = null
+        val decoder =
+            decoder(
+                sessionFactory = RecordingSessionFactory(binder),
+                openPfd = { opened },
+                workerInput = { source, maxBytes ->
+                    copied = source to maxBytes
+                    WorkerInput.Ready(made)
+                },
+            )
+
+        decoder.decode(fileDescriptorSource())
+
+        assertThat(binder.received).isSameInstanceAs(made)
+        assertThat(copied).isEqualTo(opened to BarcodeDecodeConfig.DEFAULT_MAX_BYTES)
+        assertThat(opened.closed).isTrue()
+        assertThat(made.closed).isTrue()
+    }
+
+    @Test
+    fun sourceOverTheByteCapIsImageTooLargeAndNeverBinds() = runTest {
+        val opened = TrackingPfd(pipeReadEnd())
+        val factory = RecordingSessionFactory()
+        val decoder = decoder(factory, openPfd = { opened }, workerInput = { _, _ -> WorkerInput.TooLarge })
+
+        val result = decoder.decode(fileDescriptorSource())
+
+        assertThat(result).isEqualTo(BarcodeDecodeResult.DecodeFailed(DecodeFailureReason.ImageTooLarge))
+        assertThat(factory.connectCalls).isEqualTo(0)
+        assertThat(opened.closed).isTrue()
+    }
+
+    @Test
+    fun sourceThatCannotBeCopiedIsSourceUnreadableAndNeverBinds() = runTest {
+        val opened = TrackingPfd(pipeReadEnd())
+        val factory = RecordingSessionFactory()
+        val decoder = decoder(factory, openPfd = { opened }, workerInput = { _, _ -> WorkerInput.Unreadable })
+
+        val result = decoder.decode(fileDescriptorSource())
+
+        assertThat(result).isEqualTo(BarcodeDecodeResult.DecodeFailed(DecodeFailureReason.SourceUnreadable))
+        assertThat(factory.connectCalls).isEqualTo(0)
+        assertThat(opened.closed).isTrue()
+    }
+
+    @Test
+    fun sourceStillBeingReadAtTheDeadlineIsDecodeTimedOutAndNeverBinds() = runTest {
+        val sourceDelivers = CountDownLatch(1)
+        val factory = RecordingSessionFactory()
+        val decoder =
+            decoder(
+                sessionFactory = factory,
+                openPfd = { pipeReadEnd() },
+                workerInput = { _, _ ->
+                    sourceDelivers.await()
+                    WorkerInput.Ready(made)
+                },
+                readTimeoutMs = 50L,
+            )
+
+        val result = decoder.decode(fileDescriptorSource())
+
+        assertThat(result).isEqualTo(BarcodeDecodeResult.DecodeFailed(DecodeFailureReason.DecodeTimedOut))
+        assertThat(factory.connectCalls).isEqualTo(0)
+        sourceDelivers.countDown()
+    }
 
     @Test
     fun unreadableSourceShortCircuitsBeforeBinding() = runTest {
@@ -62,6 +137,7 @@ class DefaultBarcodeImageDecoderTest {
         assertThat(result).isEqualTo(BarcodeDecodeResult.DecodeFailed(DecodeFailureReason.DecoderUnavailable))
         assertThat(factory.connectCalls).isEqualTo(1)
         assertThat(pfd.closed).isTrue()
+        assertThat(made.closed).isTrue()
     }
 
     @Test
@@ -75,6 +151,7 @@ class DefaultBarcodeImageDecoderTest {
         assertThat(result).isEqualTo(BarcodeDecodeResult.NoBarcodeFound)
         assertThat(factory.lastSession?.closed).isTrue()
         assertThat(pfd.closed).isTrue()
+        assertThat(made.closed).isTrue()
     }
 
     @Test
@@ -89,6 +166,7 @@ class DefaultBarcodeImageDecoderTest {
         assertThat(result).isEqualTo(decoded)
         assertThat(factory.lastSession?.closed).isTrue()
         assertThat(pfd.closed).isTrue()
+        assertThat(made.closed).isTrue()
     }
 
     @Test
@@ -105,6 +183,7 @@ class DefaultBarcodeImageDecoderTest {
         assertThat(result).isEqualTo(BarcodeDecodeResult.DecodeFailed(DecodeFailureReason.ImageTooLarge))
         assertThat(factory.lastSession?.closed).isTrue()
         assertThat(pfd.closed).isTrue()
+        assertThat(made.closed).isTrue()
     }
 
     @Test
@@ -121,12 +200,16 @@ class DefaultBarcodeImageDecoderTest {
     private fun decoder(
         sessionFactory: IsolatedWorkerSessionFactory<BarcodeDecodeBinder>,
         openPfd: (BarcodeImageSource) -> ParcelFileDescriptor?,
+        workerInput: WorkerInputFactory = WorkerInputFactory { _, _ -> WorkerInput.Ready(made) },
+        readTimeoutMs: Long = BarcodeDecodeConfig.DEFAULT_DECODE_TIMEOUT_MS,
     ): DefaultBarcodeImageDecoder =
         DefaultBarcodeImageDecoder(
             appContext = context,
             deps = DefaultBarcodeImageDecoder.Deps(
                 sessionFactoryFor = { sessionFactory },
                 openPfd = openPfd,
+                workerInput = workerInput,
+                readTimeoutMs = readTimeoutMs,
             ),
         )
 
@@ -139,7 +222,7 @@ class DefaultBarcodeImageDecoderTest {
         return pipe[0]
     }
 
-    /** Wraps a real PFD to record whether the decoder closed it in its `finally`. */
+    /** Wraps a real PFD to record whether the decoder closed it. */
     private class TrackingPfd(wrapped: ParcelFileDescriptor) : ParcelFileDescriptor(wrapped) {
         var closed: Boolean = false
             private set
@@ -180,6 +263,12 @@ class DefaultBarcodeImageDecoderTest {
     private class StaticDecodeBinder(
         private val result: BarcodeDecodeResult,
     ) : BarcodeDecodeBinder {
-        override suspend fun decode(image: ParcelFileDescriptor): BarcodeDecodeResult = result
+        var received: ParcelFileDescriptor? = null
+            private set
+
+        override suspend fun decode(image: ParcelFileDescriptor): BarcodeDecodeResult {
+            received = image
+            return result
+        }
     }
 }

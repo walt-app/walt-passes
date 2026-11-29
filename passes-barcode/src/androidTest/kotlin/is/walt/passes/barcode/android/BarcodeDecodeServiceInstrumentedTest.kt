@@ -22,6 +22,8 @@ import com.google.zxing.MultiFormatWriter
 import `is`.walt.passes.core.BarcodeDecodeResult
 import `is`.walt.passes.core.DecodeFailureReason
 import `is`.walt.passes.core.ScannableFormat
+import `is`.walt.passes.isolation.AndroidIsolatedWorkerSessionFactory
+import `is`.walt.passes.isolation.ConnectResult
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -164,32 +166,40 @@ class BarcodeDecodeServiceInstrumentedTest {
     }
 
     @Test
-    fun slowLorisSourceTimesOutAndReportsDecodeTimedOut() {
-        // The wpass-qw3 premise, end to end: a watchdog kill must reach the host as a
-        // RemoteException at or past the budget and surface as DecodeTimedOut. The unit tests
-        // pin the arithmetic with an injected clock; only this pins the chain it rests on.
-        //
-        // Holding the write end open is load-bearing: it is what makes readBoundedBytes block.
-        // Closing it would signal EOF and the decode would finish as a malformed-image reject.
-        val pipe = ParcelFileDescriptor.createPipe()
-        val readEnd = pipe[0]
-        val writeEnd = pipe[1]
+    fun sourceThatNeverDeliversTimesOutInTheHost() {
+        // The host reads the source before it binds. The write end stays open, so the read never ends.
+        val (readEnd, writeEnd) = ParcelFileDescriptor.createPipe()
 
-        val elapsedMs: Long
-        val result: BarcodeDecodeResult
-        try {
-            val startedAt = SystemClock.uptimeMillis()
-            result = readEnd.use { decode(it) }
-            elapsedMs = SystemClock.uptimeMillis() - startedAt
+        val startedAt = SystemClock.uptimeMillis()
+        val result = try {
+            readEnd.use { decode(it) }
         } finally {
             runCatching { writeEnd.close() }
         }
+        val elapsedMs = SystemClock.uptimeMillis() - startedAt
 
-        assertThat(result)
-            .isEqualTo(BarcodeDecodeResult.DecodeFailed(DecodeFailureReason.DecodeTimedOut))
-        // A sanity floor, not a measurement: this window also covers spawn, warm-up and bind, so
-        // bind cost alone could satisfy it. The DecodeTimedOut assertion above is the real one.
+        assertThat(result).isEqualTo(BarcodeDecodeResult.DecodeFailed(DecodeFailureReason.DecodeTimedOut))
         assertThat(elapsedMs).isAtLeast(BarcodeDecodeConfig.DEFAULT_DECODE_TIMEOUT_MS)
+    }
+
+    @Test
+    fun descriptorThatNeverDeliversIsEndedByTheWatchdogAndReportsDecodeTimedOut() {
+        // Below the facade, which would copy the source first: the worker itself blocks on the pipe, its watchdog
+        // kills it at the budget, and the host must read the dropped binder as DecodeTimedOut.
+        val (readEnd, writeEnd) = ParcelFileDescriptor.createPipe()
+        val sessions =
+            AndroidIsolatedWorkerSessionFactory(context, BarcodeDecodeService::class.java) { BarcodeDecodeClient(it) }
+
+        val result = try {
+            runBlocking {
+                (sessions.connect() as ConnectResult.Connected).session.use { it.client.decode(readEnd) }
+            }
+        } finally {
+            runCatching { readEnd.close() }
+            runCatching { writeEnd.close() }
+        }
+
+        assertThat(result).isEqualTo(BarcodeDecodeResult.DecodeFailed(DecodeFailureReason.DecodeTimedOut))
     }
 
     @Test

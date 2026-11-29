@@ -10,10 +10,13 @@ import com.google.common.truth.Truth.assertThat
 import `is`.walt.passes.isolation.ConnectResult
 import `is`.walt.passes.isolation.IsolatedWorkerSession
 import `is`.walt.passes.isolation.IsolatedWorkerSessionFactory
+import `is`.walt.passes.isolation.WorkerInput
+import `is`.walt.passes.isolation.WorkerInputFactory
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
 
 /**
  * Behavioural coverage for [DefaultBoundedImageDecoder]. Each test pins one rule the facade
@@ -25,16 +28,89 @@ import org.robolectric.annotation.Config
  *  - A failed bind folds to `DecoderUnavailable`.
  *  - The binder's result rounds back through `decode` unchanged (the wire arms are pinned
  *    separately by [ImageDecodeBinderRoundTripTest]).
- *  - The session is unbound and the source PFD is closed on *every* outcome.
+ *  - The worker is handed the descriptor made in this process, never the source's own.
+ *  - The session is unbound and both descriptors are closed on *every* outcome.
  *
- * The bind and the source open are injected as `Deps` seams, so the orchestration runs without
- * a live isolated process or a real `ContentResolver`. The public surface
+ * The bind, the source open and the copy are injected as `Deps` seams, so the orchestration runs
+ * without a live isolated process or a real `ContentResolver`. The public surface
  * (`BoundedImageDecoder.create`) stays untouched.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34])
 class DefaultBoundedImageDecoderTest {
     private val context: Context get() = ApplicationProvider.getApplicationContext()
+    private val made = TrackingPfd(pipeReadEnd())
+
+    @Test
+    fun workerIsHandedTheDescriptorMadeHereNotTheSource() = runTest {
+        val opened = TrackingPfd(pipeReadEnd())
+        val binder = StaticDecodeBinder(ImageDecodeResult.Rejected(ImageDecodeRejectedKind.DecodeFailed))
+        var copied: Pair<ParcelFileDescriptor, Long>? = null
+        val decoder =
+            decoder(
+                sessionFactory = RecordingSessionFactory(binder),
+                openPfd = { opened },
+                workerInput = { source, maxBytes ->
+                    copied = source to maxBytes
+                    WorkerInput.Ready(made)
+                },
+            )
+
+        decoder.decode(fileDescriptorSource(), MAX_W, MAX_H)
+
+        assertThat(binder.received).isSameInstanceAs(made)
+        assertThat(copied).isEqualTo(opened to ImageDecodeConfig.DEFAULT_MAX_BYTES)
+        assertThat(opened.closed).isTrue()
+        assertThat(made.closed).isTrue()
+    }
+
+    @Test
+    fun sourceOverTheByteCapIsOversizedAtImportAndNeverBinds() = runTest {
+        val opened = TrackingPfd(pipeReadEnd())
+        val factory = RecordingSessionFactory()
+        val decoder = decoder(factory, openPfd = { opened }, workerInput = { _, _ -> WorkerInput.TooLarge })
+
+        val result = decoder.decode(fileDescriptorSource(), MAX_W, MAX_H)
+
+        assertThat(result).isEqualTo(ImageDecodeResult.Rejected(ImageDecodeRejectedKind.OversizedAtImport))
+        assertThat(factory.connectCalls).isEqualTo(0)
+        assertThat(opened.closed).isTrue()
+    }
+
+    @Test
+    fun sourceThatCannotBeCopiedIsDecodeFailedAndNeverBinds() = runTest {
+        val opened = TrackingPfd(pipeReadEnd())
+        val factory = RecordingSessionFactory()
+        val decoder = decoder(factory, openPfd = { opened }, workerInput = { _, _ -> WorkerInput.Unreadable })
+
+        val result = decoder.decode(fileDescriptorSource(), MAX_W, MAX_H)
+
+        assertThat(result).isEqualTo(ImageDecodeResult.Rejected(ImageDecodeRejectedKind.DecodeFailed))
+        assertThat(factory.connectCalls).isEqualTo(0)
+        assertThat(opened.closed).isTrue()
+    }
+
+    @Test
+    fun sourceStillBeingReadAtTheDeadlineIsDecoderUnavailableAndNeverBinds() = runTest {
+        val sourceDelivers = CountDownLatch(1)
+        val factory = RecordingSessionFactory()
+        val decoder =
+            decoder(
+                sessionFactory = factory,
+                openPfd = { pipeReadEnd() },
+                workerInput = { _, _ ->
+                    sourceDelivers.await()
+                    WorkerInput.Ready(made)
+                },
+                readTimeoutMs = 50L,
+            )
+
+        val result = decoder.decode(fileDescriptorSource(), MAX_W, MAX_H)
+
+        assertThat(result).isEqualTo(ImageDecodeResult.Rejected(ImageDecodeRejectedKind.DecoderUnavailable))
+        assertThat(factory.connectCalls).isEqualTo(0)
+        sourceDelivers.countDown()
+    }
 
     @Test
     fun unreadableSourceShortCircuitsBeforeBinding() = runTest {
@@ -58,6 +134,7 @@ class DefaultBoundedImageDecoderTest {
         assertThat(result).isEqualTo(ImageDecodeResult.Rejected(ImageDecodeRejectedKind.DecoderUnavailable))
         assertThat(factory.connectCalls).isEqualTo(1)
         assertThat(pfd.closed).isTrue()
+        assertThat(made.closed).isTrue()
     }
 
     @Test
@@ -73,6 +150,7 @@ class DefaultBoundedImageDecoderTest {
         assertThat(result).isSameInstanceAs(ok)
         assertThat(factory.lastSession?.closed).isTrue()
         assertThat(pfd.closed).isTrue()
+        assertThat(made.closed).isTrue()
     }
 
     @Test
@@ -89,6 +167,7 @@ class DefaultBoundedImageDecoderTest {
         assertThat(result).isEqualTo(ImageDecodeResult.Rejected(ImageDecodeRejectedKind.DimensionsTooLarge))
         assertThat(factory.lastSession?.closed).isTrue()
         assertThat(pfd.closed).isTrue()
+        assertThat(made.closed).isTrue()
     }
 
     @Test
@@ -105,12 +184,16 @@ class DefaultBoundedImageDecoderTest {
     private fun decoder(
         sessionFactory: IsolatedWorkerSessionFactory<ImageDecodeBinder>,
         openPfd: (ImageSource) -> ParcelFileDescriptor?,
+        workerInput: WorkerInputFactory = WorkerInputFactory { _, _ -> WorkerInput.Ready(made) },
+        readTimeoutMs: Long = ImageDecodeConfig.DEFAULT_DECODE_TIMEOUT_MS,
     ): DefaultBoundedImageDecoder =
         DefaultBoundedImageDecoder(
             appContext = context,
             deps = DefaultBoundedImageDecoder.Deps(
                 sessionFactoryFor = { sessionFactory },
                 openPfd = openPfd,
+                workerInput = workerInput,
+                readTimeoutMs = readTimeoutMs,
             ),
         )
 
@@ -123,7 +206,7 @@ class DefaultBoundedImageDecoderTest {
         return pipe[0]
     }
 
-    /** Wraps a real PFD to record whether the decoder closed it in its `finally`. */
+    /** Wraps a real PFD to record whether the decoder closed it. */
     private class TrackingPfd(wrapped: ParcelFileDescriptor) : ParcelFileDescriptor(wrapped) {
         var closed: Boolean = false
             private set
@@ -166,11 +249,17 @@ class DefaultBoundedImageDecoderTest {
     private class StaticDecodeBinder(
         private val result: ImageDecodeResult,
     ) : ImageDecodeBinder {
+        var received: ParcelFileDescriptor? = null
+            private set
+
         override suspend fun decode(
             image: ParcelFileDescriptor,
             maxWidthPx: Int,
             maxHeightPx: Int,
-        ): ImageDecodeResult = result
+        ): ImageDecodeResult {
+            received = image
+            return result
+        }
     }
 
     private companion object {

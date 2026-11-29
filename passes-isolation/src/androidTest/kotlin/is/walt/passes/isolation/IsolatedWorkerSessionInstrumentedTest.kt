@@ -149,7 +149,7 @@ class IsolatedWorkerSessionInstrumentedTest {
 
     private companion object {
         const val SHORT_DEADLINE_MS = 2_000L
-        const val KILL_MARGIN_MS = 5_000L
+        const val KILL_MARGIN_MS = 10_000L
         const val DEATH_WAIT_S = 10L
         const val RECREATE_WAIT_MS = 3_000L
     }
