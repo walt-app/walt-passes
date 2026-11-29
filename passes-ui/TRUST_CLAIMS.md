@@ -269,6 +269,12 @@ first result kept. A decode that has started is kept when its row leaves composi
 unless the cache was cleared since the row asked for it; one still waiting for a
 decode slot then never runs.
 
+**What every host must do.** Draw pass images and stored document thumbnails only
+through `BoundedImage`, and decode their bytes with no platform image codec in its own
+process (`SECURITY.md`, the app's controls). The claim that no native image codec
+reads them holds only then. The host's test: no call site outside `BoundedImage` hands
+those bytes to `ImageDecoder`, `BitmapFactory` or an image loader.
+
 **What a host that keeps a cache must do.** Clear it after the composition that drops a
 deleted pass's or document's row, for example from an effect keyed on the list's
 items. A `PassImageCache` keeps a deleted item's image bytes and decoded pixels in
@@ -291,11 +297,11 @@ corruption. What a decode costs was measured only for the cases named here:
   decode at the same output size. 8-bit images as Android encodes them: a 480 x 150
   RGBA logo took 1 to 2 ms, a 1125 x 369 RGBA strip 12 to 16 ms against 9, a 2048 x
   1536 RGB image 46 to 57 ms against 35, and a 4096 x 4096 RGBA gradient 59 ms on API
-  28 and 68 ms on API 34, against 49 and 31. The slowest images the ceiling admits,
-  4096 x 4096 16-bit RGBA with the Paeth filter on every row, interlaced or not, took
-  1.3 to 1.5 s on API 28 against the platform's 1.1 to 2.5 s, and 1.0 to 1.3 s on API
-  34 against 0.3 to 0.8 s. A slow phone takes several times as long. No test pins
-  these figures.
+  28 and 68 ms on API 34, against 49 and 31. The slowest case measured, 4096 x 4096
+  16-bit RGBA with zero-filled rows under the Paeth filter, took 1.5 s non-interlaced
+  and 1.3 s interlaced on API 28, against the platform's 1.1 and 2.5 s, and 1.0 and
+  1.3 s on API 34, against 0.3 and 0.8 s. Other content can cost more. A slow phone
+  takes several times as long. No test pins these figures.
 - Memory. Each decode holds its output twice while it builds the bitmap, 4 bytes a
   pixel each: once in an array on the Java heap and once in the bitmap. At the default
   bounds that is up to about 15 MB each. It also holds two rows of the source and no
