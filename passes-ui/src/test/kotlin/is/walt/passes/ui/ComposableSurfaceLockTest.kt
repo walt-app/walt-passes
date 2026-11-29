@@ -81,10 +81,10 @@ class ComposableSurfaceLockTest {
     }
 
     @Test
-    fun boundedImageHasExactlySevenUserVisibleParameters() {
-        // (bytes, role, contentDescription, telemetry, modifier, bounds, cache). D5: no nullable
+    fun boundedImageHasExactlySixUserVisibleParameters() {
+        // (bytes, contentDescription, telemetry, modifier, bounds, cache). D5: no nullable
         // `bounds`, no parameter that reaches the source ceiling, and no way to hand in pixels.
-        assertUserVisibleParamCount("BoundedImageKt", "BoundedImage", expected = 7)
+        assertUserVisibleParamCount("BoundedImageKt", "BoundedImage", expected = 6)
     }
 
     @Test

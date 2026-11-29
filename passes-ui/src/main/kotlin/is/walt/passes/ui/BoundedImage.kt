@@ -28,6 +28,7 @@ import java.nio.ByteBuffer
  * Kotlin to at most [bounds], kept in [cache] if given. A refusal draws nothing and reports to [telemetry].
  */
 @Composable
+@Suppress("LongParameterList")
 public fun BoundedImage(
     bytes: ImageBytes,
     contentDescription: String?,
