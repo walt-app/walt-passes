@@ -14,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import `is`.walt.passes.core.ImageBytes
-import `is`.walt.passes.core.ImageRole
 import `is`.walt.passes.core.PngColorSpace
 import `is`.walt.passes.core.PngDecodeResult
 import `is`.walt.passes.core.PngDecoder
@@ -32,7 +31,6 @@ import java.nio.ByteBuffer
 @Suppress("LongParameterList")
 public fun BoundedImage(
     bytes: ImageBytes,
-    @Suppress("UNUSED_PARAMETER") role: ImageRole,
     contentDescription: String?,
     telemetry: UiTelemetryGuard,
     modifier: Modifier = Modifier,

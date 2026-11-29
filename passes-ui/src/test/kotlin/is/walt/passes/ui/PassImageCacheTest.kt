@@ -14,7 +14,6 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import `is`.walt.passes.core.ImageBytes
-import `is`.walt.passes.core.ImageRole
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -295,7 +294,6 @@ class PassImageCacheTest {
     private fun TestImage(bytes: ImageBytes, cache: PassImageCache?, telemetry: UiTelemetryGuard) {
         BoundedImage(
             bytes = bytes,
-            role = ImageRole.Logo,
             contentDescription = DESCRIPTION,
             telemetry = telemetry,
             modifier = Modifier.size(48.dp),

@@ -42,7 +42,7 @@ import java.security.cert.X509Certificate
 /**
  * Verifies a detached PKCS#7 / CMS signature blob against the bytes of a PKPASS
  * archive's `manifest.json`. Pure function: no I/O, no temp files. The verifier is
- * invoked only when the archive carries a `signature` entry — the parser-glue bead
+ * invoked only when the archive carries a `signature` entry: [DefaultPassParser]
  * routes the missing-entry case to [SignatureStatus.Unsigned] (and gates that on
  * [ParserConfig.acceptUnsignedArchives]) without ever calling here.
  *
@@ -66,7 +66,7 @@ import java.security.cert.X509Certificate
  *     fallback included: a check that could not run has not shown a mismatch. → [Failed]
  *     ([TamperReason.SignatureCryptoFailure]). The outer `runCatching` is the
  *     load-bearing safety net here: `verifySignature` must never propagate an
- *     exception out, since the parser-glue bead's `when` cannot surface one.
+ *     exception out, since [DefaultPassParser] would report it as a malformed pass, not tampering.
  *  3. CMS parses but the first SignerInfo's identifier (IssuerAndSerialNumber or
  *     SubjectKeyIdentifier) finds no matching certificate in the envelope's cert
  *     set. → [Failed] ([TamperReason.SignerCertificateMissing]). Bucketed apart

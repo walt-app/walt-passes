@@ -111,8 +111,7 @@ public interface UiTelemetryGuard {
     public fun onBarcodeCreateGateShown(kind: BarcodeCreateKind)
 
     /**
-     * The user confirmed the create-time gate. The consumer's persist call to
-     * `BarcodeCardRepository.upsert` is the next thing constructed after this event.
+     * The user confirmed the create-time gate. The sheet's `onConfirm` runs right after this event.
      */
     public fun onBarcodeCreateGateConfirmed(kind: BarcodeCreateKind)
 

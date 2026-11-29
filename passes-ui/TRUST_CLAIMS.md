@@ -195,8 +195,7 @@ image the decoder refuses draws nothing. In a list that keeps a cache, an image
 already decoded draws at once when its row comes back into view. A document's row in
 the list shows its stored thumbnail the same way (`SCANNABLE_CARD_THREAT_MODEL.md`,
 consumer list concession, condition 4); everything below holds for it as for a pass
-image. The host passes any `ImageRole`, which the decode does not read, and a refusal
-reaches `onImageDecodeRejected` as a pass image's does.
+image. A refusal reaches `onImageDecodeRejected` as a pass image's does.
 
 **Trust claim.** Four limits apply to every pass image, whatever configuration its
 bytes were imported or stored under. No parameter loosens the first three.

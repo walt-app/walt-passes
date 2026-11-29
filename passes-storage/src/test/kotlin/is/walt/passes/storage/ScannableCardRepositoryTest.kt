@@ -716,7 +716,7 @@ class ScannableCardRepositoryTest {
         override fun upsert(
             pass: Pass,
             signatureStatus: SignatureStatus,
-            archiveBytes: ByteArray?,
+            archiveBytes: ByteArray,
             nowEpochMs: Long,
         ): UpsertOutcome = error("unused in scannable-card tests")
         override fun delete(id: PassRecordId): DeleteOutcome? = null

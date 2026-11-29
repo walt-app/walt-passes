@@ -50,12 +50,11 @@ import kotlinx.coroutines.withContext
  *    [DocumentRejectedKind.RendererFailed].
  *  - A `false` return from [IBinder.transact] is treated the same way, defensively.
  *    The shape would arise from a proxy `onTransact` that bailed before writing the
- *    reply parcel; in practice the only path that returns false is the proxy failing
- *    to read a [ParcelFileDescriptor] out of a parcel it just received, which is a
- *    wire-invariant violation (same module, same build) rather than a real runtime
- *    condition. Folding it in costs one line and avoids the alternative — decoding an
- *    empty reply parcel where `readInt()` returns `0`, which equals `TAG_OK`, would
- *    surface a phantom `Ok(0)`.
+ *    reply parcel: the proxy does so when it cannot read a [ParcelFileDescriptor] or a
+ *    known source-rect tag out of the request, which is a wire-invariant violation (same
+ *    module, same build) rather than a real runtime condition. Folding it in costs one
+ *    line and avoids the alternative: decoding an empty reply parcel where `readInt()`
+ *    returns `0`, which equals `TAG_OK`, would surface a phantom `Ok(0)`.
  *  - The reply is untrusted: the sender may be a compromised sandbox. An unrecognised
  *    tag or rejection code, a missing SharedMemory, a page count outside
  *    `1..MAX_PAGES`, raster dims outside the request, the pixel cap or the buffer, or

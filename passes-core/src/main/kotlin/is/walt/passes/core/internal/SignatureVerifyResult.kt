@@ -5,16 +5,16 @@ import `is`.walt.passes.core.TamperReason
 
 /**
  * Outcome of running [verifySignature] over a detached PKCS#7 / CMS signature blob and
- * the manifest bytes it claims to sign. Internal only: the parser-glue bead lifts a
- * [Failed] into the right [`is`.walt.passes.core.ParseResult] arm and an [Ok] into
- * [`is`.walt.passes.core.ParseResult.Success] with the contained [SignatureStatus].
+ * the manifest bytes it claims to sign. Internal only: [DefaultPassParser] lifts a
+ * [Failed] into the right [`is`.walt.passes.core.ParseResult] arm, and carries an [Ok]'s
+ * [SignatureStatus] into [`is`.walt.passes.core.ParseResult.Success] if the later stages pass.
  *
  * Mirrors [ManifestVerifyResult]'s and [PassJsonDecodeResult]'s split. [Failed] carries
  * the public [TamperReason] arm directly, so a new policy outcome cannot bypass the trust UI.
  *
  * The [SignatureStatus] inside [Ok] is constrained at the type level only by the public
  * sealed interface; this layer is documented to never produce
- * [SignatureStatus.Unsigned] (that arm comes from the parser-glue bead when the
+ * [SignatureStatus.Unsigned] (that arm comes from [DefaultPassParser] when the
  * `signature` archive entry is absent). The verifier is invoked only when a signature
  * blob is present, so [Unsigned] would be a category error here.
  */

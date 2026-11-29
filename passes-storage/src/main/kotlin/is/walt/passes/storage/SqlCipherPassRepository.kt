@@ -90,26 +90,9 @@ public class SqlCipherPassRepository internal constructor(
             archiveBytes.size > PassArchiveBounds.MAX_BYTES ->
                 return@runIo rejectPass(PassUpdateRejectedKind.ArchiveOversized)
         }
-        upsertRow(pass, signatureStatus, archiveBytes)
-    }
-
-    @Deprecated(
-        message = "Pass the original archive bytes: upsert(pass, signatureStatus, archiveBytes).",
-        replaceWith = ReplaceWith("upsert(pass, signatureStatus, archiveBytes)"),
-    )
-    override suspend fun upsert(
-        pass: Pass,
-        signatureStatus: SignatureStatus,
-    ): StorageResult<PassRecordId> = runIo { upsertRow(pass, signatureStatus, archiveBytes = null) }
-
-    private suspend fun upsertRow(
-        pass: Pass,
-        signatureStatus: SignatureStatus,
-        archiveBytes: ByteArray?,
-    ): StorageResult<PassRecordId> {
         // Every launch loads these rows, so a pass the parser admitted can still be too big to keep.
         if (PassJsonCodec.encodedTextBytes(pass) > PassTextBounds.MAX_ENCODED_BYTES) {
-            return rejectPass(PassUpdateRejectedKind.TextOversized)
+            return@runIo rejectPass(PassUpdateRejectedKind.TextOversized)
         }
         val outcome = writeMutex.withLock {
             val o = store.upsert(pass, signatureStatus, archiveBytes, clock())
@@ -121,7 +104,7 @@ public class SqlCipherPassRepository internal constructor(
             signatureStatus = signatureStatus.toKind(),
             wasReplacement = outcome.wasReplacement,
         )
-        return StorageResult.Success(outcome.recordId)
+        StorageResult.Success(outcome.recordId)
     }
 
     override suspend fun load(id: PassRecordId): StorageResult<StoredPass> = runIo {

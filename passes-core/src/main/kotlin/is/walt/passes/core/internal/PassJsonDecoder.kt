@@ -27,11 +27,8 @@ import java.time.OffsetDateTime
  * subset of the public [Pass] model that pass.json is responsible for. Pure function:
  * no I/O, no mutation of [entries], no allocation outside the [Pass] it returns.
  *
- * The returned [Pass] has `images = emptyMap()` and `locales = emptyMap()` — those come
- * from other entries in the archive (image bytes and `<locale>.lproj/pass.strings`
- * respectively) and are wired in by the parser-glue bead that owns image bounding and
- * `.strings` parsing. Surfacing them as empty here keeps this slice focused on the
- * pass.json layer; the parser-glue bead will `pass.copy(images = ..., locales = ...)`.
+ * The returned [Pass] has `images = emptyMap()` and `locales = emptyMap()`: those come from other
+ * archive entries, and [DefaultPassParser] fills them in with `pass.copy(images = ..., locales = ...)`.
  *
  * **Defense-in-depth ordering.** The function runs four layers, in order, and the
  * earliest-firing arm wins:

@@ -20,7 +20,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import com.google.common.truth.Truth.assertThat
 import `is`.walt.passes.core.ImageBytes
-import `is`.walt.passes.core.ImageRole
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -380,7 +379,6 @@ class BoundedImageDecodeInstrumentedTest {
     ) {
         BoundedImage(
             bytes = ImageBytes(png),
-            role = ImageRole.Logo,
             contentDescription = DESCRIPTION,
             telemetry =
                 object : UiTelemetryGuard by NoopUiTelemetryGuard {

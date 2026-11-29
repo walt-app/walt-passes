@@ -14,11 +14,9 @@ import `is`.walt.passes.isolation.readBoundedBytes
  * the dominant hostile-input surface (CVE-2023-4863 libwebp / CVE-2020-16010 class), so it
  * runs only here — never in the caller's process — and every cap is a pre-allocation gate.
  *
- * The decode is the same `ImageDecoder` + `OnHeaderDecodedListener` lever `passes-ui`'s
- * `BoundedImage` uses, but for analysis rather than display: `BoundedImage` is display-only
- * and capped-raster, so its bitmap cannot be reused to find barcode pixels. The produced
- * bitmap stays inside the sandbox; the ZXing symbol decode (wpass-zrt.4) consumes it here and
- * only `{payload, format}` ever crosses back over the binder.
+ * The decode is `passes-image-decode`'s bounded `ImageDecoder` primitive ([decodeBounded]). The produced
+ * bitmap stays inside the sandbox; the ZXing symbol decode consumes it here and only `{payload, format}`
+ * ever crosses back over the binder.
  *
  * Reads via the shared [readBoundedBytes]; [pfd] stays open for [doDecode].
  *

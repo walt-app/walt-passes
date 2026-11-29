@@ -19,9 +19,9 @@ import kotlin.math.roundToInt
  * The isolated-process renderer service. Declared in this module's manifest with
  * `android:isolatedProcess="true"` and zero `uses-permission` entries, the service runs
  * under an isolated UID with no INTERNET, no storage permission, no clipboard, no
- * anything (ADR 0005 D3). A PDFium use-after-free here brings down the renderer, not
- * the wallet, and the isolated sandbox guarantees the compromised process has no useful
- * capabilities to reach for in the moment before it dies.
+ * anything (ADR 0005 D3). A PDFium use-after-free here is in the renderer, not the
+ * wallet. A compromised renderer can still see, and forge the output for, later documents
+ * while it stays bound (`SECURITY.md`, Known residuals).
  *
  * The service exposes exactly two binder transactions ([PdfRendererBinder.probe] and
  * [PdfRendererBinder.render]). There is intentionally no method to extract text,

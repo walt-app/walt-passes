@@ -43,8 +43,8 @@ public enum class Provenance {
  *  - [OversizedAtImport] / [TooManyPages] → D7 hard caps.
  *  - [NotAPdf] → header sniff before any decoding work; cuts off MIME-spoofing.
  *  - [Encrypted] → D6 (encrypted PDFs are rejected at import).
- *  - [RendererFailed] → the isolated renderer service (D3) returned an error or timed out
- *    during page-count probing; we never report the underlying decoder error string.
+ *  - [RendererFailed] → the isolated renderer (D3) could not be given the file or bound, failed or refused the
+ *    request, timed out, or its reply could not be used, at import or at display. No decoder error is reported.
  *  - [UnsupportedAndroidVersion] → ADR 0005 G.1 runtime gate. The host device's
  *    `Build.VERSION.SDK_INT` is below 34, so the Mainline-backed PDFium reachable through
  *    `android.graphics.pdf.PdfRenderer` is not available. Fired by the importer entry

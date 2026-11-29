@@ -19,8 +19,7 @@ import kotlinx.coroutines.runBlocking
  *
  * Coroutines bridge: the transaction runs on a binder thread; [runBlocking] is acceptable
  * because binder transactions are expected to block their thread. The decode work is
- * dispatched back to suspendable code so a future bounded-decode watchdog (wpass-zrt.3/.5)
- * can apply its timeout.
+ * dispatched back to suspendable code so the [DecodeWatchdog] can apply its timeout.
  */
 internal class BarcodeDecodeBinderProxy(
     private val impl: BarcodeDecodeBinder,
