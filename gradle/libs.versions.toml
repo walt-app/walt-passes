@@ -70,6 +70,9 @@ zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" 
 
 # JVM-side Compose tests
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
+# The Android jars for the SDKs the tests pin with @Config, as this Robolectric release names them.
+robolectric-android-all-sdk30 = { module = "org.robolectric:android-all-instrumented", version = "11-robolectric-6757853-i7" }
+robolectric-android-all-sdk34 = { module = "org.robolectric:android-all-instrumented", version = "14-robolectric-10818077-i7" }
 
 # Instrumentation
 androidx-test-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxJunit" }
