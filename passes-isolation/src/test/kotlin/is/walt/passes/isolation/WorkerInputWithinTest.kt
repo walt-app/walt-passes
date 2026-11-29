@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -74,7 +75,7 @@ class WorkerInputWithinTest {
                     interrupted = true
                 }
             }
-        reading.await()
+        reading.awaitOrFail()
 
         waiter.interrupt()
         waiter.join(LONG_MS)
@@ -135,14 +136,19 @@ class WorkerInputWithinTest {
     fun inputReturnedToACallerCancelledBeforeItResumesIsClosedOnce() = runBlocking {
         val descriptor = TrackingPfd(pipeEnd())
         val callerThread = HoldingDispatcher()
-        val factory = WorkerInputFactory { _, _ -> WorkerInput.Ready(descriptor) }
+        val factory =
+            WorkerInputFactory { _, _ ->
+                // Not before the caller has suspended: an input that beats it there is returned without a resumption.
+                callerThread.callerSuspended.awaitOrFail()
+                WorkerInput.Ready(descriptor)
+            }
         val caller = launch(callerThread) { factory.awaitInput(LONG_MS, CAP) { pipeEnd() } }
         // The wait has returned the input, and the caller's resumption is held back.
-        callerThread.resumeHeld.await()
+        callerThread.resumeHeld.awaitOrFail()
 
         caller.cancel()
         callerThread.letResume.countDown()
-        caller.join()
+        withTimeout(LONG_MS) { caller.join() }
 
         assertThat(caller.isCancelled).isTrue()
         assertThat(descriptor.closeCount.get()).isEqualTo(1)
@@ -160,7 +166,7 @@ class WorkerInputWithinTest {
                 WorkerInput.Ready(descriptor)
             }
         val caller = launch(Dispatchers.Default) { factory.awaitInput(FAR_PAST_THE_TEST_MS, CAP) { pipeEnd() } }
-        reading.await()
+        reading.awaitOrFail()
 
         // Returns although the source has not delivered: the wait is interrupted, not sat out.
         caller.cancelAndJoin()
@@ -184,7 +190,7 @@ class WorkerInputWithinTest {
         cancelCaller = { caller.cancel() }
         callerStarted.countDown()
 
-        caller.join()
+        withTimeout(LONG_MS) { caller.join() }
 
         assertThat(caller.isCancelled).isTrue()
         assertThat(descriptor.closedWithin(LONG_MS)).isTrue()
@@ -213,6 +219,7 @@ class WorkerInputWithinTest {
     /** Runs the coroutine's first dispatch at once and holds every later one, its resumptions, until released. */
     private class HoldingDispatcher : CoroutineDispatcher() {
         private val dispatches = AtomicInteger()
+        val callerSuspended = CountDownLatch(1)
         val resumeHeld = CountDownLatch(1)
         val letResume = CountDownLatch(1)
 
@@ -221,14 +228,19 @@ class WorkerInputWithinTest {
             thread {
                 if (isResumption) {
                     resumeHeld.countDown()
-                    letResume.await()
+                    letResume.awaitOrFail()
                 }
                 block.run()
+                // The first dispatch returns when the coroutine suspends.
+                callerSuspended.countDown()
             }
         }
     }
 
     private companion object {
+        /** A wait that fails the test where an unbounded one would hang the build. */
+        fun CountDownLatch.awaitOrFail() = check(await(LONG_MS, TimeUnit.MILLISECONDS)) { "not reached in time" }
+
         const val SHORT_MS = 50L
         const val LONG_MS = 10_000L
         const val FAR_PAST_THE_TEST_MS = 600_000L

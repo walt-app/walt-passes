@@ -17,6 +17,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34])
@@ -52,6 +53,8 @@ class DeadlineBinderTest {
         assertThrows(DeadObjectException::class.java) { transact(bounded(worker, SHORT_MS)) }
 
         assertThat(binding.isReleased).isTrue()
+        // The timer thread flags the release, then unbinds.
+        awaitThat("the unbind is recorded") { shadowOf(app).unboundServiceConnections.isNotEmpty() }
         assertThat(shadowOf(app).unboundServiceConnections).containsExactly(NoOpConnection)
     }
 
@@ -85,8 +88,15 @@ class DeadlineBinderTest {
 
     private fun bounded(worker: IBinder, timeoutMs: Long) = DeadlineBinder(worker, timeoutMs, binding, timer)
 
-    private fun awaitRelease() {
-        while (!binding.isReleased) Thread.sleep(POLL_MS)
+    private fun awaitRelease() = awaitThat("the bind is released") { binding.isReleased }
+
+    /** Polls with a limit: a condition that never holds fails the test where a bare loop would hang the build. */
+    private fun awaitThat(what: String, holds: () -> Boolean) {
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(LONG_MS)
+        while (!holds()) {
+            check(System.nanoTime() < deadline) { "$what: not in time" }
+            Thread.sleep(POLL_MS)
+        }
     }
 
     private fun transact(binder: IBinder): Boolean {
