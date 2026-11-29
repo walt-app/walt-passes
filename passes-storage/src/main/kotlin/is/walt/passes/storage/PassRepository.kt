@@ -41,7 +41,8 @@ public interface PassRepository {
      *
      * Defense in depth, mirroring [insertDocument]: rejects an empty archive with
      * [PassUpdateRejectedKind.ArchiveEmpty] and one larger than
-     * [PassArchiveBounds.MAX_BYTES] with [PassUpdateRejectedKind.ArchiveOversized], as
+     * [PassArchiveBounds.MAX_BYTES] with [PassUpdateRejectedKind.ArchiveOversized], and text over
+     * [PassTextBounds.MAX_ENCODED_BYTES] with [PassUpdateRejectedKind.TextOversized], as
      * [StorageError.PassRejected]; nothing is written on rejection.
      */
     public suspend fun upsert(
@@ -57,6 +58,7 @@ public interface PassRepository {
      * return `Success(null)` from [loadArchiveBytes] and can only export as a regenerated,
      * unsigned archive. Retained only until walt-android's call sites migrate (wlt-lasc);
      * migrate every caller in one change, since a mixed fleet discards archives on re-import.
+     * Refuses oversized text as [upsert] does.
      */
     @Deprecated(
         message = "Pass the original archive bytes: upsert(pass, signatureStatus, archiveBytes).",
@@ -365,8 +367,8 @@ public object PassArchiveBounds {
 }
 
 /**
- * Storage ceiling on a pass's text as encoded for its rows, every locale included. The parser's
- * text caps admit up to about 6 MiB here, since each control character encodes as six bytes.
+ * Storage ceiling on a pass's text as encoded for its rows, locale tags and tables included. The parser's
+ * caps bound chars, and storage writes some as several bytes (a control character as six), so they admit more.
  */
 public object PassTextBounds {
     public const val MAX_ENCODED_BYTES: Long = 4L * 1024 * 1024

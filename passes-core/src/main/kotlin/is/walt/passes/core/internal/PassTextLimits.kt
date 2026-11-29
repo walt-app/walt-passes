@@ -32,6 +32,7 @@ internal fun stringsTextLimit(
     val tables = locales.values.map { it.entries }
     val tokens = tables.flatMap { it.keys + it.values }
     return when {
+        locales.keys.any { it.tag.length > config.maxNameChars } -> ResourceLimit.NameLength
         tables.any { it.size > config.maxStringsEntries } -> ResourceLimit.StringsEntryCount
         tokens.any { it.length > config.maxValueChars } -> ResourceLimit.ValueLength
         locales.values.sumOf { it.textChars() } > config.maxStringsChars -> ResourceLimit.StringsSize

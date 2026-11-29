@@ -1,7 +1,7 @@
 package `is`.walt.passes.core
 
 /**
- * Parse limits and trust toggles; ADR 0001 D5 gives each default and why. Text caps count the
+ * Parse limits and trust toggles; ADR 0001 D5 and its addenda give the reasons. Text caps count the
  * UTF-16 chars a [Pass] keeps. [Strict] rejects anything not Apple-signed.
  */
 public data class ParserConfig(

@@ -141,21 +141,23 @@ Amendment to D3: `ParseSucceededEvent` has `droppedImageCount: Int = 0`, a count
 
 ## Addendum: caps on what a parsed pass keeps (amendment to D5)
 
-The byte caps bound what the parser reads, not what that text becomes once stored and loaded, and the consuming app loads every stored pass at launch. Measured before these caps: seven `.strings` files of control characters, a 30 KB archive, stored as 166 MB of JSON and took 5.9 s to load on an API 34 emulator at every launch; a `.strings` file of short keys held 706,000 entries, and seven of them retained 452 MB and exhausted the heap; drawing a 1 MiB name on one line took 1.76 s on the main thread; a signature carrying 9,000 certificates peaked at 105 MB.
+The byte caps bound what the parser reads, not what that text becomes once stored and loaded, and the consuming app loads every stored pass at launch. Measured before these caps: seven `.strings` files of control characters, a 30 KB archive, stored as 166 MB of JSON and took 5.9 s to load on an API 34 emulator at every launch; a `.strings` file of short keys held 706,000 entries, and seven of them retained 452 MB and exhausted the heap; drawing a 1 MiB name on one line took 1.76 s on the main thread; a signature carrying 9,000 certificates peaked at 105 MB (41 MB with the cap, almost all of it BouncyCastle's ASN.1 parse of the blob).
 
 | Cap | Default | Applies to | Over the cap |
 |---|---|---|---|
-| `maxNameChars` | 256 | serial, organisation, description, field keys and labels, barcode alt text | `NameLength` |
-| `maxValueChars` | 8 KiB | field values, barcode message, each `.strings` key and value | `ValueLength` |
+| `maxNameChars` | 256 chars | serial, organisation, description, field keys and labels, barcode alt text, locale tags | `NameLength` |
+| `maxValueChars` | 8,192 chars | field values, barcode message, each `.strings` key and value | `ValueLength` |
 | `maxStringsEntries` | 1,024 | distinct keys in one `.strings` file | `StringsEntryCount` |
-| `maxStringsChars` | 1 MiB | keys and values of every locale together | `StringsSize` |
+| `maxStringsChars` | 1,048,576 chars | keys and values of every locale together | `StringsSize` |
 | `maxCertificates` | 8 | certificates in the signature, counted before any is built | `CertificateCount` |
 
-Text caps count UTF-16 chars. A pass over any cap fails whole as `Malformed(ResourceLimitExceeded(limit))`, like every other limit; nothing is truncated or dropped. Each `ResourceLimit` arm has a matching `ParseFailureReason`. `PassEncoder` checks the same caps. Real passes sit far below them; the five samples checked held at most 46-char names, 169-char values, 23 entries per locale and 2 certificates.
+Text caps count UTF-16 chars. A pass over any cap fails whole as `Malformed(ResourceLimitExceeded(limit))`, like every other limit; nothing is truncated or dropped. Each `ResourceLimit` arm has a matching `ParseFailureReason`. `maxJsonStringBytes` still bounds each `pass.json` string token before kotlinx parses it, and each `.strings` value's UTF-8 size. `PassEncoder` checks the same caps, so a row stored before them that breaks one now gets `LimitExceeded` when re-encoded. Real passes sit far below the caps: the five samples checked held at most 46-char names, 169-char values, 23 entries per locale and 2 certificates.
 
-A barcode's `messageEncoding` must name UTF-8, ISO-8859-1, US-ASCII or UTF-16, in any case (`BarcodeMessageEncoding.of`). Android serves every other charset from native ICU converters, so a barcode naming one is dropped like a barcode with an unknown format, and the next entry is tried. `passes-ui` resolves the charset through the same enum, so rows stored before this rule cannot reach `Charset.forName` either. A barcode declared in a legacy charset such as windows-1251 no longer renders.
+Not capped: how many fields a pass holds. A 4 MiB `pass.json` held 153,000 short fields when measured; storage's text ceiling stops that at about 66,000, few enough to load at launch but not to draw at once in a detail view that composes every field.
 
-`PassParser.parse` catches any `Throwable`, an `OutOfMemoryError` included, and returns `Malformed(InvalidPassJson)`. No new `MalformedReason` arm, so consumers' exhaustive `when`s compile; with the caps in place, the catch firing means a kernel bug.
+A barcode's `messageEncoding` must name UTF-8, ISO-8859-1, US-ASCII or UTF-16, by its name or a common alias, in any case (`BarcodeMessageEncoding.of`). On Android every charset, these four included, is an ICU converter in native code (each is `CharsetICU` on an API 34 emulator); the allowlist keeps pass input from choosing among the roughly two hundred others, stateful multi-byte converters such as ISO-2022 and HZ among them, that only this path would reach. A barcode naming another is dropped like one with an unknown format, and the next entry is tried. `passes-ui` resolves the charset through the same enum, so rows stored before this rule never reach `Charset.forName` either; such a row's barcode renders the placeholder, and survives export only to be dropped on re-import. A barcode declared in a legacy charset such as windows-1251 no longer renders.
+
+`PassParser.parse` catches any `Throwable` the pipeline raises, an `OutOfMemoryError` included, and returns `Malformed(InvalidPassJson)`. A throw from the consumer's own `TelemetryGuard` is not caught. No new `MalformedReason` arm, so consumers' exhaustive `when`s compile; with the caps in place, the catch firing means a kernel bug.
 
 Not adopted: JSON limits on `manifest.json`. A 1.9-million-deep manifest fails to parse in 1 to 3 ms.
 

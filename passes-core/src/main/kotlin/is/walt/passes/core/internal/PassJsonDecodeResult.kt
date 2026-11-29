@@ -1,6 +1,7 @@
 package `is`.walt.passes.core.internal
 
 import `is`.walt.passes.core.Pass
+import `is`.walt.passes.core.ResourceLimit
 
 /**
  * Outcome of running [decodePassJson] over the entries map produced by [extractSafely].
@@ -56,7 +57,7 @@ internal sealed interface PassJsonFailure {
     data object JsonStringTooLong : PassJsonFailure
 
     /** A string the decoded [Pass] would keep is over its text cap; [limit] names which. */
-    data class TextTooLong(val limit: `is`.walt.passes.core.ResourceLimit) : PassJsonFailure
+    data class TextTooLong(val limit: ResourceLimit) : PassJsonFailure
 
     /**
      * `formatVersion` is not `1`. [version] is `0` if `formatVersion` was missing or

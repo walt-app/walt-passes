@@ -27,6 +27,7 @@ import `is`.walt.passes.storage.internal.DocumentDeleteOutcome
 import `is`.walt.passes.storage.internal.DocumentInsertOutcome
 import `is`.walt.passes.storage.internal.DocumentInsertRequest
 import `is`.walt.passes.storage.internal.DocumentStore
+import `is`.walt.passes.storage.internal.PassJsonCodec
 import `is`.walt.passes.storage.internal.PassStore
 import `is`.walt.passes.storage.internal.ScannableCardDeleteOutcome
 import `is`.walt.passes.storage.internal.ScannableCardInsertOutcome
@@ -719,12 +720,30 @@ class PassRepositoryContractTest {
     }
 
     @Test
-    fun upsertAcceptsPlainTextAtEveryParserCap() = runTest {
+    fun upsertAcceptsAFullStringsBudgetOfPlainText() = runTest {
         val repo = newRepo(FakePassStore())
 
         val result = repo.upsert(passWithStringsText('x'), SignatureStatus.SelfSigned, sampleArchive())
 
         check(result is StorageResult.Success)
+    }
+
+    @Test
+    fun theTextCeilingIsInclusiveAndAppliesToBothUpsertForms() = runTest {
+        val repo = newRepo(FakePassStore())
+        fun withValue(length: Long) =
+            samplePass(serial = "S1")
+                .copy(locales = mapOf(PassLocale("en") to LocalizedStrings(mapOf("k" to "x".repeat(length.toInt())))))
+        val room = PassTextBounds.MAX_ENCODED_BYTES - PassJsonCodec.encodedTextBytes(withValue(0))
+        assertThat(PassJsonCodec.encodedTextBytes(withValue(room))).isEqualTo(PassTextBounds.MAX_ENCODED_BYTES)
+
+        check(repo.upsert(withValue(room), SignatureStatus.SelfSigned, sampleArchive()) is StorageResult.Success)
+        val over = StorageError.PassRejected(PassUpdateRejectedKind.TextOversized)
+        val viaArchive = repo.upsert(withValue(room + 1), SignatureStatus.SelfSigned, sampleArchive())
+        assertThat((viaArchive as StorageResult.Failure).error).isEqualTo(over)
+        @Suppress("DEPRECATION")
+        val legacy = repo.upsert(withValue(room + 1), SignatureStatus.SelfSigned)
+        assertThat((legacy as StorageResult.Failure).error).isEqualTo(over)
     }
 
     @Test

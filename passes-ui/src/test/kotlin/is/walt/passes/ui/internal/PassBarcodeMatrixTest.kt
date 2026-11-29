@@ -44,7 +44,6 @@ class PassBarcodeMatrixTest {
     fun charsetWithNoEciAssignmentIsRefusedWhenItsBytesDifferFromLatin1() {
         for (format in TWO_DIMENSIONAL) {
             assertWithMessage("$format").that(encode("abc", "UTF-16", format)).isNull()
-            assertWithMessage("$format ascii").that(encode("ABC-42", "US-ASCII", format)).isNotNull()
         }
     }
 

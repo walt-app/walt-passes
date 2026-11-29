@@ -3,11 +3,8 @@ package `is`.walt.passes.core.internal
 import `is`.walt.passes.core.LocalizedStrings
 
 /**
- * Outcome of running [parseStrings] over a single `<locale>.lproj/pass.strings` payload.
- * Internal only: [DefaultPassParser] decides what a [Failed] means for the pass.
- *
- * A structural arm drops that one locale; a cap arm ([StringsFailure.ValueTooLong],
- * [StringsFailure.TextTooLong], [StringsFailure.TooManyEntries]) fails the pass as a resource limit.
+ * Outcome of [parseStrings] for one `pass.strings`. A structural failure drops that locale; a cap
+ * ([StringsFailure.ValueTooLong], [StringsFailure.TextTooLong], [StringsFailure.TooManyEntries]) fails the pass.
  */
 internal sealed interface StringsResult {
     data class Ok(val strings: LocalizedStrings) : StringsResult

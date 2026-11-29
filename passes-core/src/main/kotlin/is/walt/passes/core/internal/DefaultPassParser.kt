@@ -48,7 +48,6 @@ internal class DefaultPassParser(private val config: ParserConfig) : PassParser 
         val started = System.nanoTime()
         config.telemetryGuard.onParseStarted()
         // Never throw, an OutOfMemoryError included: the caps should make one unreachable.
-        @Suppress("TooGenericExceptionCaught")
         val outcome =
             try {
                 runPipeline(source)
@@ -155,12 +154,11 @@ internal class DefaultPassParser(private val config: ParserConfig) : PassParser 
                     val locale = lprojStringsLocaleOrNull(name) ?: return@mapNotNull null
                     locale to bytes
                 }
-        return if (stringsEntries.size > config.maxLocaleCount) {
-            Phase.Halt(
-                ParseResult.Malformed(MalformedReason.ResourceLimitExceeded(ResourceLimit.LocaleCount)),
-            )
-        } else {
-            parseStringsEntries(stringsEntries)
+        return when {
+            stringsEntries.size > config.maxLocaleCount -> Phase.Halt(limitResult(ResourceLimit.LocaleCount))
+            stringsEntries.any { it.first.length > config.maxNameChars } ->
+                Phase.Halt(limitResult(ResourceLimit.NameLength))
+            else -> parseStringsEntries(stringsEntries)
         }
     }
 
@@ -349,7 +347,7 @@ private fun passJsonFailureToResult(failure: PassJsonFailure): ParseResult =
             ParseResult.Malformed(MalformedReason.ResourceLimitExceeded(ResourceLimit.JsonDepth))
         is PassJsonFailure.JsonStringTooLong ->
             ParseResult.Malformed(MalformedReason.ResourceLimitExceeded(ResourceLimit.JsonStringSize))
-        is PassJsonFailure.TextTooLong -> ParseResult.Malformed(MalformedReason.ResourceLimitExceeded(failure.limit))
+        is PassJsonFailure.TextTooLong -> limitResult(failure.limit)
         is PassJsonFailure.UnknownFormatVersion ->
             ParseResult.Unsupported(UnsupportedReason.FormatVersion(failure.version))
         is PassJsonFailure.UnknownPassStyle ->
@@ -365,10 +363,8 @@ private fun stringsFailureHaltOrNull(failure: StringsFailure): ParseResult? =
     when (failure) {
         is StringsFailure.ValueTooLong ->
             ParseResult.Malformed(MalformedReason.ResourceLimitExceeded(ResourceLimit.JsonStringSize))
-        is StringsFailure.TextTooLong ->
-            ParseResult.Malformed(MalformedReason.ResourceLimitExceeded(ResourceLimit.ValueLength))
-        is StringsFailure.TooManyEntries ->
-            ParseResult.Malformed(MalformedReason.ResourceLimitExceeded(ResourceLimit.StringsEntryCount))
+        is StringsFailure.TextTooLong -> limitResult(ResourceLimit.ValueLength)
+        is StringsFailure.TooManyEntries -> limitResult(ResourceLimit.StringsEntryCount)
         is StringsFailure.InvalidEncoding,
         is StringsFailure.UnterminatedString,
         is StringsFailure.UnterminatedComment,

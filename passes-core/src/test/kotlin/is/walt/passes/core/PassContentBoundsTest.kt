@@ -46,6 +46,43 @@ class PassContentBoundsTest {
     }
 
     @Test
+    fun frontFieldsAreCappedLikeBackFields() {
+        val long = "n".repeat(ParserConfig.DEFAULT_MAX_NAME_CHARS + 1)
+        for (row in listOf("headerFields", "primaryFields", "secondaryFields", "auxiliaryFields")) {
+            val json = PassText(label = long).json().replace("backFields", row)
+            assertThat(parse(json)).isEqualTo(limit(ResourceLimit.NameLength))
+        }
+    }
+
+    @Test
+    fun aLocaleTagOverTheNameCapFailsThePass() {
+        val atCap = "t".repeat(ParserConfig.DEFAULT_MAX_NAME_CHARS)
+        val ok = parseWithStrings(mapOf(atCap to "k = v;")) as ParseResult.Success
+        assertThat(ok.pass.locales.keys).containsExactly(PassLocale(atCap))
+
+        val over = "t".repeat(ParserConfig.DEFAULT_MAX_NAME_CHARS + 1)
+        assertThat(parseWithStrings(mapOf(over to ""))).isEqualTo(limit(ResourceLimit.NameLength))
+    }
+
+    @Test
+    fun aPassAtEveryCapEncodesAndParsesBackUnchanged() {
+        val name = "n".repeat(ParserConfig.DEFAULT_MAX_NAME_CHARS)
+        val value = "v".repeat(ParserConfig.DEFAULT_MAX_VALUE_CHARS)
+        val perEntry = ParserConfig.DEFAULT_MAX_STRINGS_CHARS / ParserConfig.DEFAULT_MAX_STRINGS_ENTRIES
+        val strings =
+            (0 until ParserConfig.DEFAULT_MAX_STRINGS_ENTRIES).joinToString("\n") {
+                "\"k%04d\" = \"%s\";".format(it, "x".repeat(perEntry - 5))
+            }
+        val json = PassText(serial = name, label = name, altText = name, value = value, message = value).json()
+        val archive = SyntheticPkpass.unsigned(json, mapOf("$name.lproj/pass.strings" to strings.toByteArray()))
+        val pass = (parser.parse(PassSource.Bytes(archive)) as ParseResult.Success).pass
+
+        val encoded = (PassEncoder.encode(pass) as PassEncodeResult.Success).bytes
+        val reparsed = parser.parse(PassSource.Bytes(encoded)) as ParseResult.Success
+        assertThat(reparsed.pass).isEqualTo(pass)
+    }
+
+    @Test
     fun valuesAtTheCapParse() {
         val value = "v".repeat(ParserConfig.DEFAULT_MAX_VALUE_CHARS)
         val pass = parseOk(PassText(value = value, message = value).json())
@@ -108,7 +145,7 @@ class PassContentBoundsTest {
 
     @Test
     fun controlCharacterStringsThatWouldStoreAsHundredsOfMegabytesAreRefused() {
-        // Measured before the caps: seven such files in a 30 KB archive stored as 166 MB of JSON.
+        // Seven such files fit a 30 KB archive and would store as 166 MB of JSON.
         val value = "\u0001".repeat(1_040_000)
         val file = (1..4).joinToString("\n") { "\"k$it\" = \"$value\";" }
         val result = parseWithStrings((1..7).associate { "l$it" to file })
@@ -117,7 +154,7 @@ class PassContentBoundsTest {
 
     @Test
     fun aStringsFileFloodedWithShortKeysIsRefused() {
-        // Measured before the caps: 706,000 entries per file, 452 MB retained for seven files.
+        // About 706,000 entries per file; seven such files would retain 452 MB.
         val sb = StringBuilder()
         var i = 0
         while (sb.length < 4_000_000) sb.append(Integer.toString(i++, 36)).append(";\n")
@@ -135,8 +172,9 @@ class PassContentBoundsTest {
     }
 
     @Test
-    fun theFourAllowlistedBarcodeEncodingsAreKeptWhateverTheirCase() {
-        for (encoding in listOf("iso-8859-1", "ISO-8859-1", "utf-8", "UTF-8", "us-ascii", "UTF-16")) {
+    fun theFourAllowlistedBarcodeEncodingsAreKeptByNameOrAliasInAnyCase() {
+        val names = listOf("iso-8859-1", "ISO-8859-1", "latin1", "utf-8", "UTF8", "us-ascii", "ASCII", "UTF-16")
+        for (encoding in names) {
             assertThat(parseOk(PassText(encoding = encoding).json()).barcode?.messageEncoding).isEqualTo(encoding)
         }
     }
@@ -171,6 +209,7 @@ class PassContentBoundsTest {
         assertThat(BarcodeMessageEncoding.of("utf-16")).isEqualTo(BarcodeMessageEncoding.Utf16)
         assertThat(BarcodeMessageEncoding.of("Shift_JIS")).isNull()
         assertThat(BarcodeMessageEncoding.of("UTF-32")).isNull()
+        assertThat(BarcodeMessageEncoding.of("Latin1")).isEqualTo(BarcodeMessageEncoding.Iso88591)
     }
 
     @Test

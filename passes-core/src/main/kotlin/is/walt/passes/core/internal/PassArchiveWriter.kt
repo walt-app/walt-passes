@@ -45,7 +45,8 @@ internal fun writePassArchive(
             PASS_JSON_FILE_NAME to members.getValue(PASS_JSON_FILE_NAME),
             MANIFEST_FILE_NAME to encodeManifest(members),
         ) + (members - PASS_JSON_FILE_NAME)
-    // Parser order, so the first limit named here is the first the parser would trip.
+    // Parser order, so the limit named is the one the parser trips; with several `.strings` caps
+    // broken at once the two may name different ones.
     val limit =
         entryLimit(ordered, config)
             ?: jsonLimit(members.getValue(PASS_JSON_FILE_NAME), config)

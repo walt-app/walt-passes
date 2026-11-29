@@ -33,7 +33,7 @@ import java.time.OffsetDateTime
  * `.strings` parsing. Surfacing them as empty here keeps this slice focused on the
  * pass.json layer; the parser-glue bead will `pass.copy(images = ..., locales = ...)`.
  *
- * **Defense-in-depth ordering.** The function runs three layers, in order, and the
+ * **Defense-in-depth ordering.** The function runs four layers, in order, and the
  * earliest-firing arm wins:
  *
  *  1. Missing-entry check — fail fast with [PassJsonFailure.Missing]; nothing else can
@@ -48,6 +48,7 @@ import java.time.OffsetDateTime
  *     fail as [PassJsonFailure.InvalidJson]; unknown-keys is on so PKPASS spec
  *     additions (Apple has added top-level keys over the format's lifetime) do not
  *     break consumers.
+ *  4. Text caps ([passTextLimit]) on every string the decoded [Pass] keeps.
  *
  * **Dangerous fields.** `nfc`, `webServiceURL`, `authenticationToken`, `personalization`
  * and `personalizationToken` are intentionally not surfaced on the returned [Pass] per

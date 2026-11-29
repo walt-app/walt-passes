@@ -75,6 +75,7 @@ public sealed interface MalformedReason {
 
     public data object MissingManifest : MalformedReason
 
+    /** `pass.json` does not decode, or the parser failed internally (it never throws). */
     public data object InvalidPassJson : MalformedReason
 
     public data object InvalidManifest : MalformedReason
