@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Test APK only: an isolated service the session tests bind, declared the way the real workers are. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <service
+            android:name="is.walt.passes.isolation.TestWorkerService"
+            android:isolatedProcess="true"
+            android:exported="false"
+            android:process=":testWorker" />
+    </application>
+
+</manifest>
