@@ -38,6 +38,8 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "net.zetetic:sqlcipher-android"
         update-types: ["version-update:semver-major"]
+      # Robolectric's release names these jars; they move by hand with a Robolectric bump.
+      - dependency-name: "org.robolectric:android-all-instrumented"
     groups:
       kotlin-and-agp:
         patterns:
