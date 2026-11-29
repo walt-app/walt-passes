@@ -151,7 +151,7 @@ The byte caps bound what the parser reads, not what that text becomes once store
 | `maxStringsChars` | 1,048,576 chars | keys and values of every locale together | `StringsSize` |
 | `maxCertificates` | 8 | certificates in the signature, counted before any is built | `CertificateCount` |
 
-Text caps count UTF-16 chars. A pass over any cap fails whole as `Malformed(ResourceLimitExceeded(limit))`, like every other limit; nothing is truncated or dropped. Each `ResourceLimit` arm has a matching `ParseFailureReason`. `maxJsonStringBytes` still bounds each `pass.json` string token before kotlinx parses it, and each `.strings` value's UTF-8 size. `PassEncoder` checks the same caps, so a row stored before them that breaks one now gets `LimitExceeded` when re-encoded. Real passes sit far below the caps: the five samples checked held at most 46-char names, 169-char values, 23 entries per locale and 2 certificates.
+Text caps count UTF-16 chars. A pass over any cap fails whole as `Malformed(ResourceLimitExceeded(limit))`, like every other limit; nothing is truncated or dropped. Each `ResourceLimit` arm has a matching `ParseFailureReason`. `maxJsonStringBytes` still bounds each `pass.json` string token before kotlinx parses it, and each `.strings` value's UTF-8 size. `PassEncoder` checks the same caps, so a row stored before them that breaks one now gets `LimitExceeded` when re-encoded. Real passes sit far below them.
 
 Not capped: how many fields a pass holds. A 4 MiB `pass.json` held 153,000 short fields when measured; storage's text ceiling stops that at about 66,000, few enough to load at launch but not to draw at once in a detail view that composes every field.
 
