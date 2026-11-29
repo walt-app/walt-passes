@@ -54,6 +54,25 @@ class SqlCipherDatabaseFactoryTest {
     }
 
     @Test
+    fun openHandleWithKeyZeroesKeyBufferWhenOpenerThrowsAnError() {
+        val capturedBytes = AtomicReference<ByteArray>()
+        val boom = OutOfMemoryError("simulated allocation failure during open")
+
+        val result = SqlCipherDatabaseFactory.openHandleWithKey(
+            dbFile = File("/tmp/unused-by-throwing-opener.db"),
+            databaseKey = DatabaseKey(ByteArray(32) { (it + 1).toByte() }),
+            isDebuggable = false,
+        ) { _, bytes, _ ->
+            capturedBytes.set(bytes)
+            throw boom
+        }
+
+        check(result is StorageResult.Failure)
+        assertThat((result.error as StorageError.Unknown).cause).isSameInstanceAs(boom)
+        assertThat(capturedBytes.get().all { it.toInt() == 0 }).isTrue()
+    }
+
+    @Test
     fun openHandleWithKeyZeroesKeyBufferAndPropagatesWhenOpenerThrowsCancellation() {
         val capturedBytes = AtomicReference<ByteArray>()
         val key = DatabaseKey(ByteArray(32) { (it + 1).toByte() })

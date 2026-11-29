@@ -5,12 +5,17 @@ import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyInfo
 import android.security.keystore.KeyProperties
-import android.security.keystore.StrongBoxUnavailableException
 import `is`.walt.passes.storage.internal.WrappedKeyEnvelope
 import `is`.walt.passes.storage.internal.WrappedKeyStorage
+import java.security.GeneralSecurityException
+import java.security.InvalidAlgorithmParameterException
+import java.security.InvalidKeyException
 import java.security.KeyStore
+import java.security.ProviderException
 import java.security.SecureRandom
+import javax.crypto.BadPaddingException
 import javax.crypto.Cipher
+import javax.crypto.IllegalBlockSizeException
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.SecretKeyFactory
@@ -35,37 +40,48 @@ public class AndroidKeystorePassKeyProvider internal constructor(
     private val databaseFileExists: () -> Boolean,
 ) : PassKeyProvider {
 
-    override fun provideDatabaseKey(): StorageResult<DatabaseKey> {
-        val existing = wrappedKeyStorage.read()
-        return try {
-            if (existing != null) {
-                val raw = unwrap(existing)
-                StorageResult.Success(DatabaseKey(raw))
-            } else {
-                // Envelope is missing. If the encrypted DB still exists on disk, the prior
-                // DB key is unrecoverable: generating a fresh one would silently surface
-                // later as DatabaseCorrupt when SQLCipher rejects the wrong key. Surface
-                // KeyUnavailable so the wallet can guide the user through "secure storage
-                // was reset; re-import passes" instead.
-                if (databaseFileExists()) {
-                    return StorageResult.Failure(StorageError.KeyUnavailable)
-                }
-                val raw = ByteArray(32).also { SecureRandom().nextBytes(it) }
-                val envelope = wrap(raw)
-                if (!wrappedKeyStorage.write(envelope, keyBacking)) {
-                    // Critical: do NOT proceed to open SQLCipher if the envelope did not
-                    // durably reach disk. A key that lives only in process memory would
-                    // brick the DB on the next launch.
-                    raw.fill(0)
-                    return StorageResult.Failure(StorageError.KeyUnavailable)
-                }
-                StorageResult.Success(DatabaseKey(raw))
-            }
-        } catch (e: javax.crypto.AEADBadTagException) {
-            StorageResult.Failure(StorageError.KeyUnwrapFailed)
-        } catch (e: java.security.UnrecoverableKeyException) {
-            StorageResult.Failure(StorageError.KeyUnavailable)
-        } catch (e: java.security.KeyStoreException) {
+    override fun provideDatabaseKey(): StorageResult<DatabaseKey> = try {
+        readStoredKey() ?: provisionFreshKey()
+    } catch (_: InvalidKeyException) {
+        StorageResult.Failure(StorageError.KeyUnavailable)
+    } catch (_: ProviderException) {
+        StorageResult.Failure(StorageError.KeyUnavailable)
+    } catch (_: IllegalBlockSizeException) {
+        // Keystore's report for an operation it refused; a well-formed but altered envelope fails the tag.
+        StorageResult.Failure(StorageError.KeyUnavailable)
+    } catch (e: Throwable) {
+        StorageResult.Failure(StorageError.Unknown(kind = UnknownStorageFailureKind.Other, cause = e))
+    }
+
+    // Null when no envelope is stored. Only this path yields KeyUnwrapFailed, the tamper signal.
+    private fun readStoredKey(): StorageResult<DatabaseKey>? = try {
+        wrappedKeyStorage.read()?.let(::unwrapStored)
+    } catch (_: IllegalArgumentException) {
+        StorageResult.Failure(StorageError.KeyUnwrapFailed)
+    } catch (_: BadPaddingException) {
+        StorageResult.Failure(StorageError.KeyUnwrapFailed)
+    } catch (_: InvalidAlgorithmParameterException) {
+        StorageResult.Failure(StorageError.KeyUnwrapFailed)
+    }
+
+    private fun unwrapStored(envelope: WrappedKeyEnvelope): StorageResult<DatabaseKey> {
+        // Keystore reports a mis-sized envelope as a generic error, so check the shape first.
+        if (envelope.iv.size != GCM_IV_BYTES || envelope.ciphertext.size != WRAPPED_KEY_BYTES) {
+            return StorageResult.Failure(StorageError.KeyUnwrapFailed)
+        }
+        return StorageResult.Success(DatabaseKey(unwrap(envelope)))
+    }
+
+    private fun provisionFreshKey(): StorageResult<DatabaseKey> {
+        // With the envelope gone, a database still on disk is unrecoverable; a fresh key would
+        // only resurface later as DatabaseCorrupt.
+        if (databaseFileExists()) return StorageResult.Failure(StorageError.KeyUnavailable)
+        val raw = ByteArray(DATABASE_KEY_BYTES).also { SecureRandom().nextBytes(it) }
+        // A key whose envelope never reached disk would brick the database next launch.
+        return if (wrappedKeyStorage.write(wrap(raw), keyBacking)) {
+            StorageResult.Success(DatabaseKey(raw))
+        } else {
+            raw.fill(0)
             StorageResult.Failure(StorageError.KeyUnavailable)
         }
     }
@@ -92,43 +108,45 @@ public class AndroidKeystorePassKeyProvider internal constructor(
         internal const val MASTER_KEY_ALIAS: String = "is.walt.passes.storage.master_key.v1"
         internal const val GCM_TRANSFORMATION: String = "AES/GCM/NoPadding"
         internal const val GCM_TAG_BITS: Int = 128
+        private const val GCM_IV_BYTES: Int = 12
+        private const val DATABASE_KEY_BYTES: Int = 32
+        private const val WRAPPED_KEY_BYTES: Int = DATABASE_KEY_BYTES + GCM_TAG_BITS / Byte.SIZE_BITS
 
         /**
-         * Provisions the master Keystore alias (creating it on first call) and returns a
-         * provider ready for [PassKeyProvider.provideDatabaseKey]. Reports
-         * [StorageError.KeyUnavailable] if the AndroidKeyStore service refuses to load
-         * (Keystore wiped, lock-screen credential removed on a setup that bound keys to it).
+         * Provisions the master Keystore alias, creating it on first call. Never throws: a Keystore
+         * that refuses to load or create the key is [StorageError.KeyUnavailable], anything else Unknown.
          */
         @JvmStatic
-        public fun create(context: Context): StorageResult<AndroidKeystorePassKeyProvider> {
+        public fun create(context: Context): StorageResult<AndroidKeystorePassKeyProvider> = try {
             val dbFile = context.applicationContext.getDatabasePath(Schema.DATABASE_NAME)
-            return createInternal(
+            createInternal(
                 wrappedKeyStorage = WrappedKeyStorage.sharedPreferences(context),
                 databaseFileExists = { dbFile.exists() },
             )
+        } catch (e: Throwable) {
+            StorageResult.Failure(StorageError.Unknown(kind = UnknownStorageFailureKind.Other, cause = e))
         }
 
         internal fun createInternal(
             wrappedKeyStorage: WrappedKeyStorage,
             databaseFileExists: () -> Boolean,
-        ): StorageResult<AndroidKeystorePassKeyProvider> {
-            return try {
-                val (key, backing) = getOrCreateMasterKey()
-                StorageResult.Success(
-                    AndroidKeystorePassKeyProvider(
-                        masterKey = key,
-                        keyBacking = backing,
-                        wrappedKeyStorage = wrappedKeyStorage,
-                        databaseFileExists = databaseFileExists,
-                    ),
-                )
-            } catch (e: java.security.KeyStoreException) {
-                StorageResult.Failure(StorageError.KeyUnavailable)
-            } catch (e: java.security.UnrecoverableKeyException) {
-                StorageResult.Failure(StorageError.KeyUnavailable)
-            } catch (e: java.security.NoSuchProviderException) {
-                StorageResult.Failure(StorageError.KeyUnavailable)
-            }
+            masterKey: () -> Pair<SecretKey, KeyBacking> = ::getOrCreateMasterKey,
+        ): StorageResult<AndroidKeystorePassKeyProvider> = try {
+            val (key, backing) = masterKey()
+            StorageResult.Success(
+                AndroidKeystorePassKeyProvider(
+                    masterKey = key,
+                    keyBacking = backing,
+                    wrappedKeyStorage = wrappedKeyStorage,
+                    databaseFileExists = databaseFileExists,
+                ),
+            )
+        } catch (_: GeneralSecurityException) {
+            StorageResult.Failure(StorageError.KeyUnavailable)
+        } catch (_: ProviderException) {
+            StorageResult.Failure(StorageError.KeyUnavailable)
+        } catch (e: Throwable) {
+            StorageResult.Failure(StorageError.Unknown(kind = UnknownStorageFailureKind.Other, cause = e))
         }
 
         private fun getOrCreateMasterKey(): Pair<SecretKey, KeyBacking> {
@@ -138,20 +156,13 @@ public class AndroidKeystorePassKeyProvider internal constructor(
             return key to detectBacking(key)
         }
 
-        private fun generateMasterKey(): SecretKey {
-            // StrongBox is best-effort. P preferred (API 28+); on devices that advertise the
-            // feature but actually fail, fall back to TEE. The library never refuses to run
-            // on emulators or Software-only Keystore implementations: doing so would brick
-            // the wallet during development.
-            val canRequestStrongBox = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
-            return try {
-                generateWithSpec(strongBoxBacked = canRequestStrongBox)
-            } catch (e: StrongBoxUnavailableException) {
-                // KeyGenerator state after a failed init() is undefined per the Keystore
-                // contract; use a fresh instance for the fallback so we are not relying on
-                // implementation-defined recovery behavior.
-                generateWithSpec(strongBoxBacked = false)
-            }
+        internal fun generateMasterKey(
+            generate: (strongBoxBacked: Boolean) -> SecretKey = ::generateWithSpec,
+        ): SecretKey = try {
+            generate(true)
+        } catch (_: ProviderException) {
+            // StrongBox is best-effort: a StrongBox ProviderException retries once, on a fresh generator.
+            generate(false)
         }
 
         private fun generateWithSpec(strongBoxBacked: Boolean): SecretKey {
@@ -162,9 +173,7 @@ public class AndroidKeystorePassKeyProvider internal constructor(
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                 .setKeySize(256)
-            if (strongBoxBacked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                builder.setIsStrongBoxBacked(true)
-            }
+            if (strongBoxBacked) builder.setIsStrongBoxBacked(true)
             val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
             gen.init(builder.build())
             return gen.generateKey()

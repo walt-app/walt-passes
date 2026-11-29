@@ -1,6 +1,7 @@
 package `is`.walt.passes.storage
 
 import android.content.Context
+import android.util.Base64
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
@@ -25,26 +26,8 @@ import java.io.File
 import java.security.KeyStore
 
 /**
- * Pins the trust-claim failure-closed semantic from ADR 0002 D2: when the Keystore-wrapped
- * key custody is broken from under the app, the next bootstrap MUST surface
- * [StorageError.KeyUnavailable] rather than silently regenerating a key (which would
- * brick the encrypted database) or throwing an unhandled exception.
- *
- * Two equivalence-class scenarios are exercised because they reach the same
- * [StorageError.KeyUnavailable] outcome through different code paths:
- *
- *  1. **Envelope wiped, DB present.** Reproduces the partial-storage-loss case the
- *     `databaseFileExists()` guard in [AndroidKeystorePassKeyProvider] is written for.
- *  2. **Keystore alias dropped, envelope and DB present.** Reproduces the case where
- *     the Keystore master is gone (factory-reset partial, lock-screen credential removed
- *     on user-auth-bound keys, OS upgrade dropped the entry) and unwrap fails on a real
- *     Keystore instance, surfacing as `UnrecoverableKeyException` / `KeyStoreException`
- *     and translating to [StorageError.KeyUnavailable].
- *
- * The bead's "delete the data dir or use pm clear" suggestion does NOT itself reach
- * [StorageError.KeyUnavailable] — wiping both the DB AND the envelope leaves the bootstrap
- * with no DB file on disk, so the provider correctly generates a fresh key. The two
- * scenarios above are the actual storage-clear surfaces that need to fail closed.
+ * Broken key custody fails closed on real Keystore, never minting a key over the database: a lost
+ * envelope is KeyUnavailable; a lost alias or a damaged envelope does not unwrap (KeyUnwrapFailed).
  */
 @RunWith(AndroidJUnit4::class)
 class KeyUnavailableAcrossDataClearTest {
@@ -116,6 +99,34 @@ class KeyUnavailableAcrossDataClearTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun tamperedEnvelopeSurfacesKeyUnwrapFailed() {
+        assertDamagedEnvelopeFailsClosed { it.also { bytes -> bytes[0] = (bytes[0].toInt() xor 1).toByte() } }
+    }
+
+    @Test
+    fun truncatedEnvelopeSurfacesKeyUnwrapFailed() {
+        assertDamagedEnvelopeFailsClosed { it.copyOf(8) }
+    }
+
+    private fun assertDamagedEnvelopeFailsClosed(damage: (ByteArray) -> ByteArray) {
+        bootstrapAndWriteOnePass()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs = context.getSharedPreferences(WrappedKeyStorage.PREFS_NAME, Context.MODE_PRIVATE)
+        val stored = Base64.decode(checkNotNull(prefs.getString("ciphertext", null)), Base64.NO_WRAP)
+        val damaged = Base64.encodeToString(damage(stored), Base64.NO_WRAP)
+        check(prefs.edit().putString("ciphertext", damaged).commit())
+
+        val keyResult = AndroidKeystorePassKeyProvider.create(context)
+        check(keyResult is StorageResult.Success) { "Master alias unexpectedly unavailable: $keyResult" }
+        val repoResult = SqlCipherPassRepository.create(
+            context = context,
+            keyProvider = keyResult.value,
+            telemetryGuard = NoOpStorageTelemetryGuard,
+        )
+        assertThat(repoResult).isEqualTo(StorageResult.Failure(StorageError.KeyUnwrapFailed))
     }
 
     private fun bootstrapAndWriteOnePass() {

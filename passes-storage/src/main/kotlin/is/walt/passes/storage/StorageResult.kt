@@ -23,19 +23,14 @@ public sealed interface StorageResult<out T> {
  */
 public sealed interface StorageError {
     /**
-     * The Keystore master alias has been removed (factory reset partial, app-data clear,
-     * Android upgrade dropped the entry, lock-screen credential deleted on a setup that
-     * required user-authentication-bound keys). The wrapped DB key cannot be unwrapped;
-     * the existing database is unrecoverable. The UI should surface this as
-     * "secure storage was reset by the system" and offer to re-import passes.
+     * The key envelope is gone while the database remains, or Keystore refused to load, create or
+     * use the master key, which can be transient. Nothing is deleted; never wipe on this alone.
      */
     public data object KeyUnavailable : StorageError
 
     /**
-     * The Keystore master alias is present but unwrap of [`schema_meta.wrapped_db_key`]
-     * failed (GCM tag mismatch, IV mismatch, alias rotated). This is a security-relevant
-     * signal distinct from [KeyUnavailable]; the database file may have been replaced
-     * out-of-band.
+     * The stored key envelope is damaged or does not unwrap under the current master key: tampering,
+     * or a master key lost and re-created. Security-relevant, distinct from [KeyUnavailable].
      */
     public data object KeyUnwrapFailed : StorageError
 

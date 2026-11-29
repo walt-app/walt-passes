@@ -16,8 +16,8 @@ public interface PassKeyProvider {
      * buffers holding the key bytes after returning; SQLCipher takes ownership of the
      * returned array internally.
      *
-     * Returns [StorageError.KeyUnavailable] if the master alias is gone; returns
-     * [StorageError.KeyUnwrapFailed] if the wrapped blob exists but cannot be unwrapped.
+     * Returns [StorageError.KeyUnavailable] if the envelope is gone or Keystore refuses the master
+     * key, [StorageError.KeyUnwrapFailed] if the stored envelope is damaged or does not unwrap.
      */
     public fun provideDatabaseKey(): StorageResult<DatabaseKey>
 
