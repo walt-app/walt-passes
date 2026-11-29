@@ -87,8 +87,24 @@ updates:
       prefix: "deps"
       include: "scope"
 
-  # No entry for /build-logic: it declares no version of its own. Every version it uses is in
-  # gradle/libs.versions.toml, which the entry above updates under the ignore rules above.
+  # The ktlint plugin is only on the Gradle Plugin Portal, which build-logic's settings list for
+  # dependencies and the root's do not. The root entry owns every other version in the catalog.
+  - package-ecosystem: "gradle"
+    directory: "/build-logic"
+    schedule:
+      interval: "weekly"
+      day: "wednesday"
+      time: "09:00"
+      timezone: "America/Los_Angeles"
+    open-pull-requests-limit: 3
+    allow:
+      - dependency-name: "org.jlleitschuh.gradle.ktlint*"
+    labels:
+      - "dependencies"
+      - "build-logic"
+      - "automated"
+    commit-message:
+      prefix: "deps(build-logic)"
 
   - package-ecosystem: "github-actions"
     directory: "/"
