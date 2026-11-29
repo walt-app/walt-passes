@@ -222,6 +222,33 @@ class PassRepositoryContractTest {
     }
 
     @Test
+    fun aThrowingInitTelemetryGuardDoesNotFailConstruction() {
+        val store = FakePassStore(initial = listOf(sampleSummary(id = 1L)))
+        val guard = object : StorageTelemetryGuard by RecordingGuard() {
+            var calls = 0
+            override fun onKeyProviderInitialized(backing: KeyBacking) {
+                calls++
+                error("guard")
+            }
+        }
+
+        val result = SqlCipherPassRepository.fromStores(
+            store = store,
+            documentStore = NoOpDocumentStore,
+            scannableCardStore = NoOpScannableCardStore,
+            telemetryGuard = guard,
+            ioDispatcher = UnconfinedTestDispatcher(),
+            clock = { 1_000L },
+            keyBacking = KeyBacking.Tee,
+        )
+
+        assertThat(guard.calls).isEqualTo(1)
+        check(result is StorageResult.Success)
+        assertThat(result.value.passes.value.map { it.id.value }).containsExactly(1L)
+        assertThat(store.closeCount).isEqualTo(0)
+    }
+
+    @Test
     fun createReturnsFailureWhenTheKeyProviderThrows() {
         val thrown = IllegalStateException("provider")
         val provider = FakeKeyProvider { throw thrown }
@@ -291,10 +318,10 @@ class PassRepositoryContractTest {
         check(result is StorageResult.Failure)
         val error = result.error
         check(error is StorageError.Unknown)
-        assertThat(error.kind).isEqualTo(UnknownStorageFailureKind.DatabaseCorrupt)
+        assertThat(error.kind).isEqualTo(UnknownStorageFailureKind.Other)
         assertThat(error.cause).isInstanceOf(UnsatisfiedLinkError::class.java)
         assertThat(raw.all { it.toInt() == 0 }).isTrue()
-        assertThat(telemetry.events).containsExactly("failure:Unknown:DatabaseCorrupt")
+        assertThat(telemetry.events).containsExactly("failure:Unknown:Other")
     }
 
     @Test

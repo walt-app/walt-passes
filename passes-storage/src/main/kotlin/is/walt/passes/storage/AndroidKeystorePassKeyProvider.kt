@@ -15,6 +15,7 @@ import java.security.ProviderException
 import java.security.SecureRandom
 import javax.crypto.BadPaddingException
 import javax.crypto.Cipher
+import javax.crypto.IllegalBlockSizeException
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.SecretKeyFactory
@@ -44,6 +45,9 @@ public class AndroidKeystorePassKeyProvider internal constructor(
     } catch (_: InvalidKeyException) {
         StorageResult.Failure(StorageError.KeyUnavailable)
     } catch (_: ProviderException) {
+        StorageResult.Failure(StorageError.KeyUnavailable)
+    } catch (_: IllegalBlockSizeException) {
+        // Keystore's report for an operation it refused; a well-formed but altered envelope fails the tag.
         StorageResult.Failure(StorageError.KeyUnavailable)
     } catch (e: Throwable) {
         StorageResult.Failure(StorageError.Unknown(kind = UnknownStorageFailureKind.Other, cause = e))

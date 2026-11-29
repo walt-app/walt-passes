@@ -73,7 +73,8 @@ public class SqlCipherPassRepository internal constructor(
         MutableStateFlow(scannableCardStore.listAll())
 
     init {
-        telemetryGuard.onKeyProviderInitialized(keyBacking)
+        // A throwing guard must not make a healthy store unavailable at every launch.
+        runCatching { telemetryGuard.onKeyProviderInitialized(keyBacking) }
     }
 
     override suspend fun upsert(
@@ -590,13 +591,13 @@ public class SqlCipherPassRepository internal constructor(
             try {
                 SqlCipherDatabaseFactory.openOrCreate(context, key)
             } catch (e: Throwable) {
-                // Zeros the key if the factory threw before taking it; a no-op once taken.
+                // Zeros the key if the factory threw before taking it; a no-op once taken. The factory
+                // reports bad database content itself, so a throw out of it is not corruption.
                 runCatching { key.withBytes { } }
-                StorageResult.Failure(StorageError.Unknown(kind = UnknownStorageFailureKind.DatabaseCorrupt, cause = e))
+                StorageResult.Failure(StorageError.Unknown(kind = UnknownStorageFailureKind.Other, cause = e))
             }
 
         /** Constructs the repository, whose initial list reads can throw; on a throw, closes the stores. */
-        @Suppress("LongParameterList")
         internal fun fromStores(
             store: PassStore,
             documentStore: DocumentStore,

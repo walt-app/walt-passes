@@ -23,14 +23,14 @@ public sealed interface StorageResult<out T> {
  */
 public sealed interface StorageError {
     /**
-     * The Keystore master key is gone (alias removed, data partly cleared), or Keystore refused
-     * to load, create or use it, which can be transient. Nothing is deleted; never wipe on this alone.
+     * The key envelope is gone while the database remains, or Keystore refused to load, create or
+     * use the master key, which can be transient. Nothing is deleted; never wipe on this alone.
      */
     public data object KeyUnavailable : StorageError
 
     /**
-     * The stored key envelope is damaged or does not unwrap under the master key. A tamper
-     * signal, distinct from [KeyUnavailable]: the envelope or database may have been replaced.
+     * The stored key envelope is damaged or does not unwrap under the current master key: tampering,
+     * or a master key lost and re-created. Security-relevant, distinct from [KeyUnavailable].
      */
     public data object KeyUnwrapFailed : StorageError
 

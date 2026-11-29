@@ -13,6 +13,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.security.ProviderException
 import javax.crypto.Cipher
+import javax.crypto.IllegalBlockSizeException
 import javax.crypto.SecretKey
 
 /**
@@ -144,11 +145,25 @@ class AndroidKeystorePassKeyProviderTest {
     }
 
     @Test
-    fun providerExceptionWhileReadingTheKeySurfacesKeyUnavailable() {
-        val storage = FakeWrappedKeyStorage(initial = null, readFailure = ProviderException("keystore"))
-        val result = provider(storage, databaseFileExists = true).provideDatabaseKey()
-        assertThat(storage.readCount).isEqualTo(1)
-        assertThat(result).isEqualTo(StorageResult.Failure(StorageError.KeyUnavailable))
+    fun keystoreRefusalsSurfaceKeyUnavailable() {
+        // Thrown from the read seam: what is pinned is the mapping, not where Keystore throws it.
+        for (refusal in listOf(ProviderException("keystore"), IllegalBlockSizeException("keystore"))) {
+            val storage = FakeWrappedKeyStorage(initial = null, readFailure = refusal)
+            val result = provider(storage, databaseFileExists = true).provideDatabaseKey()
+            assertThat(storage.readCount).isEqualTo(1)
+            assertThat(result).isEqualTo(StorageResult.Failure(StorageError.KeyUnavailable))
+        }
+    }
+
+    @Test
+    fun aThrowWhileStoringAFreshKeyIsNotATamperSignal() {
+        val thrown = IllegalArgumentException("prefs")
+        val storage = FakeWrappedKeyStorage(initial = null, writeFailure = thrown)
+        val result = provider(storage, databaseFileExists = false).provideDatabaseKey()
+        assertThat(storage.writeCount).isEqualTo(1)
+        assertThat(result).isEqualTo(
+            StorageResult.Failure(StorageError.Unknown(UnknownStorageFailureKind.Other, thrown)),
+        )
     }
 
     @Test
@@ -202,6 +217,7 @@ class AndroidKeystorePassKeyProviderTest {
     private class FakeWrappedKeyStorage(
         initial: WrappedKeyEnvelope?,
         private val readFailure: Throwable? = null,
+        private val writeFailure: Throwable? = null,
     ) : WrappedKeyStorage {
         var envelope: WrappedKeyEnvelope? = initial
             private set
@@ -217,8 +233,9 @@ class AndroidKeystorePassKeyProviderTest {
         }
 
         override fun write(envelope: WrappedKeyEnvelope, backing: KeyBacking): Boolean {
-            this.envelope = envelope
             writeCount++
+            writeFailure?.let { throw it }
+            this.envelope = envelope
             return true
         }
     }
