@@ -42,7 +42,7 @@ jobs:
 
       # The action passes when it finds no graph, so an empty result has to fail here.
       - name: Check a graph was generated
-        run: ls dependency-graph-reports/*.json
+        run: ls dependency-graph-reports/*.json > /dev/null
 
   submit:
     name: Submit dependency graph
@@ -60,5 +60,5 @@ jobs:
           cache-disabled: true
 
       # Same reason as above: with nothing downloaded, nothing was submitted.
-      - name: Check a graph was submitted
-        run: ls dependency-graph-reports/*.json
+      - name: Check a graph was downloaded
+        run: ls dependency-graph-reports/*.json > /dev/null
