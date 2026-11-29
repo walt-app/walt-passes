@@ -1,7 +1,7 @@
 package `is`.walt.passes.document.ui
 
 import android.os.ParcelFileDescriptor
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import `is`.walt.passes.document.PdfDocument
