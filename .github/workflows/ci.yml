@@ -1,9 +1,10 @@
 name: CI
 
 on:
+  # No path filter here: the build and connected-test jobs are required checks on main, and a
+  # pull request whose workflow is skipped would wait on them forever.
   pull_request:
     branches: [main]
-    paths-ignore: ["**/*.md", "docs/**", ".github/ISSUE_TEMPLATE/**"]
   push:
     branches: [main]
     paths-ignore: ["**/*.md", "docs/**", ".github/ISSUE_TEMPLATE/**"]
@@ -192,6 +193,8 @@ jobs:
             passes-isolation/build/outputs/androidTest-results/
           if-no-files-found: ignore
 
+  # Sees GitHub Actions changes only. The Gradle graph is submitted for main, not for pull
+  # requests, so a Maven change is caught by a Dependabot alert after merge, not here.
   dependency-review:
     name: Dependency review
     runs-on: ubuntu-latest
