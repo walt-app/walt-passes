@@ -1,12 +1,12 @@
-# Walt Passes (Android)
+# Tutu Passes (Android)
 
-> The open-sourced pass-handling implementation that ships in the [Walt](https://walt.is) Android wallet app.
+> The open-sourced pass-handling implementation that ships in the [Tutu](https://tutu.is) Android wallet app. Tutu was previously called Walt, and the code keeps its `is.walt` package names.
 
 ## Why this repository exists
 
-Walt is a privacy-focused NFC tap-to-pay wallet. Its core promise is that user data stays on the device. As Walt adds support for boarding passes, event tickets, loyalty cards, and other pass types (mirroring Apple Wallet and Google Wallet's "pass" concept), users have a reasonable question: *what does Walt actually do with my pass data?*
+Tutu is a privacy-focused NFC tap-to-pay wallet. Its core promise is that user data stays on the device. As Tutu adds support for boarding passes, event tickets, loyalty cards, and other pass types (mirroring Apple Wallet and Google Wallet's "pass" concept), users have a reasonable question: *what does Tutu actually do with my pass data?*
 
-This repository answers that question by being the auditable source of truth for Walt's pass handling. Walt's main app is closed source. The pass-handling code is not. Every security-and-privacy claim Walt makes about pass handling is implemented in code that lives here. Where a claim rests on a control only the app can enforce, that control is written here as an obligation the app must meet: see "Some controls are the app's" in [`SECURITY.md`](SECURITY.md#security-relevant-design-decisions).
+This repository answers that question by being the auditable source of truth for Tutu's pass handling. Tutu's main app is closed source. The pass-handling code is not. Every security-and-privacy claim Tutu makes about pass handling is implemented in code that lives here. Where a claim rests on a control only the app can enforce, that control is written here as an obligation the app must meet: see "Some controls are the app's" in [`SECURITY.md`](SECURITY.md#security-relevant-design-decisions).
 
 This repository exists for transparency, not for library reuse. Reuse is welcome as a side effect; the primary commitment is the audit trail.
 
@@ -16,7 +16,7 @@ Pre-alpha. No releases yet.
 
 ## Trust claim audit map
 
-| Walt claim | Where to look |
+| Tutu claim | Where to look |
 |---|---|
 | PKPASS parser is hardened against malicious input | `passes-core` - `PassParser`, `ParserConfig`, ZIP/JSON/PNG hardening |
 | Signature verification rejects tampering; provenance is shown to the user | `passes-core` - `SignatureVerifier`, `SignatureStatus` |
@@ -52,12 +52,12 @@ Thirteen Gradle modules; [`docs/module-map.md`](docs/module-map.md) holds each o
 
 ## Verifying a downloaded APK
 
-> These steps apply to the shipped Walt Android app, downloadable once releases
-> ship. This repository's own library modules are still pre-alpha (see Status).
+> These steps apply to the shipped Tutu Android app. This repository's own
+> library modules are still pre-alpha (see Status).
 
-Every Walt Android build is signed with the same key, so its SHA-256
+Every Tutu Android build is signed with the same key, so its SHA-256
 signing-certificate fingerprint is stable across releases. The canonical
-download is [walt.is/releases](https://walt.is/releases); this fingerprint is
+download is [tutu.is/downloads](https://tutu.is/downloads); this fingerprint is
 published here as a second, independent source so it can be cross-checked
 against the website rather than trusted on the website's word alone.
 
@@ -65,25 +65,35 @@ against the website rather than trusted on the website's word alone.
 (lowercase, no colons):
 
 ```
-6c8d5053eb9d0a4a8472ca7d92f2529efba94c24e4901d99d16bb85a79346499
+fcfcb7b1cdc05133175381310ddb408647afbb0adfe1281efd4bcb589cd35ad8
 ```
 
 The same value in `keytool` / Play Console format (uppercase, colon-separated):
 
 ```
-6C:8D:50:53:EB:9D:0A:4A:84:72:CA:7D:92:F2:52:9E:FB:A9:4C:24:E4:90:1D:99:D1:6B:B8:5A:79:34:64:99
+FC:FC:B7:B1:CD:C0:51:33:17:53:81:31:0D:DB:40:86:47:AF:BB:0A:DF:E1:28:1E:FD:4B:CB:58:9C:D3:5A:D8
 ```
 
 Before installing a directly downloaded APK, run `apksigner` (from the Android
 SDK build-tools) against the file:
 
 ```
-apksigner verify --print-certs walt-<version>.apk
+apksigner verify --print-certs tutu-<version>.apk
 ```
 
 The APK is genuine only if **both** hold: the command exits successfully (the
 signature is valid) and the printed `certificate SHA-256 digest` matches the
 apksigner fingerprint above. If either check fails, do not install the file.
+
+### The old app, Walt
+
+The old app, Walt (`is.walt.app`), is a separate app signed with a different
+key. An APK of it, from [walt.is/releases](https://walt.is/releases), verifies
+against this fingerprint instead:
+
+```
+6c8d5053eb9d0a4a8472ca7d92f2529efba94c24e4901d99d16bb85a79346499
+```
 
 ## Security policy
 
