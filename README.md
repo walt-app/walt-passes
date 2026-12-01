@@ -52,7 +52,8 @@ Thirteen Gradle modules; [`docs/module-map.md`](docs/module-map.md) holds each o
 
 ## Verifying a downloaded APK
 
-> These steps apply to the shipped Tutu Android app. This repository's own
+> These steps apply to the shipped Tutu Android app. For an APK of the old app,
+> Walt, use [its fingerprint](#the-old-app-walt) instead. This repository's own
 > library modules are still pre-alpha (see Status).
 
 Every Tutu Android build is signed with the same key, so its SHA-256
@@ -87,9 +88,10 @@ apksigner fingerprint above. If either check fails, do not install the file.
 
 ### The old app, Walt
 
-The old app, Walt (`is.walt.app`), is a separate app signed with a different
-key. An APK of it, from [walt.is/releases](https://walt.is/releases), verifies
-against this fingerprint instead:
+The old app, Walt (`is.walt.app`), is a separate app from Tutu (`is.tutu.app`),
+signed with a different key. An APK of it, from
+[walt.is/releases](https://walt.is/releases), verifies against this fingerprint
+instead:
 
 ```
 6c8d5053eb9d0a4a8472ca7d92f2529efba94c24e4901d99d16bb85a79346499
