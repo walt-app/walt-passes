@@ -221,7 +221,7 @@ When this amendment was written, `Pass` carried no `logoText`, no `transitType`,
 
 What reaches the screen from a formatted value is ICU's text for a number or an instant the kernel parsed; the only issuer characters in it are a currency code's three ASCII letters. On the back such a value is therefore not scanned for links: a short Swedish date reads `2026-12-05`, which the scanner would otherwise offer to dial. Stated values, ISO dates included, are scanned as before. `FieldLinkScanner.scanFieldValue` returns the text and its links together, so a host that lists back fields in its own rows applies the same rule without deciding it.
 
-ICU formatters take milliseconds to build, so each thread keeps its last 32. Measured under Robolectric on a laptop JVM, one call costs about 0.1 ms for spell-out or currency and 0.2 to 0.3 ms for a date once cached, against 2 ms and 0.7 ms for spell-out and currency uncached. A pass can still hold thousands of styled back fields, and `PassBack` formats every one it composes; that adds to the cost ADR 0001 already notes for a detail view that composes every field.
+ICU formatters take milliseconds to build, so each thread keeps its last 32, a date format per locale, style and zone. On an API 34 emulator running a debug build, a cached call cost 0.2 to 0.9 ms, and spell-out 1.4 ms (`FieldValueFormatInstrumentedTest` logs the figures); before the cache, a date in the value's own offset cost 10 ms. A pass can still hold thousands of styled back fields, and `PassBack` formats every one it composes; that adds to the cost ADR 0001 already notes for a detail view that composes every field.
 
 ### Images
 

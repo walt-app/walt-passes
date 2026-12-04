@@ -51,15 +51,16 @@ private fun formatDate(
     val dated = style.dateStyle != DateStyle.None || style.timeStyle != DateStyle.None
     // An offset is required, as PassKit requires a time zone; a date alone or a naked local time stays raw.
     val parsed = (if (dated) runCatching { OffsetDateTime.parse(value) }.getOrNull() else null) ?: return null
-    val zone = displayZone(style.ignoresTimeZone, timeZoneId, parsed.offset)
+    val zone = displayZoneId(style.ignoresTimeZone, timeZoneId, parsed.offset)
     val time = Date(parsed.toInstant().toEpochMilli())
+    val format = dateFormat(locale, style.dateStyle, style.timeStyle, zone)
     val relativeDay = if (style.isRelative && style.dateStyle != DateStyle.None) {
-        relativeDayName(time, zone, nowEpochMillis, locale)
+        relativeDayName(time, format.calendar, nowEpochMillis, locale)
     } else {
         null
     }
     return when {
-        relativeDay == null -> dateFormat(locale, style.dateStyle, style.timeStyle, zone).format(time)
+        relativeDay == null -> format.format(time)
         style.timeStyle == DateStyle.None -> relativeDay
         else -> {
             val timeText = dateFormat(locale, DateStyle.None, style.timeStyle, zone).format(time)
@@ -71,35 +72,42 @@ private fun formatDate(
     }
 }
 
+/** The zone is part of the key, as resetting a format's zone costs more than the format call. */
 private fun dateFormat(
     locale: ULocale,
     dateStyle: DateStyle,
     timeStyle: DateStyle,
-    zone: TimeZone,
+    zoneId: String,
 ): DateFormat =
-    cached(FormatterKey.DateTime(locale, dateStyle, timeStyle)) {
-        DateFormat.getDateTimeInstance(Calendar.getInstance(locale), dateStyle.icu, timeStyle.icu, locale)
-    }.apply { timeZone = zone }
+    cached(FormatterKey.DateTime(locale, dateStyle, timeStyle, zoneId)) {
+        val zone = TimeZone.getTimeZone(zoneId)
+        DateFormat.getDateTimeInstance(Calendar.getInstance(zone, locale), dateStyle.icu, timeStyle.icu, locale)
+            .apply { timeZone = zone }
+    }
 
 /** The device's zone, or the value's own offset when the field ignores time zones or the id is unknown. */
-private fun displayZone(
+private fun displayZoneId(
     ignoresTimeZone: Boolean,
     timeZoneId: String,
     offset: ZoneOffset,
-): TimeZone {
-    val device = if (ignoresTimeZone) null else TimeZone.getTimeZone(timeZoneId)
-    return device?.takeUnless { it.id == TimeZone.UNKNOWN_ZONE_ID }
-        ?: TimeZone.getTimeZone(if (offset == ZoneOffset.UTC) "GMT" else "GMT${offset.id}")
+): String {
+    val known = !ignoresTimeZone &&
+        cached(FormatterKey.KnownZone(timeZoneId)) { TimeZone.getTimeZone(timeZoneId).id != TimeZone.UNKNOWN_ZONE_ID }
+    return when {
+        known -> timeZoneId
+        offset == ZoneOffset.UTC -> "GMT"
+        else -> "GMT${offset.id}"
+    }
 }
 
-/** "Today", "Tomorrow" and the like, counted in [zone] and the locale's calendar; null past the locale's words. */
+/** "Today", "Tomorrow" and the like, counted in [zoned]'s zone and calendar; null past the locale's words. */
 private fun relativeDayName(
     time: Date,
-    zone: TimeZone,
+    zoned: Calendar,
     nowEpochMillis: Long,
     locale: ULocale,
 ): String? {
-    val calendar = Calendar.getInstance(zone, locale)
+    val calendar = zoned.clone() as Calendar
     calendar.time = time
     val day = calendar.get(Calendar.JULIAN_DAY)
     calendar.timeInMillis = nowEpochMillis
@@ -167,7 +175,14 @@ private fun <T : Any> cached(
 ): T = FORMATTERS.get().getOrPut(key, build) as T
 
 private sealed interface FormatterKey {
-    data class DateTime(val locale: ULocale, val dateStyle: DateStyle, val timeStyle: DateStyle) : FormatterKey
+    data class DateTime(
+        val locale: ULocale,
+        val dateStyle: DateStyle,
+        val timeStyle: DateStyle,
+        val zoneId: String,
+    ) : FormatterKey
+
+    data class KnownZone(val id: String) : FormatterKey
 
     data class Glue(val locale: ULocale) : FormatterKey
 
