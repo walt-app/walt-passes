@@ -29,11 +29,11 @@ stays: `onPassRendered(type, band)` fires regardless of the boolean, and the ban
 derived from the status the host passes. The host states the band in words on the same
 screen, since pass artwork can depict a chip or mark. Once the kernel publishes its
 words, the host draws them and never maps the status to words of its own; until then it
-uses the concession's interim words, in view. On a stored pass's detail surface,
+uses the threat model's interim words, in view. On a stored pass's detail surface,
 `docs/SCANNABLE_CARD_THREAT_MODEL.md`'s signature status concession sets the words and
 the host's bounds, and lets the kernel's words sit in a collapsed Details section; on
 an import surface they show without interaction. On a stored pass's detail surface a
-host never sets the boolean, or picks the surface that shows the pass, by status, and
+host never sets the boolean, or picks the surface that shows the pass, by status; and
 it routes no pass by status to a save path that states none. A host that opts out
 without stating the band breaks the contract.
 `ComposableSurfaceLockTest.passFrontHasExactlyNineUserVisibleParameters` forces a

@@ -451,16 +451,17 @@ sits folded away: nothing in view tells it from a signed original. Supplied text
 print the row's exact words in host type as well: inside Details, in rows whose label
 the pass supplies and in rows the host labels but the pass fills, such as the
 organisation's name; and in view, in ADR 0007's Name row, whose user label a wallet
-file's sender can set, framed there as the user's own name. A pass added through a
-confirm that shows no face, singly or in bulk (a bundle, or a wallet file whose content
-is a sender's), or with no confirm at all, need never show its status in view. A
-replacement is quieter still: an import can replace a stored pass and its status
-(`SECURITY.md`, Known residuals), and the replaced item keeps its place in the list and
-its user label, so an unsigned file that copies an `AppleVerified` pass's face changes
-nothing in view, and a user who checked the original once has no reason to look again.
-Bound (g) below tells the user, but after the save, when the original, its archive and
-its images are already gone, and not at all for a replacement at the same status, such
-as one `AppleVerified` file over another (`AppleVerified` carries no identity).
+file's sender can set, framed there as the user's own name, in any other host row the
+pass fills, and on a face the host draws itself. A pass added through a confirm that
+shows no face, singly or in bulk (a bundle, or a wallet file whose content is a
+sender's), or with no confirm at all, need never show its status in view. A replacement
+is quieter still: an import can replace a stored pass and its status (`SECURITY.md`,
+Known residuals), and the replaced item keeps its place in the list and its user label,
+so an unsigned file that copies an `AppleVerified` pass's face changes nothing in view,
+and a user who checked the original once has no reason to look again. Bound (g) below
+tells the user, but after the save, when the original, its archive and its images are
+already gone, and not at all for a replacement at the same status, such as one
+`AppleVerified` file over another (`AppleVerified` carries no identity).
 
 **Why it is bounded.**
 
@@ -518,8 +519,9 @@ row shows in view or folded:
     status: no tick, shield, seal, chip or word of approval, and it draws no pass image
     on the surface outside the face. Supplied text it shows is the residual above, and
     the notice in (g) is not part of the detail surface;
-(e) every row whose label the pass supplies (its fields and back fields) sits apart
-    under a host heading, in Details or in view, and never above the row.
+(e) every row outside the face whose label the pass supplies (its fields and back
+    fields) sits apart under a host heading, in Details or in view, and never above the
+    row.
 
 It folds the row into Details only where the surface draws `PassFront` with the badge
 off and the kernel's words have shipped, and then it also holds (f) and (g):
@@ -545,7 +547,7 @@ An import surface, a confirm that shows the face of a pass about to be saved, is
 covered. One that shows no badge states the status in words on the same screen, without
 interaction, under ADR 0003 D5: the words in the table above once the kernel ships them,
 and until then the interim words. A host never routes a pass, by its status, to a save
-path that states no status.
+path that does not state the status in words without interaction.
 
 Dropping a bound amends this document. The kernel cannot see the host's chrome, so the
 host is expected to pin the bounds with its own tests:
@@ -563,8 +565,9 @@ host is expected to pin the bounds with its own tests:
   opens or closes Details;
 - with Details open, one pass file at any two statuses differs only in the row's words;
 - a pass whose field labels, field values, description and organisation name, and a user
-  label, carry each of the four strings leaves the host's row where (f) puts it, with
-  the pass's own rows under the host heading wherever they show, at every status;
+  label, carry each of the four strings leaves the host's row where (e) and (f) put it,
+  with the pass's own rows under the host heading wherever they show and never above the
+  row, at every status;
 - each path that saves a pass, a restore included, shows a replacement at another status
   without interaction, in a notice kept until dismissed, one listing per bundle or
   restore, naming the pass by the original's shown name and user label, bidi-isolated,
@@ -573,7 +576,9 @@ host is expected to pin the bounds with its own tests:
 - nothing the host writes in its chrome on the surface outside the row carries a
   verified mark or verified wording, and no pass image draws there outside the face;
 - an import surface that shows no badge states the status in words without interaction:
-  the kernel's once they ship, the interim words until then.
+  the kernel's once they ship, the interim words until then;
+- for each status, an import reaches the same save path, or one that states the status
+  in words without interaction.
 
 **C3. Input hygiene at the create boundary.** `passes-core` validates
 `ScannableCardCreateInput` for per-format length caps (Code128 ~80 chars, EAN-13 / UPC-A
@@ -696,9 +701,10 @@ The kernel draws no list and no provenance caption. At list scale the distinctio
 the consumer list concession, where pass tiles admit issuer artwork and colour and
 document tiles a document's stored thumbnail; on the
 detail surface it is the host's "Pass type" row, which may sit collapsed. A pkpass's
-signature status may sit collapsed there too (signature status concession), so a
-phishing pass's `Unsigned` can sit folded on the surface. Between classes, the load
-sits almost entirely on C1's list-level distinction, which is accepted deliberately.
+signature status may sit collapsed there too once the kernel's words ship (signature
+status concession), so a phishing pass's `Unsigned` can sit folded on the surface.
+Between classes, the load sits almost entirely on C1's list-level distinction, which is
+accepted deliberately.
 
 **Status.** Mitigated structurally in the data model, and by the consumer on its
 surfaces. The C1 list-level distinction carries the load: a class
