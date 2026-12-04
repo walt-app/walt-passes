@@ -26,15 +26,16 @@ enforce.
 `PassFront.showSignatureBadge` (default `true`) is a presentation opt-out for a host
 that states the band itself, beside the face or in its Details section. Its telemetry
 stays: `onPassRendered(type, band)` fires regardless of the boolean, and the band is
-derived from the status the host passes. The host states the band in words on the
-same screen, since pass artwork can depict a chip or mark. Once the kernel publishes
-its words, the host draws them and never maps the status to words of its own; until
-then it uses distinct words of its own, in view, in which only `AppleVerified` reads
-as verified and none says who signed. On a stored pass's detail surface, `docs/SCANNABLE_CARD_THREAT_MODEL.md`'s signature status
-concession sets the words and the host's bounds, and lets the kernel's words sit in a
-collapsed Details section; on an import surface they show without interaction. A host
-never sets the boolean by status. A host that opts out without stating the band breaks
-the contract.
+derived from the status the host passes. The host states the band in words on the same
+screen, since pass artwork can depict a chip or mark. Once the kernel publishes its
+words, the host draws them and never maps the status to words of its own; until then it
+uses distinct words of its own, in view, in which `AppleVerified` alone reads as
+verified and none says who signed. On a stored pass's detail surface,
+`docs/SCANNABLE_CARD_THREAT_MODEL.md`'s signature status concession sets the words and
+the host's bounds, and lets the kernel's words sit in a collapsed Details section; on
+an import surface they show without interaction. On a stored pass's detail surface a
+host never sets the boolean, or picks the surface, by status. A host that opts out
+without stating the band breaks the contract.
 `ComposableSurfaceLockTest.passFrontHasExactlyNineUserVisibleParameters` forces a
 reviewer conversation if anyone adds a further suppression parameter.
 

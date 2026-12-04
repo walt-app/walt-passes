@@ -30,7 +30,8 @@ public interface PassRepository {
     /**
      * Insert a parsed pass, or replace an existing row whose
      * `(type, serial_number, organization_name)` identity matches. Returns the assigned
-     * [PassRecordId] in [StorageResult.Success.value].
+     * [PassRecordId] in [StorageResult.Success.value]: on a replacement, the replaced
+     * row's own id. Ids are never reused, so a host can tell a replacement from it.
      *
      * [archiveBytes] is the ORIGINAL `.pkpass` archive [pass] was parsed from, retained
      * verbatim in the `pass_archives` sidecar for [loadArchiveBytes]. Stored as a copy and
