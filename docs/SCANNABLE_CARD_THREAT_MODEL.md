@@ -308,10 +308,10 @@ colour is exclusive to a signed pass.
    surface the only status-keyed colour is the `PassFront` pill's, which renders on a
    pkpass alone and comes from the status (ADR 0003 D2), never from an item colour. It
    stays on the pill.
-2. **Signature status is stated in words, on the detail surface only.** On
-   `PassFront`'s badge or in the host's row (signature status concession below), which
-   may sit in a collapsed Details section. Text, not chrome, so a colour
-   choice cannot imitate it, and no colour stands in for it while it is folded.
+2. **Signature status is stated in words, off the list.** On `PassFront`'s badge, on an
+   import confirm, or in the host's row on the detail surface (signature status
+   concession below), which may sit in a collapsed Details section. Text, not chrome,
+   so a colour choice cannot imitate it, and no colour stands in for it while folded.
 3. **No item colour attests a provenance.** A class colour is a default the user can
    override, so a recoloured PDF is a preference, not a spoof. An issuer colour may
    suggest an issuer, but any pass file can declare it, so an unsigned pass can wear the
@@ -437,8 +437,8 @@ takes the status and the locale. It owns every translation, falls back to the wo
 above for a locale it does not cover, and keeps the four distinct in each. Once it
 ships, the host draws what it returns and never maps a status to words of its own.
 Until then, a host states each status in view, never folded, in distinct words of its
-own that say nothing of who signed, held to bounds (a) to (d) below with its words in
-place of the kernel's.
+own in which only `AppleVerified` reads as verified and none says who signed, held to
+bounds (a) to (d) below with its words in place of the kernel's.
 
 **What the placement gives up.** With the badge off and Details collapsed, a user who
 never opens Details meets no signature status on the detail surface, and the list
@@ -446,33 +446,36 @@ carries none either (condition 1). The control that opens Details may sit a scro
 below the face. The face is issuer content and, once `PassFront` draws pass images (ADR
 0003, face amendment), carries the issuer's full artwork. An unsigned pass can then
 depict a seal, a pill reading "Verified" or verified wording at detail scale while its
-status sits folded away: nothing in view tells it from a signed original. Pass text
-can print the row's words inside Details too: in rows whose label the pass supplies,
-in rows the host labels but the pass fills, such as the organisation's name, and in a
-user label a wallet file's sender set. A pass added in bulk, from a bundle or a wallet
-file whose content is a sender's, need never show its status in view. A replacement is
-quieter still: an import can replace a stored pass and its status (`SECURITY.md`, Known
-residuals), and the replaced item keeps its place in the list and its user label, so
-an unsigned file that copies an `AppleVerified` pass's face changes nothing in view,
-and a user who checked the original once has no reason to look again. Bound (f) below
-covers that case.
+status sits folded away: nothing in view tells it from a signed original. Supplied
+text can print the row's exact words in host type as well: inside Details, in rows
+whose label the pass supplies and in rows the host labels but the pass fills, such as
+the organisation's name; and in view, in ADR 0007's Name row, whose user label a wallet
+file's sender can set, framed there as the user's own name. A pass added in bulk, from
+a bundle or a wallet file whose content is a sender's, through a confirm that shows no
+face, need never show its status in view. A replacement is quieter still: an import
+can replace a stored pass and its status (`SECURITY.md`, Known residuals), and the
+replaced item keeps its place in the list and its user label, so an unsigned file that
+copies an `AppleVerified` pass's face changes nothing in view, and a user who checked
+the original once has no reason to look again. Bound (f) below tells the user, but
+after the save, when the original, its archive and its images are already gone.
 
 **Why it is bounded.**
 
-- Held to bound (b) below, no host softens a status, merges two or adds one. The status
-  the words state is the one the host stored for the pass, a host obligation
-  (`passes-ui/TRUST_CLAIMS.md` section 1).
+- Once the words are the kernel's, bound (b) below keeps a host from softening a
+  status, merging two or adding one. The status they state is the one the host stored
+  for the pass, a host obligation (`passes-ui/TRUST_CLAIMS.md` section 1).
 - Held to (c), nothing else on the surface varies with the status. `PassFront` draws one
   pass file's face the same at every status (ADR 0003, face amendment), so with Details
   closed a signed pass and an unsigned copy of it show and speak the same surface, and
   no host verified mark exists there for artwork to copy.
 - The row is the host's. It sits in host chrome, and `PassFront` clips every issuer
   pixel to its own shape, so issuer text and artwork cannot suppress, restyle, cover or
-  move the row. Pass text can print its words lower in Details; held to (e), none of it
-  sits above the row, and rows whose label the pass supplies sit apart under a host
-  heading.
+  move the row. Supplied text can print its words lower in Details; held to (e), none
+  of it sits above the row within Details, and rows whose label the pass supplies sit
+  apart under a host heading.
 - It is in one labelled place: the same row in the same section on every pkpass detail
-  surface, reached by scrolling the surface and one tap. A user who has looked once
+  surface, reached by scrolling the surface and one tap. The bounds keep the row's words
+  and place true once Details is opened; they do nothing for a user who never opens it. A user who has looked once
   knows where to look.
 
 Opening Details, or adding a note in view, for some statuses only was weighed and left
@@ -481,10 +484,11 @@ the one signal this document grants a status. A host that wants the status in vi
 shows the row in view at every status.
 
 **Accepted residual risk.** A user who never opens Details meets no status on the
-detail surface. They can take an unsigned pass's depicted seal, or verified wording in
-its text, for the app's statement, and a TalkBack user hears that text and no status.
-With the status folded, nothing in view tells a counterfeit from the original on the
-detail surface. This is user deception, accepted on its own terms. The signature status
+detail surface. They can take an unsigned pass's depicted seal, verified wording in its
+text, or a sender's user label in the Name row for the app's statement, and a TalkBack
+user hears that text and no status. With the status folded, nothing in view tells a
+counterfeit from the original on the detail surface, and a replacement is told only
+once the original is gone. This is user deception, accepted on its own terms. The signature status
 is shown for display and gates nothing: unsigned passes import and draw the same face
 by design (`SECURITY.md`). A link, phone number or email the user taps in the pass
 opens only through a confirmation sheet that shows the target verbatim (the host's
@@ -513,35 +517,46 @@ row shows in view or folded:
 It folds the row into Details only where the surface draws `PassFront` with the badge
 off and the kernel's words have shipped, and then it also holds (e) and (f):
 
-(e) the row comes directly after "Pass type", ahead of every row that carries text the
-    pass or a user supplied, and every row whose label the pass supplies (its fields
-    and back fields) sits apart under a host heading;
+(e) within Details, the row comes first, after a "Pass type" row where the host shows
+    one, ahead of every row that carries text the pass or a user supplied, and every
+    row whose label the pass supplies (its fields and back fields) sits apart under a
+    host heading;
 (f) when a save replaces a stored pass at another status, on every path that saves a
     pass (a single file, a bundle and a wallet-file restore included), it says so in
     words without interaction, naming the pass and both statuses in the kernel's
-    words, one listing for a bundle or a restore. It tells a replacement from what
-    the kernel's save returns (today the id of the stored pass it replaced), never by
-    a match of its own. Once the kernel reports a replacement before the save writes,
-    the notice comes first and the save waits for the user's confirmation.
+    words, in a notice that stays until the user dismisses it, one listing for a
+    bundle or a restore. The kernel's save decides whether the notice shows: the save
+    returns the id of the stored pass it replaced, so the host reads the stored passes
+    just before it, finds the returned id among them and takes the earlier status from
+    there (ids are never reused). A host may also warn before the save from a match
+    of its own, but that warning never stands in for the notice. Once the kernel
+    reports a replacement before the save writes, the notice comes first and the save
+    waits for the user's confirmation.
 
-An import surface is not covered: one that shows no badge states the status in words
-on the same screen, without interaction (ADR 0003, face amendment, Consequences).
+An import surface, a confirm that shows the face of a pass about to be saved, is not
+covered. One that shows no badge states the status in words on the same screen,
+without interaction, under ADR 0003 D5: the words in the table above once the kernel
+ships them, and until then the interim words.
 Dropping a bound amends this document. The kernel cannot see the host's chrome, so the
 host is expected to pin the bounds with its own tests:
 
 - for each `SignatureStatus`, the row shows its words, whole, as one spoken node, with
   no mark of approval in or beside it;
+- until the kernel's words ship, the row shows in view at every status, in four
+  distinct strings, only `AppleVerified`'s reading as verified and none naming a
+  signer;
 - every pkpass detail surface renders the row in the same place, for every pass style,
   current, expired and voided, and a folded row's control sits on the surface;
 - one pass file renders the same initial surface and the same semantics at every
   status, apart from the row's words where it shows in view, and nothing but the
   user's action opens or closes Details;
 - with Details open, one pass file at any two statuses differs only in the row's words;
-- a pass whose field labels, field values and description carry each of the four
-  strings leaves the host's row directly after "Pass type", with the pass's own rows
-  under the host heading, at every status;
-- each path that saves a pass, a restore included, states a changed status in words
-  without interaction, from the kernel's save result;
+- a pass whose field labels, field values, description and organisation name, and a
+  user label, carry each of the four strings leaves the host's row first in Details,
+  with the pass's own rows under the host heading, at every status;
+- each path that saves a pass, a restore included, shows a replacement at another
+  status in a notice naming the pass and both statuses, kept until dismissed, one
+  listing per bundle or restore, decided by the id the save returns;
 - no host chrome on the surface outside the row carries a verified mark or verified
   wording;
 - an import surface that shows no badge states the status in words without
