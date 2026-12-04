@@ -12,9 +12,9 @@ import `is`.walt.passes.ui.internal.formatStyledValue
  * it with the same arguments, so its rows print what the face prints.
  *
  * - The date keys of [FieldValueStyle] apply to an ISO 8601 date-time with an offset, such as `2026-12-04T19:30-05:00`.
- *   A date alone, or a time with no offset, stays as the file states it.
+ *   A date alone, or a time with no offset, is not formatted.
  * - The number keys apply to a value written as a JSON number, quoted or not. `currencyCode` wins over `numberStyle`.
- *   A number past 34 digits either side of the point stays as stated.
+ *   A number past 34 digits either side of the point is not formatted.
  * - A value no key formats is looked up in [strings], as [lookupOrSelf] does. A formatted value is not.
  *
  * Formatting is Android's ICU, the library behind PassKit's own formatters, so the words follow [locale] and the
