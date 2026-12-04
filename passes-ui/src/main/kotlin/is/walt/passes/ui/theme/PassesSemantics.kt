@@ -32,13 +32,8 @@ public data class SignatureBadgeColors(
 )
 
 /**
- * Visual treatment of the "Expired" overlay. The overlay is non-suppressible — see
- * ADR 0003 D5 — so its style is fixed by the host theme rather than per-pass.
- *
- * [scrimAlpha] is the alpha (0..255) of the scrim that dims the front of an expired
- * pass. The scrim's RGB is the host's `MaterialTheme.colorScheme.scrim`; only the
- * alpha is contract-controlled here so a host can dial the badge up or down without
- * forking the rendering code.
+ * The expired / voided overlay's pill and scrim, set by the host and never by the pass (ADR 0003 D2, D4).
+ * [scrimAlpha] (0..255) is the strength of the scrim, which is black in every theme.
  */
 public data class ExpiredBadgeStyle(
     public val pillBackground: ArgbColor,

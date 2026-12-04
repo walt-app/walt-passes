@@ -19,12 +19,8 @@ import `is`.walt.passes.ui.theme.LocalPassesSemantics
 import `is`.walt.passes.ui.theme.toComposeColor
 
 /**
- * Renders the non-suppressible expired/voided overlay over the parent. [state] is the
- * outcome of [ExpiredOverlayState.from]; [ExpiredOverlayState.None] renders nothing.
- *
- * The composable has no `enabled` parameter and no caller-supplied flag that would
- * hide the overlay — see ADR 0003 D5. A pass whose validity window has closed cannot
- * present as valid through any path in this API.
+ * The expired / voided scrim and pill for [state], over the parent; [ExpiredOverlayState.None] draws nothing.
+ * No parameter hides it; on `PassFront` the one host opt-out is `showExpiredOverlay` (ADR 0003 D5).
  */
 @Composable
 public fun ExpiredOverlay(

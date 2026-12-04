@@ -52,12 +52,13 @@ fails fast.
 /**
  * Renders the front of a pass. Layout switches on `pass.type`:
  *
- * - BoardingPass: header / primary "from / to" prominence / secondary / auxiliary, plus
- *   the barcode at the bottom.
- * - EventTicket: header / primary / secondary, with the strip image (if any) above
- *   primary fields.
+ * - BoardingPass: header / primary "from / to" prominence / secondary / auxiliary.
+ * - EventTicket: header / primary / secondary.
  * - Coupon, StoreCard, Generic: header / primary / secondary / auxiliary with no
  *   special prominence.
+ *
+ * Every style ends in the barcode, when the pass has one. No style draws pass images
+ * yet; ADR 0003's face amendment sets how the face will draw them.
  *
  * The pass's own [Pass.colors] override the host's MaterialTheme.colorScheme for the
  * pass surface only; chrome around the pass (the bottom sheet, the wallet list
@@ -257,10 +258,9 @@ public object BarcodeCreateConfirmTestTags {
 
 ```kotlin
 /**
- * Renders the non-suppressible expired/voided overlay. [state] is computed via
- * [ExpiredOverlayState.from]; if the host wants to "hide the badge" the only way is
- * to deliberately not call [PassFront] for that pass. The badge composable itself
- * has no `enabled` parameter.
+ * Renders the expired/voided scrim and pill for [state], from [ExpiredOverlayState.from].
+ * It has no `enabled` parameter; on [PassFront] the one host opt-out is
+ * `showExpiredOverlay` (ADR 0003 D5).
  */
 @Composable
 public fun ExpiredOverlay(
@@ -310,7 +310,8 @@ security-policy edit, not a refactor:
    future host author "forgets" to wire confirmation sheets.
 2. `ExpiredOverlay` has no `enabled` / `suppress` parameter. On `PassFront` the state
    comes only from `ExpiredOverlayState.from`; `showExpiredOverlay = false` is the
-   single bounded host opt-out (ADR 0003 D5, TRUST_CLAIMS section 5).
+   single bounded host opt-out (ADR 0003 D5, TRUST_CLAIMS section 5), and the state
+   assumes the current time as `nowEpochMillis` (`SECURITY.md`, the app's controls).
 3. The signature badge has no suppress parameter other than
    `PassFront.showSignatureBadge`, the single bounded host opt-out;
    `onPassRendered(type, band)` fires either way and the color comes from

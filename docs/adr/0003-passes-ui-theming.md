@@ -67,8 +67,11 @@ deliberately omit the parameters that would let a caller suppress them:
 
 - `PassFront` does not accept `expiredOverlay: ExpiredOverlayState`. The state
   is computed inside the composable from `Pass.expirationDate`, `Pass.voided`,
-  and a `nowEpochMillis` parameter. There is no API path that lets a host
-  display an expired pass as not-expired.
+  and a `nowEpochMillis` parameter, which the host must set to the current time
+  (`SECURITY.md`, the app's controls). It stays a parameter so tests and previews
+  can fix the instant, and the kernel cannot tell a fixed instant from a stale one.
+  Apart from that clock and the bounded opt-in below, there is no API path that
+  lets a host display an expired pass as not-expired.
 - `B3UrlConfirmSheet`, `PhoneConfirmSheet`, `EmailConfirmSheet` do not accept a
   `skipConfirmation: Boolean` shortcut. The host's outbound `Intent` fires
   inside `onConfirm`, which the user's tap is the only thing that calls.
@@ -191,3 +194,99 @@ A list that draws one pass image per row ran every image through a fresh decode 
 The shape follows `PdfThumbnailCache` in `passes-document-ui`: the cache is the host's to scope and size, while every decode and every limit stays in the kernel. A cache inside `BoundedImage` alone would keep issuer pixels for the life of the process with no budget or clear the host controls. Handing the host a bitmap or painter to cache would let decoded pixels reach whatever the host draws with them. A kernel pass tile could own the cache later; it would still need one at list scope, so nothing here waits on it.
 
 Trade-offs. Image bytes and decoded pixels stay in memory while cached, also after their pass is deleted, so a host that keeps a cache clears it after the composition that drops a deleted pass's row (an app-held control in `SECURITY.md`); nothing is written to disk. The key is the content of the bytes, so each entry into composition hashes them once on the main thread, and a hit through another `ImageBytes` instance compares them there too. Rows that miss together each decode, and all but the first result are dropped. A refusal is not retried while cached, `Other` included. Two images decoding at once is a cap, not a queue order: a long decode delays the rows behind it.
+
+## Amendment to D1, D2, D4 and D5: `PassFront` draws the issuer's face
+
+`PassFront` has drawn a pass's colours and text with no images, one layout shared by coupon, store card and generic, and a black scrim over an expired or voided pass. A host detail screen that shows a pass as its issuer laid it out needs the images, a layout per style, the code on a white panel and an expired state that leaves the face readable. This amendment sets the policy ahead of the code. Each part lands with its own change, and until it does, `TRUST_CLAIMS.md`, `COMPOSABLE_SIGNATURES.md` and `SECURITY.md` describe what ships. The change that brings the images also rewrites what those, `BoundedImage`'s documentation and D6's `onImageDecodeRejected` text say about the one path from image bytes to pixels, and adds the badge-off duties under "Residual risk" and "Consequences" below to `SECURITY.md`'s list of the app's controls. For a face that draws images, those duties govern D5's `showSignatureBadge` opt-in until that opt-in's own text is rewritten: a sibling chip discloses the band only when it states it in words.
+
+Out of scope: `attributedValue` markup (a field value stays plain text, and its links go through `FieldLinkScanner` and the confirmation sheets), and any change to the source ceiling or the decoder.
+
+### What the face reads that `passes-core` does not yet give
+
+`Pass` carries no `logoText`, no `transitType`, no localized images and no value styles, and nothing picks an image variant by density. Each is a `passes-core` change before the face can draw it:
+
+- `logoText` and `transitType` are parser additions under ADR 0001's caps: `logoText` at the cap for names, drawn bidi-isolated like every issuer string on the face; an unknown `transitType` reads as a generic one.
+- The density pick is a new helper over the role variants the parser already keeps.
+- Localized images are new issuer input. They need an ADR 0001 amendment that holds them to the same PNG test, pixel cap and per-archive caps as top-level images, and an ADR 0002 amendment for storing them, since `pass_images` is keyed by role alone. Until both land, the face draws the top-level images.
+- Value formatting (date, time, number and currency styles) is a model change too. Until it lands, the face draws values as the pass states them.
+
+### Images
+
+`PassFront` draws pass images itself, through the decode `BoundedImage` uses and no other.
+
+- **One decode.** Every image goes through `passes-core`'s `PngDecoder` by the same function, `PassImageCache` and two-at-once cap as `BoundedImage`, under the limits of `TRUST_CLAIMS.md` section 6, unchanged: PNG only, the picture chunks only, the 4096 x 4096 source ceiling, and an output inside its bounds. The bounds come from the slot the image fills at the screen's density, never above `ImageRenderBounds.Default`.
+- **Roles per style.** The face draws the roles PassKit's front layout gives each style: the logo on every style, the footer on a boarding pass, the strip on a coupon, a store card and an event ticket, the thumbnail on a generic pass, and on an event ticket with no strip, the background and the thumbnail. The icon, which PassKit shows only off the pass, takes the logo's slot when the pass has no logo or its logo is refused. With neither, the slot shows a letter tile: the first grapheme of the signed `organizationName` after `pass.strings`, skipping whitespace and format characters, in the face's ink on its ground, never a colour derived from the name (`SCANNABLE_CARD_THREAT_MODEL.md`, colour concession). A role the style does not draw is never decoded. Each role draws one image, the variant the density pick chooses.
+- **An internal drawing path.** The face draws its images through an internal composable in `passes-ui` over the same decode, not a second public overload of `BoundedImage`, which D5 forbids. `BoundedImage`'s locked parameters take no colour filter, which the wash's desaturation needs, and reach a cropped fill only by oversizing and clipping their frame. A strip fills its slot's width and a background fills the face, cropped and never stretched. Crop, alignment and desaturation apply when the decoded bitmap is drawn, so the cache still holds only what the decode produced or refused.
+- **Blur on decoded pixels.** The background is blurred after the decode, with no other decoder: it decodes at bounds well under its slot and is drawn scaled up with filtering, which softens it at every API level the kernel supports, and from API 31 a platform render effect may blur the drawn pixels further. Neither reads image bytes.
+- **Clipped.** Every image is clipped to its slot, and the face's shape clips everything the face draws, so no pixel from a pass image, or derived from one, reaches outside `PassFront`.
+- **The same for every signature status.** Which images draw, and how, depends on the pass file, the locale, the screen's density and the pass's expired state alone (the wash, below). None is shown, withheld, chosen or varied by signature status, verification outcome or signing identity (addendum above). No parameter turns images off, since a host could set it by status. The one parameter that changes them is `showExpiredOverlay`, which on an expired or voided pass draws the unwashed face; a host never sets it by signature status (D5's bounded opt-in).
+- **A refusal draws nothing in its place.** Apart from the logo's fallback above, a refused image leaves its slot empty at the size the layout gives it, so nothing else on the face moves, and it reports to `onImageDecodeRejected` as `BoundedImage` does.
+- **Silent to TalkBack.** The face's images carry no content description; the face speaks its text.
+
+### What issuer content cannot take
+
+The face is the issuer's: its colours, text and images can depict anything, a badge, a seal, a code or host chrome included. Four things on it are the kernel's:
+
+- the signature badge, when shown, in `PassesSemantics.signatureBadge` colours;
+- the line with the signed `organizationName` (next section), in the pass's label colour on the pass's ground, or the wash's on a washed face;
+- the expired or voided label, in the host's wash colours (the wash, below);
+- the code panel: the barcode on a literally white panel, with its `altText` under it inside the panel in a dark ink the kernel fixes, never a pass colour, at `BarcodeView`'s minimum sizes.
+
+Each has a slot of its own that no image shares, and no issuer text displaces or covers it. No image is drawn over any of them; the event ticket's background lies under the whole face, them included, and the code panel is opaque. Every issuer string the face draws is wrapped in bidi isolates, so none reorders the text around it.
+
+Residual risk.
+
+- Issuer artwork can depict any of the four elsewhere on the face: a logo beside the real badge can show a second pill reading "Verified", a strip a stamp reading "valid", a thumbnail a code. Issuer text can do the same in words, `altText` inside the white panel included. What bounds it is position, as on a pass tile (`SCANNABLE_CARD_THREAT_MODEL.md`, consumer list concession): the real ones sit where the kernel puts them, and the pkpass detail surface states the signature status in words.
+- When the host turns the badge off (D5's bounded opt-in), nothing on the face contradicts artwork that copies it, or copies a host chip. The bound is then the host's own statement of the band outside the face, on the same screen, and only words make one: artwork can depict a chip.
+- The name line is in the issuer's colours, so an issuer can make its own name hard to read. That gains it nothing: `organizationName` is whatever the pass file says (`SECURITY.md`, Known residuals), and an issuer that wants to mislead can write a misleading name in plain sight.
+
+### The signed name on the face (ADR 0007)
+
+The face always draws the signed `organizationName`, after `pass.strings`, in text through `PassIdentityBlock`, in the host's regular typography. It has a line of its own, so no image, `logoText`, header field or badge displaces, covers or narrows it. When `logoText` equals it under ADR 0007 D5's comparison and no `userLabel` is passed, the face draws the name once, on that line. A logo, an icon or a letter tile never stands in for it.
+
+`userLabel` keeps its meaning: when it is non-null, the face shows the label as its primary line with the signed name under it (ADR 0007 D6). A host that shows the label in a row of its own on the same surface passes `null`, so the label shows once and the face still carries the signed name; ADR 0007's amendment sets when that row is allowed.
+
+### Expired and voided: a wash replaces the scrim
+
+On `PassFront`, an expired or voided pass is washed instead of scrimmed.
+
+- The face's ground and ink take two new `PassesSemantics.expiredBadge` slots, the wash ground and the wash ink. They are required, with no default, for D3's reason, and must be opaque and at least 4.5:1 apart: `ExpiredBadgeStyle` refuses a pair that is not when it is constructed.
+- The pass's colours are not drawn, and neither is the background image. Every other image is drawn desaturated in its slot.
+- The first header field gives its slot to a kernel label: "Expired" with the date of `expirationDate` in the face's locale, or "Voided" alone, since the format gives a void no date. A pass with no header field gets the label in the header's end slot. The label lies over no image; no logo, `logoText` or header field displaces, covers or shortens it, and TalkBack reads it as part of the header.
+- The code stays on its white panel, undimmed.
+- The state comes from `ExpiredOverlayState.from(pass, nowEpochMillis)` inside `PassFront`, as D5 has it: voided wins over the date, and an expiry equal to now counts. Apart from the clock, no parameter displays another state. The clock is the host's: `nowEpochMillis` must be the current time, its default, and a host that passes an earlier one shows an expired pass as current (D5; `SECURITY.md`, the app's controls).
+- `showExpiredOverlay = false` keeps its meaning: no wash and no label, for a host whose own chrome discloses the state (D5's bounded opt-in). A host sets it by how its own surface discloses expiry, never by signature status.
+
+What this gives up. The scrim dimmed the whole face, the code included, and centred a pill in colours of its own. The wash dims nothing and its label is header-sized. Every string on a washed face takes the same wash ink, so only its slot and its words set the label apart from an issuer header field reading, say, "Valid through 2030". An issuer design in greys looks much the same washed as not, so there the label alone carries the state. The first header field's value is hidden while the pass is washed. It holds because the label is the kernel's, in a slot issuer content cannot take, and because the wash replaces every issuer colour, so none survives to make an expired pass read as current. The code scans as it does on a current face.
+
+The standalone `ExpiredOverlay` keeps its shape and has no switch that hides it, though it draws whatever state its caller passes (on `PassFront` the state comes only from `from`): a scrim at the host's `scrimAlpha`, black in every theme so that no theme colour turns the dim into a tint, and the pill, which gains the date the wash label shows.
+
+### Display face (D1)
+
+The host's display face has limited glyph coverage, and `MaterialTheme.typography` has no slot for a face plus what it covers. Drawn glyph by glyph, it would mix faces inside a word, where a fallback glyph can pass for part of the name. This is an added slot, as D2's are, not the parallel contract D1 rejected: the host's colours and type scale stay the only source for everything else.
+
+- **Where.** `PassesTheme` takes an optional display face beside `PassesSemantics`: a text style and a predicate saying which code points it draws. The face takes the style's font family, weight and letter spacing and nothing else; size, colour and every other attribute stay the face's own. It is not a `PassesSemantics` slot, since it holds Compose and host code and D7 keeps `PassesSemantics` to plain values the JVM tests read. It is not a `PassFront` parameter, so every kernel surface that draws the face, `PassImportConfirm` included, takes it the same way. The default is none, and the face then draws as it does without the hook; no trust signal depends on it, so D3's fail-fast does not apply.
+- **Which strings.** `logoText` and primary field values, a primary over a strip included. Never the signed name's line or a user label above it, field labels, other values, the badge, the expired label, the code's `altText`, or any other kernel surface.
+- **Whole strings.** The face uses the display face for a string only when the predicate accepts every code point in it, and the regular style for the whole string otherwise. The check runs on the string as the face draws it, after `pass.strings` and value formatting and before the face wraps it in bidi isolates; line breaks are not checked. The predicate chooses a style, never which characters draw.
+
+### Parameter lock (D5)
+
+`PassFront` goes to ten user-visible parameters, adding `imageCache: PassImageCache? = null` after `showExpiredOverlay`. The cache holds what the face's decodes produced or refused, under section 6's rules, and nothing else: it cannot hand the face a bitmap, change a bound or the ceiling, choose a role, or set a band or an expiry state. Without it, the face decodes its images each time it enters composition. The display face comes through `PassesTheme`, which a lock test then pins, and the wash colours through `PassesSemantics`, so neither adds a `PassFront` parameter. "What is still forbidden" stands, and gains one entry: no parameter chooses which images draw, apart from `showExpiredOverlay` restoring the unwashed face of an expired or voided pass. `PassImportConfirm` keeps its seven parameters and draws `PassFront` with no cache.
+
+### Consequences
+
+- `PassImportConfirm` draws `PassFront`, so once the images land it shows a file's artwork before the user accepts it, an unsigned file's included, and that artwork can depict a verified affordance. On `PassImportConfirm` the caption in words bounds it. A host import surface that draws `PassFront` with the badge off must state the band in words on the same screen (residual risk above), and passes no list cache, so a declined file's bytes and pixels are not kept.
+- What runs before acceptance that did not is the decode above, with the platform's zlib inflating the image data and any kept colour profile, as it already inflates every archive entry at import (`SECURITY.md`, Known residuals).
+- A face draws at most three images, one of them the background at small bounds, and a refused logo adds the icon's decode. At most two decode at once.
+
+Tests each part brings:
+
+- the face's images decode through the shared function at bounds no larger than `ImageRenderBounds.Default`; a role the style does not draw is never decoded; the logo falls back to the icon, then the letter tile; a refused image moves nothing;
+- one pass file draws the same face at every signature status;
+- no public `passes-ui` function other than `BoundedImage` takes `ImageBytes`;
+- no image slot overlaps the badge, the name line, the expired label or the code panel; the panel is literally white and `altText` in its fixed ink; nothing the face draws leaves its shape;
+- every issuer string the face draws is bidi-isolated; the face's images carry no content description; the letter tile's colours are the face's at any `organizationName`;
+- the name line and `logoText` both show when they differ, and one line shows when they are equal;
+- the wash's pixels, and its label for expired, voided and an expiry equal to now, with only `showExpiredOverlay` removing them; `ExpiredBadgeStyle` refusing a wash pair under 4.5:1;
+- the display face for covered, uncovered, mixed and right-to-left strings, and never on the name line, the badge, the expired label or `altText`;
+- `ComposableSurfaceLockTest` at ten for `PassFront`, and a lock on `PassesTheme`'s parameters.

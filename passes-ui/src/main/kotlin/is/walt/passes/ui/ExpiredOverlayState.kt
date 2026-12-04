@@ -4,27 +4,15 @@ import `is`.walt.passes.core.Pass
 import `is`.walt.passes.core.PassInstant
 
 /**
- * The non-suppressible "this pass is expired" overlay state. Computed from a `Pass` at
- * render time. UI code cannot construct an `ExpiredOverlayState.None` for a pass that
- * meets the expired criteria — see [from] — so a host that wants to "hide the badge
- * for this one pass" has to deliberately bypass the API.
- *
- * The `voided` flag and `expirationDate` together capture both PKPASS expiry mechanisms:
- *
- * - **Voided** passes are passes the issuer marked invalid via the
- *   `voided: true` field in pass.json. The badge reads "Voided" and renders the same
- *   way as expired-by-date.
- * - **Expired** passes have `expirationDate < now`. The badge reads "Expired" with the
- *   localized expiration date below.
- *
- * If both apply, voided wins (the issuer's explicit invalidation supersedes the date).
+ * A pass's expired / voided state at the host's clock, computed by [from]; `PassFront` takes no state from its host
+ * (ADR 0003 D5). Voided wins over the date, and an expiry equal to now counts as expired.
  */
 public sealed interface ExpiredOverlayState {
 
     /** The pass is currently valid; no overlay is rendered. */
     public data object None : ExpiredOverlayState
 
-    /** The pass is past its `expirationDate`. */
+    /** The pass's `expirationDate` is at or before now. */
     public data class Expired(public val expiredAt: PassInstant) : ExpiredOverlayState
 
     /** The pass was marked `voided` by the issuer. */
