@@ -32,10 +32,13 @@ import `is`.walt.passes.core.SignatureStatus
 import `is`.walt.passes.core.TextAlignment
 import `is`.walt.passes.core.lookupOrSelf
 import `is`.walt.passes.core.resolveLocalizedStrings
+import `is`.walt.passes.ui.internal.FieldValueContext
+import `is`.walt.passes.ui.internal.LocalFieldValueContext
 import `is`.walt.passes.ui.internal.LocalLocalizedStrings
 import `is`.walt.passes.ui.internal.toBand
 import `is`.walt.passes.ui.theme.LocalPassesSemantics
 import `is`.walt.passes.ui.theme.toComposeColor
+import java.util.TimeZone
 
 /**
  * Renders the front of a pass. Layout switches on [Pass.type]:
@@ -111,7 +114,9 @@ public fun PassFront(
     val passForeground = pass.colors.foreground.toComposeOrDefault(MaterialTheme.colorScheme.onSurface)
     val passLabel = pass.colors.label.toComposeOrDefault(passForeground.copy(alpha = 0.7f))
 
-    CompositionLocalProvider(LocalLocalizedStrings provides strings) {
+    val fieldValues = FieldValueContext(locale, TimeZone.getDefault().id, nowEpochMillis)
+
+    CompositionLocalProvider(LocalLocalizedStrings provides strings, LocalFieldValueContext provides fieldValues) {
         Box(modifier = modifier) {
             PassFrontSurface(
                 pass = pass,
@@ -311,12 +316,13 @@ private fun FieldCell(
         TextAlignment.Center -> TextAlign.Center
         TextAlignment.Right -> TextAlign.End
     }
-    // wpass-38y: substitute label and value through the pass.strings table provided
-    // by the enclosing PassFront. Misses fall through to the raw text, so dynamic
-    // values (codes, dates, numbers) emerge unchanged.
+    // The label goes through pass.strings; the value prints as formatFieldValue gives a host.
     val strings = LocalLocalizedStrings.current
+    val fieldValues = LocalFieldValueContext.current
     val displayLabel = strings.lookupOrSelf(field.label)
-    val displayValue = strings.lookupOrSelf(field.value)
+    val displayValue = remember(field, strings, fieldValues) {
+        formatFieldValue(field, strings, fieldValues.locale, fieldValues.timeZoneId, fieldValues.nowEpochMillis)
+    }
     Column(modifier = modifier) {
         displayLabel?.takeIf { it.isNotBlank() }?.let { label ->
             Text(

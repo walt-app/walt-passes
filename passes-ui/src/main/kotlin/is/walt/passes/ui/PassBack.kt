@@ -20,12 +20,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.text.ClickableText
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import `is`.walt.passes.core.LocalizedStrings
 import `is`.walt.passes.core.Pass
 import `is`.walt.passes.core.PassField
 import `is`.walt.passes.core.PassLocale
 import `is`.walt.passes.core.lookupOrSelf
 import `is`.walt.passes.core.resolveLocalizedStrings
+import `is`.walt.passes.ui.internal.FieldValueContext
+import `is`.walt.passes.ui.internal.LocalFieldValueContext
 import `is`.walt.passes.ui.internal.LocalLocalizedStrings
+import java.util.TimeZone
 
 /**
  * Renders the back of a pass: the list of [Pass.backFields], with detected URLs,
@@ -64,8 +68,11 @@ public fun PassBack(
     // front would render "Tixly" while a tap on a back-field URL would surface
     // "#ORGNAME#" in the confirm copy.
     val displayOrganizationName = strings.lookupOrSelf(pass.organizationName)
+    // Read once per pass, so a relative date does not flip mid-composition.
+    val now = remember(pass) { System.currentTimeMillis() }
+    val fieldValues = FieldValueContext(locale, TimeZone.getDefault().id, now)
 
-    CompositionLocalProvider(LocalLocalizedStrings provides strings) {
+    CompositionLocalProvider(LocalLocalizedStrings provides strings, LocalFieldValueContext provides fieldValues) {
         Surface(
             modifier = modifier.fillMaxWidth(),
             color = MaterialTheme.colorScheme.surface,
@@ -97,14 +104,10 @@ private fun BackFieldRow(
     onPhoneIntent: (PhoneIntent) -> Unit,
     onEmailIntent: (EmailIntent) -> Unit,
 ) {
-    // wpass-38y: field label and value pass through the resolved strings table so
-    // PKPASS placeholder labels (e.g. "#LABELTICKETNUMBER#") render as their
-    // localized text. A miss falls through to the raw string, which is the right
-    // behavior for dynamic values (ticket numbers, codes) that never appear as keys.
-    // organizationName has already been substituted at the PassBack boundary.
+    // The label goes through pass.strings; organizationName already has, at the PassBack boundary.
     val strings = LocalLocalizedStrings.current
+    val fieldValues = LocalFieldValueContext.current
     val displayLabel = strings.lookupOrSelf(field.label)
-    val displayValue = strings.lookupOrSelf(field.value)
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         displayLabel?.takeIf { it.isNotBlank() }?.let { label ->
@@ -120,8 +123,9 @@ private fun BackFieldRow(
             fieldLabel = displayLabel,
             organizationName = organizationName,
         )
-        val spans = remember(displayValue, source) { FieldLinkScanner.scan(displayValue, source) }
-        val annotated = remember(displayValue, spans) { buildAnnotatedFieldValue(displayValue, spans) }
+        val value = remember(field, strings, fieldValues, source) { backFieldText(field, strings, fieldValues, source) }
+        val spans = value.links
+        val annotated = remember(value) { buildAnnotatedFieldValue(value.text, spans) }
 
         @Suppress("DEPRECATION")
         ClickableText(
@@ -138,6 +142,21 @@ private fun BackFieldRow(
             },
         )
     }
+}
+
+/** A back field's text, as `formatFieldValue` gives it, and the links in it. */
+internal data class BackFieldText(val text: String, val links: List<LinkSpan>)
+
+/** A value its style formatted is a date or a number, so it is not scanned: `2026-12-05` is no phone number. */
+internal fun backFieldText(
+    field: PassField,
+    strings: LocalizedStrings,
+    fieldValues: FieldValueContext,
+    source: SourceField,
+): BackFieldText {
+    val styled = fieldValues.styled(field)
+    val text = styled ?: strings.lookupOrSelf(field.value)
+    return BackFieldText(text, if (styled != null) emptyList() else FieldLinkScanner.scan(text, source))
 }
 
 private fun buildAnnotatedFieldValue(text: String, spans: List<LinkSpan>): AnnotatedString =
