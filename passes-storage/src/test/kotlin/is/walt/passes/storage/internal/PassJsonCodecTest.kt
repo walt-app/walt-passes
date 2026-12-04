@@ -1,10 +1,13 @@
 package `is`.walt.passes.storage.internal
 
 import com.google.common.truth.Truth.assertThat
+import `is`.walt.passes.core.ImageBytes
+import `is`.walt.passes.core.ImageRole
 import `is`.walt.passes.core.Pass
 import `is`.walt.passes.core.PassColors
 import `is`.walt.passes.core.PassField
 import `is`.walt.passes.core.PassFields
+import `is`.walt.passes.core.PassLocale
 import `is`.walt.passes.core.PassType
 import `is`.walt.passes.core.TransitType
 import org.junit.Test
@@ -36,6 +39,24 @@ class PassJsonCodecTest {
         val decoded = PassJsonCodec.decode(rowWithoutTheNewKeys("BoardingPass").encodeToByteArray())
         assertThat(decoded.transitType).isEqualTo(TransitType.Generic)
         assertThat(decoded.logoText).isNull()
+    }
+
+    @Test
+    fun aTransitTypeOffABoardingPassIsNotKept() {
+        val generic = pass(type = PassType.Generic, logoText = null, transitType = TransitType.Air)
+        assertThat(PassJsonCodec.decode(PassJsonCodec.encode(generic)).transitType).isNull()
+    }
+
+    @Test
+    fun aLocalizedImageRowsTagCountsTowardTheStoredTextCeiling() {
+        val image = ImageBytes(byteArrayOf(1))
+        fun bytesWith(tag: String, roles: Int) = PassJsonCodec.encodedTextBytes(
+            pass(PassType.Generic, logoText = null, transitType = null).copy(
+                localizedImages = mapOf(PassLocale(tag) to ImageRole.entries.take(roles).associateWith { image }),
+            ),
+        )
+        // One tag per stored row: three images under a ten-char tag add thirty bytes, the image bytes none.
+        assertThat(bytesWith("t".repeat(10), roles = 3) - bytesWith("", roles = 0)).isEqualTo(30L)
     }
 
     @Test

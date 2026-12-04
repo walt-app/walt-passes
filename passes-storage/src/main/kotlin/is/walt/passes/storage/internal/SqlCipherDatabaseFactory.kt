@@ -20,7 +20,7 @@ import java.io.File
  * [DatabaseKey], pins the SQLCipher v4 page format via a postKey hook (so the KDF regime
  * is locked BEFORE the binding decrypts page 1), runs [Schema.DDL] under a single
  * transaction on first use, and enables `PRAGMA foreign_keys=ON` so the `ON DELETE CASCADE`
- * chains for `pass_images` and `pass_locales` actually fire (SQLite/SQLCipher default this off).
+ * from `passes` to its child tables fires (SQLite/SQLCipher default this off).
  *
  * The native libraries are loaded lazily via `System.loadLibrary("sqlcipher")`, which is
  * idempotent on subsequent calls.

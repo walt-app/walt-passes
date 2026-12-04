@@ -28,8 +28,8 @@ public interface TelemetryGuard {
 }
 
 /**
- * [droppedLocaleCount] and [droppedImageCount] count locales whose `.strings` did not parse and images,
- * localized ones included, that were not a PNG; [localeCount] and [imageCount] count only the ones kept.
+ * Counts of what was kept: [localeCount] counts strings locales, [imageCount] top-level and localized images.
+ * [droppedLocaleCount] counts `.strings` that did not parse, [droppedImageCount] images that were not a PNG.
  */
 public data class ParseSucceededEvent(
     public val passType: PassType,

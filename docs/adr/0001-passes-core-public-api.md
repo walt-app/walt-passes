@@ -167,31 +167,33 @@ A consumer with an exhaustive `when` over `ResourceLimit` or `ParseFailureReason
 
 `Pass` gains three fields. They are appended and required like the rest, so a caller that builds a `Pass` cannot drop one without saying so.
 
-- `logoText`: the root `logoText` as the file states it, null when absent. It is a name under `maxNameChars`, and a renderer looks it up in `pass.strings` as it does `organizationName`.
+- `logoText`: the root `logoText` as the file states it, null when absent or not a string. It is a name under `maxNameChars`, and a renderer looks it up in `pass.strings` as it does `organizationName`.
 - `transitType`: `Air`, `Boat`, `Bus`, `Train` or `Generic`, read from the `boardingPass` node. A missing value, a value that is not a string and a name this kernel does not know all read as `Generic`. On every other style it is null and the key is not read. This replaces the earlier note on `PassType` that left a boarding pass's subtype to the localized strings.
 - `localizedImages`: the images under `<locale>.lproj/`, by locale and role.
 
 ### Localized images are held to the rules for top-level images
 
-An entry is a localized image when its name is `<locale>.lproj/<role>.png`: one directory below the root, a non-empty locale, and a basename from the role table in any case. Nothing else under a `.lproj` directory is read as an image.
+An entry is a localized image when its name is `<locale>.lproj/<role>.png`: one directory below the root, a non-empty locale, and a basename from the role table in any ASCII case. Nothing else under a `.lproj` directory is read as an image. The fold is ASCII-only for top-level names too, as D7's bundle allowlist is, so a non-ASCII letter such as U+212A, which Unicode lowercases to `k`, names no image.
 
 These entries were already extracted and checked. The archive, entry-count, entry-size and inflated-size caps, the zip-slip rules, and the manifest and signature checks run over every entry before any is kept, so a localized image adds no bytes that the per-archive caps did not already bound, and a tampered one is `Tampered(FileHashMismatch)`.
 
-What is new is that the parser keeps them, under the tests a top-level image meets. One is kept only when `PngHeader` reads it and is left out otherwise; a header that declares more than `maxImagePixelCount` fails the pass as `ResourceLimitExceeded(ImagePixelCount)`. `maxLocaleCount` now counts every locale that holds a `pass.strings` or an image, once, and a locale tag over `maxNameChars` fails the pass whichever kind of entry carries it. A locale whose images were all left out is no key of `localizedImages`.
+What is new is that the parser keeps them, under the tests a top-level image meets. One is kept only when `PngHeader` reads it and is left out otherwise; a header that declares more than `maxImagePixelCount` fails the pass as `ResourceLimitExceeded(ImagePixelCount)`. `maxLocaleCount` now counts every locale that holds a `pass.strings` or an entry under an image name, once, before any PNG test, and a locale tag over `maxNameChars` fails the pass whichever kind of entry carries it. A locale whose images were all left out is no key of `localizedImages`.
+
+So some archives that parsed before now fail whole: one with a localized PNG over the pixel cap, one whose image-only locales take it past `maxLocaleCount`, one with an image-only locale tag over `maxNameChars`, and one with a `logoText` over `maxNameChars`.
 
 Amendment to D3: `imageCount` and `droppedImageCount` count top-level and localized images together. No field is added.
 
-`PassEncoder` writes all three fields (D8). It checks the tag of a locale that holds an image as it checks a strings locale's, and applies the same pixel, locale-count and name caps, so its output is still accepted at the config it was encoded under.
+`PassEncoder` writes all three fields (D8), `transitType` on a boarding pass only, where a null one re-parses as `Generic`. It checks the tag of a locale that holds an image as it checks a strings locale's, and applies the same pixel, locale-count and name caps, so its output is still accepted at the config it was encoded under.
 
 ### `pickImage` chooses one image for a kind, a locale and a density
 
-`ImageRole` now states its `kind` (`ImageKind`: logo, icon, strip, background, thumbnail, footer) and its `scale` (1, 2 or 3). `Pass.pickImage(kind, locale, density)` returns one `PassImage(role, bytes)`, or null when the pass carries no image of the kind:
+`ImageRole` now states its `kind` (`ImageKind`: logo, icon, strip, background, thumbnail, footer) and its `scale` (1, 2 or 3). `Pass.pickImage(kind, locale, density)` returns one `PickedImage(role, bytes)`, or null when the pass carries no image of the kind:
 
-1. A top-level image of the kind overrides every localized one of that kind. PassKit's documentation gives the same precedence to a top-level file over localized files of its name; here it is applied per kind, so a top-level `logo.png` also overrides a localized `logo@2x.png`. A pass that has top-level images draws what it drew before.
+1. A top-level image of the kind overrides every localized one of that kind. PassKit's documentation gives the same precedence to a top-level file over localized files of its name; here it is applied per kind, so a top-level `logo.png` also overrides a localized `logo@2x.png`. A kind with a top-level image draws what it drew before.
 2. With no top-level image of the kind, the locale comes from the chain `resolveLocalizedStrings` uses (exact tag, language, `en`, smallest tag), run over the locales that carry the kind. PassKit documents no fallback for images; this one draws an image whenever the pass has one of the kind in any locale.
 3. Within that one source the smallest scale at or above the density wins, else the largest below it. Variants are never mixed across sources, so a sharper variant from another locale is never drawn in place of the chosen locale's.
 
-The pick reads no image bytes and decides nothing about trust: which image draws depends on the pass file, the locale and the density alone (ADR 0003, "The same for every signature status"). It is the one place the choice is made, so a host and the kernel's own face cannot differ.
+The pick reads no image bytes and decides nothing about trust: which image draws depends on the pass file, the locale and the density alone (ADR 0003, "The same for every signature status"). It is the one place the choice is made: a host that draws pass images takes them from it, and then draws what the kernel's own face does.
 
 Consumers: every `Pass(...)` call site gains three arguments. A pass stored before this change holds none of the three (ADR 0002, "Addendum: `logoText`, `transitType` and localized images at rest").
 

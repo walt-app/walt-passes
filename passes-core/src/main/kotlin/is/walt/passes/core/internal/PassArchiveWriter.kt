@@ -19,13 +19,8 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 /**
- * Builds the unsigned archive behind [`is`.walt.passes.core.PassEncoder]. Member names
- * come from the same tables the parser reads ([ROLE_BY_BASENAME] inverted,
- * [LPROJ_STRINGS_SUFFIX], [LPROJ_DIRECTORY_SUFFIX]), so the writer cannot drift from the reader.
- *
- * Every [ParserConfig] limit the parser enforces is checked here, in the same units and
- * where possible through the parser's own guard ([enforceJsonLimits],
- * [PngHeader]), so a refusal here is exactly a rejection there.
+ * The archive behind [`is`.walt.passes.core.PassEncoder]. Names come from the parser's own tables, and every
+ * parser limit is checked in the parser's units and guards, so a refusal here is exactly a rejection there.
  */
 internal fun writePassArchive(
     pass: Pass,

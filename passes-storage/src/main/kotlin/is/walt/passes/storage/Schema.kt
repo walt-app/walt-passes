@@ -275,38 +275,8 @@ public object Schema {
         V6_TO_V7_ADD_BARCODE + V7_TO_V8_ADD_PASS_ARCHIVES + V8_TO_V9_ADD_PASS_LOCALIZED_IMAGES
 
     /**
-     * Schema migrations, keyed by `fromVersion`. Forward-only per ADR 0002. Each entry's
-     * statements are executed inside a single transaction; the
-     * `schema_meta.schema_version` row is bumped to `fromVersion + 1` in the same
-     * transaction so a partial upgrade is impossible.
-     *
-     * v1 -> v2 introduces `documents` and `document_thumbnails` for PDF document support
-     * (ADR 0005). The new tables live in the same SQLCipher database, so no XML / Auto
-     * Backup change is needed: the file-level exclusion already covers them.
-     *
-     * v2 -> v3 introduces `scannable_cards` for user-generated scannable artifacts.
-     *
-     * v3 -> v4 drops the now-unused `color_argb` column from `scannable_cards`. The
-     * consumer no longer reads or writes the field (walt-android `wlt-z17`); the
-     * column was dormant user-private data on disk. Row identity is preserved; per-row
-     * colour bytes are lost, which is intentional — Walt already stopped reading them.
-     *
-     * v4 -> v5 adds the nullable `user_label` column to `passes` for the side-channel
-     * rename override (ADR 0007). Pure additive change; existing rows default to NULL
-     * (no override) so display behavior is unchanged for pre-migration data.
-     *
-     * v5 -> v6 generalizes `documents` from PDF-only to PDF + image (ADR 0005, amended for
-     * wpass-i9x): adds the `format` discriminator and nullable `width_px` / `height_px`.
-     * Pure additive; existing rows default to `format = 'pdf'`.
-     *
-     * v6 -> v7 adds the composite-artifact columns `barcode_payload` / `barcode_format`
-     * (wpass-8lu): a barcode extracted from an imported image, carried on the same row. Pure
-     * additive; existing rows read back NULL (no barcode).
-     *
-     * v7 -> v8 adds the `pass_archives` sidecar table for the retained original `.pkpass`
-     * bytes (wpass-59i.1). Pure additive; pre-existing passes have no sidecar row.
-     *
-     * v8 -> v9 adds the `pass_localized_images` table. Pure additive; pre-existing passes have no rows in it.
+     * Forward-only migrations keyed by `fromVersion`, each run in one transaction with the version bump, so no
+     * upgrade is partial. Each hop's statements carry their reason above; ADR 0002 records the decisions.
      */
     public val MIGRATIONS: Map<Int, List<String>> = mapOf(
         1 to V2_DOCUMENT_TABLES,

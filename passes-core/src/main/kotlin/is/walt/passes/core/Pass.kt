@@ -177,33 +177,13 @@ public fun LocalizedStrings.lookupOrSelf(raw: String): String = entries[raw] ?: 
 public fun LocalizedStrings.lookupOrSelf(raw: String?): String? = raw?.let { lookupOrSelf(it) }
 
 /**
- * Resolves a [LocalizedStrings] from this pass's [Pass.locales] for [preferred], using
- * Apple's documented PKPASS locale-fallback chain:
- *
- *  1. Exact tag match (`en-US` finds `en-US.lproj`).
- *  2. Language-only fallback (`en-US` -> `en`, `sv-FI` -> `sv`). The split point is
- *     either `-` (BCP 47) or `_` (legacy `Locale.toString()` form), whichever the
- *     consumer hands in.
- *  3. The `en` table, when present. Apple treats English as the implicit project
- *     fallback.
- *  4. The locale with the lexicographically-smallest tag. PKPASS does not pin a
- *     "default" locale; sorting deterministically (rather than relying on map
- *     iteration order) gives the consumer *some* localized substitution rather than
- *     reverting every label to its raw key, and is reproducible regardless of how
- *     [Pass.locales] was constructed. The contract type [Pass.locales] is a plain
- *     `Map`, so insertion order is not guaranteed and cannot be load-bearing.
- *  5. [LocalizedStrings.Empty] when the pass has no `.lproj/pass.strings` at all.
- *     The empty table makes [LocalizedStrings.lookupOrSelf] a pure passthrough so
- *     callers can substitute unconditionally.
- *
- * Pure function: passes-core never reads the device locale itself (it is JVM-only by
- * module boundary and KMP-portable by intent). The consumer module that knows the
- * platform locale APIs hands the chosen [PassLocale] in.
+ * The strings for [preferred]: the exact tag, its language (split at `-` or `_`), `en`, then the smallest tag, so
+ * the pick never rests on map order; [LocalizedStrings.Empty] when the pass has none. The host passes the locale in.
  */
 public fun Pass.resolveLocalizedStrings(preferred: PassLocale): LocalizedStrings =
     pickLocale(locales.keys, preferred)?.let(locales::get) ?: LocalizedStrings.Empty
 
-/** Steps 1 to 4 of [resolveLocalizedStrings] over [available]; null when it is empty. */
+/** The [resolveLocalizedStrings] chain over [available]; null when it is empty. */
 internal fun pickLocale(
     available: Set<PassLocale>,
     preferred: PassLocale,

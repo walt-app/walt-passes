@@ -51,7 +51,8 @@ class PassImagePickTest {
     fun theBytesReturnedAreTheChosenVariants() {
         val retina = ImageBytes(byteArrayOf(2))
         val pass = pass(images = mapOf(ImageRole.Icon to ImageBytes(byteArrayOf(1)), ImageRole.IconRetina to retina))
-        assertThat(pass.pickImage(ImageKind.Icon, EN, density = 2f)).isEqualTo(PassImage(ImageRole.IconRetina, retina))
+        assertThat(pass.pickImage(ImageKind.Icon, EN, density = 2f))
+            .isEqualTo(PickedImage(ImageRole.IconRetina, retina))
     }
 
     @Test
@@ -69,7 +70,7 @@ class PassImagePickTest {
                 localized = mapOf(DE to images(ImageRole.Logo, ImageRole.LogoRetina, ImageRole.LogoSuperRetina)),
             )
         // The sharper German variants are not mixed in: the top-level picture is the one drawn.
-        assertThat(pass.pickImage(ImageKind.Logo, DE, density = 3f)).isEqualTo(PassImage(ImageRole.Logo, topLevel))
+        assertThat(pass.pickImage(ImageKind.Logo, DE, density = 3f)).isEqualTo(PickedImage(ImageRole.Logo, topLevel))
     }
 
     @Test
@@ -80,7 +81,8 @@ class PassImagePickTest {
                 images = images(ImageRole.Icon),
                 localized = mapOf(DE to mapOf(ImageRole.LogoRetina to german), EN to images(ImageRole.LogoRetina)),
             )
-        assertThat(pass.pickImage(ImageKind.Logo, DE, density = 2f)).isEqualTo(PassImage(ImageRole.LogoRetina, german))
+        assertThat(pass.pickImage(ImageKind.Logo, DE, density = 2f))
+            .isEqualTo(PickedImage(ImageRole.LogoRetina, german))
     }
 
     @Test
@@ -122,7 +124,7 @@ class PassImagePickTest {
                     mapOf(DE to mapOf(ImageRole.Thumbnail to german), EN to images(ImageRole.ThumbnailSuperRetina)),
             )
         assertThat(pass.pickImage(ImageKind.Thumbnail, DE, density = 3f))
-            .isEqualTo(PassImage(ImageRole.Thumbnail, german))
+            .isEqualTo(PickedImage(ImageRole.Thumbnail, german))
     }
 
     @Test

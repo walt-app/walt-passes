@@ -320,12 +320,12 @@ private fun computeArchiveBytes(
 private class ImageEntry(val locale: String?, val role: ImageRole, val bytes: ByteArray)
 
 /**
- * The entries named `<role>.png` at the root or `<locale>.lproj/<role>.png` one directory down, the
- * basename in any case. Every other name is ignored: PKPASS allows extra files beside the known ones.
+ * The entries named `<role>.png` at the root or `<locale>.lproj/<role>.png` one directory down, the basename
+ * in any ASCII case, so U+212A does not pass for `k`. Every other name is ignored, as PKPASS allows extra files.
  */
 private fun imageEntries(entries: Map<String, ByteArray>): List<ImageEntry> =
     entries.entries.mapNotNull { (name, bytes) ->
-        val role = ROLE_BY_BASENAME[name.substringAfterLast('/').lowercase()]
+        val role = ROLE_BY_BASENAME[name.substringAfterLast('/').asciiLowercase()]
         val directory = name.substringBeforeLast('/', missingDelimiterValue = "")
         val locale = directory.removeSuffix(LPROJ_DIRECTORY_SUFFIX).takeUnless { it.isEmpty() || '/' in it }
         when {
@@ -335,6 +335,8 @@ private fun imageEntries(entries: Map<String, ByteArray>): List<ImageEntry> =
             else -> null
         }
     }
+
+private fun String.asciiLowercase(): String = map { if (it in 'A'..'Z') it + ('a' - 'A') else it }.joinToString("")
 
 /**
  * Only a hash mismatch is tampering: the archive is well-formed but a file's bytes differ from what the manifest

@@ -101,8 +101,7 @@ internal class SqlCipherPassStore(
             val rowId: Long = if (existingId != null) {
                 val args = arrayOf(existingId.toString())
                 db.update(Schema.Tables.PASSES, cv, "id = ?", args)
-                // Children are replaced wholesale inside this transaction: images,
-                // locales, and the retained archive all follow the new import.
+                // Every child row follows the new import, inside this transaction.
                 for (table in CHILD_TABLES) db.delete(table, "pass_id = ?", args)
                 existingId
             } else {

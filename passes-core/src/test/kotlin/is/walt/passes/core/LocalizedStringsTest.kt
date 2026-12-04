@@ -126,6 +126,19 @@ class LocalizedStringsTest {
     }
 
     @Test
+    fun resolveLocalizedStringsSkipsAnEmptyLanguagePart() {
+        val pass =
+            sampleLocalizedPass(
+                PassLocale("de") to LocalizedStrings(mapOf("k" to "german")),
+                PassLocale("en") to LocalizedStrings(mapOf("k" to "english")),
+            )
+        assertThat(pass.resolveLocalizedStrings(PassLocale("-US")).entries["k"]).isEqualTo("english")
+
+        val emptyTag = sampleLocalizedPass(PassLocale("") to LocalizedStrings(mapOf("k" to "blank")))
+        assertThat(emptyTag.resolveLocalizedStrings(PassLocale("")).entries["k"]).isEqualTo("blank")
+    }
+
+    @Test
     fun resolveLocalizedStringsReturnsEmptyWhenPassHasNoLocales() {
         val pass = sampleLocalizedPass()
         assertThat(pass.resolveLocalizedStrings(PassLocale("en")))

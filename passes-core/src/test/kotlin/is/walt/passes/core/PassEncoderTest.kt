@@ -200,6 +200,15 @@ class PassEncoderTest {
     }
 
     @Test
+    fun aLocaleHoldingNoImagesIsNeitherWrittenNorCounted() {
+        val pass = parse(richArchive()).pass
+        val empty = pass.localizedImages + mapOf(PassLocale("fr") to emptyMap(), PassLocale("") to emptyMap())
+        val bytes = PassEncoder.encode(pass.copy(localizedImages = empty), ParserConfig(maxLocaleCount = 2))
+        assertThat(bytes).isInstanceOf(PassEncodeResult.Success::class.java)
+        assertThat(entryNames((bytes as PassEncodeResult.Success).bytes).filter { it.startsWith("fr") }).isEmpty()
+    }
+
+    @Test
     fun aLocalizedImageThatIsNotAPngIsWrittenAndLeftOutAgainOnParse() {
         val pass = parse(richArchive()).pass
         val notPng = mapOf(PassLocale("fr") to mapOf(ImageRole.Logo to ImageBytes(byteArrayOf(1, 2, 3))))
