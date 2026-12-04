@@ -310,7 +310,8 @@ security-policy edit, not a refactor:
    future host author "forgets" to wire confirmation sheets.
 2. `ExpiredOverlay` has no `enabled` / `suppress` parameter. On `PassFront` the state
    comes only from `ExpiredOverlayState.from`; `showExpiredOverlay = false` is the
-   single bounded host opt-out (ADR 0003 D5, TRUST_CLAIMS section 5).
+   single bounded host opt-out (ADR 0003 D5, TRUST_CLAIMS section 5), given the
+   current time as `nowEpochMillis` (`SECURITY.md`, the app's controls).
 3. The signature badge has no suppress parameter other than
    `PassFront.showSignatureBadge`, the single bounded host opt-out;
    `onPassRendered(type, band)` fires either way and the color comes from

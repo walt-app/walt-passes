@@ -174,7 +174,8 @@ flag still flow through to the host, and `ExpiredOverlay` called directly stays
 non-suppressible. A host that suppresses the overlay without an equivalent disclosure
 breaks the contract; the bounded opt-in (one boolean on one composable, no overload
 that lets a host *display* an arbitrary expiry state) keeps the breach legible in
-code review.
+code review. All of this assumes the host passes the current time as `nowEpochMillis`
+(`SECURITY.md`, the app's controls).
 
 **How tested.**
 

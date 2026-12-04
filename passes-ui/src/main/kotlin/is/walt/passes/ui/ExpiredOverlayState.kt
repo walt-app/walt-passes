@@ -12,7 +12,7 @@ public sealed interface ExpiredOverlayState {
     /** The pass is currently valid; no overlay is rendered. */
     public data object None : ExpiredOverlayState
 
-    /** The pass is past its `expirationDate`. */
+    /** The pass's `expirationDate` is at or before now. */
     public data class Expired(public val expiredAt: PassInstant) : ExpiredOverlayState
 
     /** The pass was marked `voided` by the issuer. */

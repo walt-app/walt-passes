@@ -20,7 +20,7 @@ import `is`.walt.passes.ui.theme.toComposeColor
 
 /**
  * The expired / voided scrim and pill for [state], over the parent; [ExpiredOverlayState.None] draws nothing.
- * Nothing here hides it; on `PassFront` the one host opt-out is `showExpiredOverlay` (ADR 0003 D5).
+ * No parameter hides it; on `PassFront` the one host opt-out is `showExpiredOverlay` (ADR 0003 D5).
  */
 @Composable
 public fun ExpiredOverlay(
