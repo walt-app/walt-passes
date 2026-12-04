@@ -325,10 +325,29 @@ class PublicApiSurfaceTest {
                         PassLocale("en-US") to LocalizedStrings(mapOf("destination" to "Destination")),
                         PassLocale("de") to LocalizedStrings(mapOf("destination" to "Ziel")),
                     ),
+                logoText = "Example Air",
+                transitType = TransitType.Air,
+                localizedImages =
+                    mapOf(PassLocale("de") to mapOf(ImageRole.Strip to ImageBytes(byteArrayOf(0x89.toByte(), 0x50)))),
             )
 
         assertThat(pass.type).isEqualTo(PassType.BoardingPass)
         assertThat(pass.locales).hasSize(2)
+        assertThat(pass.pickImage(ImageKind.Strip, PassLocale("de"), density = 2f)?.role).isEqualTo(ImageRole.Strip)
+        // Every TransitType and ImageKind referenced, as for PassType below.
+        val allTransitTypes =
+            setOf(TransitType.Air, TransitType.Boat, TransitType.Bus, TransitType.Train, TransitType.Generic)
+        assertThat(allTransitTypes).hasSize(TransitType.entries.size)
+        val allKinds =
+            setOf(
+                ImageKind.Logo,
+                ImageKind.Icon,
+                ImageKind.Strip,
+                ImageKind.Background,
+                ImageKind.Thumbnail,
+                ImageKind.Footer,
+            )
+        assertThat(allKinds).hasSize(ImageKind.entries.size)
         // All five PassTypes referenced so removal breaks compilation, not just the one we instantiated.
         val allTypes =
             setOf(
@@ -382,5 +401,8 @@ class PublicApiSurfaceTest {
             barcode = null,
             images = mapOf(ImageRole.Icon to ImageBytes(imageBytes)),
             locales = emptyMap(),
+            logoText = null,
+            transitType = null,
+            localizedImages = mapOf(PassLocale("en") to mapOf(ImageRole.Logo to ImageBytes(imageBytes))),
         )
 }

@@ -6,8 +6,10 @@ import `is`.walt.passes.core.internal.BASENAME_BY_ROLE
 import `is`.walt.passes.core.internal.FORMAT_NAME_BY_VALUE
 import `is`.walt.passes.core.internal.STYLE_KEY_BY_TYPE
 import `is`.walt.passes.core.internal.SyntheticPkpass
+import `is`.walt.passes.core.internal.TRANSIT_NAME_BY_VALUE
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.util.TimeZone
@@ -26,6 +28,15 @@ class PassEncoderTest {
         assertThat(original.pass.barcode?.altText).isEqualTo("ALT 42")
         assertThat(original.pass.images).hasSize(3)
         assertThat(original.pass.locales).hasSize(2)
+        assertThat(original.pass.logoText).isEqualTo("Walt Rail")
+        assertThat(original.pass.transitType).isEqualTo(TransitType.Train)
+        assertThat(original.pass.localizedImages.mapValues { it.value.keys })
+            .containsExactly(
+                PassLocale("de"),
+                setOf(ImageRole.Thumbnail),
+                PassLocale("en"),
+                setOf(ImageRole.Thumbnail, ImageRole.ThumbnailRetina),
+            )
 
         val reparsed = parse(encode(original.pass))
 
@@ -50,6 +61,24 @@ class PassEncoderTest {
         assertThat(STYLE_KEY_BY_TYPE.keys).containsExactlyElementsIn(PassType.entries)
         assertThat(FORMAT_NAME_BY_VALUE.keys).containsExactlyElementsIn(BarcodeFormat.entries)
         assertThat(ALIGNMENT_NAME_BY_VALUE.keys).containsExactlyElementsIn(TextAlignment.entries)
+        assertThat(TRANSIT_NAME_BY_VALUE.keys).containsExactlyElementsIn(TransitType.entries)
+    }
+
+    @Test
+    fun logoTextIsWrittenAtTheRootAndTransitTypeInsideTheBoardingPassNode() {
+        val passJson = passJsonOf(encode(parse(richArchive()).pass))
+        assertThat(passJson["logoText"]).isEqualTo(JsonPrimitive("Walt Rail"))
+        assertThat(passJson).doesNotContainKey("transitType")
+        val boardingPass = passJson["boardingPass"] as JsonObject
+        assertThat(boardingPass["transitType"]).isEqualTo(JsonPrimitive("PKTransitTypeTrain"))
+    }
+
+    /** The parser reads a transit type on a boarding pass only, so no other style is given one. */
+    @Test
+    fun transitTypeIsNotWrittenOffABoardingPass() {
+        val generic = parse(SyntheticPkpass.unsigned(SyntheticPkpass.minimalPassJson("generic"))).pass
+        val passJson = passJsonOf(encode(generic.copy(transitType = TransitType.Air)))
+        assertThat(passJson["generic"] as JsonObject).doesNotContainKey("transitType")
     }
 
     /**
@@ -80,7 +109,7 @@ class PassEncoderTest {
     @Test
     fun outputOmitsIssuerIdentifiersAndTheParserDoesNotRequireThem() {
         val bytes = encode(parse(richArchive()).pass)
-        val passJson = Json.parseToJsonElement(entryBytes(bytes, "pass.json").decodeToString()) as JsonObject
+        val passJson = passJsonOf(bytes)
         assertThat(passJson.keys).containsNoneOf("passTypeIdentifier", "teamIdentifier", "authenticationToken")
         assertThat(passJson.keys).containsAtLeast("barcode", "barcodes")
         assertThat(parse(bytes).pass.serialNumber).isEqualTo("SN-42")
@@ -98,6 +127,9 @@ class PassEncoderTest {
                 "strip.png",
                 "de.lproj/pass.strings",
                 "en.lproj/pass.strings",
+                "de.lproj/thumbnail.png",
+                "en.lproj/thumbnail.png",
+                "en.lproj/thumbnail@2x.png",
             ).inOrder()
     }
 
@@ -108,6 +140,10 @@ class PassEncoderTest {
             pass.copy(
                 images = pass.images.entries.reversed().associate { it.key to it.value },
                 locales = pass.locales.entries.reversed().associate { it.key to it.value },
+                localizedImages =
+                    pass.localizedImages.entries.reversed().associate { (locale, images) ->
+                        locale to images.entries.reversed().associate { it.key to it.value }
+                    },
             )
         assertThat(reordered).isEqualTo(pass)
         val first = encode(pass)
@@ -157,27 +193,47 @@ class PassEncoderTest {
         for (tag in listOf("", "en/US", "en\\US", "C:", "en\uD83D")) {
             val result = PassEncoder.encode(pass.copy(locales = mapOf(PassLocale(tag) to LocalizedStrings.Empty)))
             assertThat(result).isEqualTo(PassEncodeResult.InvalidLocaleTag)
+            // A tag on localized images becomes an entry name the same way.
+            val withImage = pass.copy(localizedImages = mapOf(PassLocale(tag) to pass.images))
+            assertThat(PassEncoder.encode(withImage)).isEqualTo(PassEncodeResult.InvalidLocaleTag)
         }
+    }
+
+    @Test
+    fun aLocalizedImageThatIsNotAPngIsWrittenAndLeftOutAgainOnParse() {
+        val pass = parse(richArchive()).pass
+        val notPng = mapOf(PassLocale("fr") to mapOf(ImageRole.Logo to ImageBytes(byteArrayOf(1, 2, 3))))
+        val bytes = encode(pass.copy(localizedImages = notPng))
+        assertThat(entryNames(bytes)).contains("fr.lproj/logo.png")
+        assertThat(parse(bytes).pass.localizedImages).isEmpty()
     }
 
     @Test
     fun everyParserLimitIsHonouredBeforeBytesAreReturned() {
         val pass = parse(richArchive()).pass
         val giant = SyntheticPkpass.fakePng(widthDeclared = 4_097, heightDeclared = 4_096)
+        val tiny = SyntheticPkpass.fakePng()
         val shortStrings = ParserConfig(maxJsonStringBytes = 32)
+        val twoLocales = ParserConfig(maxLocaleCount = 2)
+        assertThat(PassEncoder.encode(pass, twoLocales)).isInstanceOf(PassEncodeResult.Success::class.java)
         val cases =
             listOf(
                 ResourceLimit.ArchiveSize to (pass to ParserConfig(maxArchiveBytes = 64)),
-                ResourceLimit.EntryCount to (pass to ParserConfig(maxEntries = 6)),
+                ResourceLimit.EntryCount to (pass to ParserConfig(maxEntries = 9)),
                 ResourceLimit.EntrySize to (pass to ParserConfig(maxEntryBytes = 32)),
                 ResourceLimit.JsonDepth to (pass to ParserConfig(maxJsonDepth = 2)),
                 ResourceLimit.JsonStringSize to (pass.copy(description = "x".repeat(33)) to shortStrings),
                 ResourceLimit.JsonStringSize to (withStringsValue(pass, "y".repeat(33)) to shortStrings),
                 ResourceLimit.ImagePixelCount to (withImage(pass, giant) to ParserConfig()),
+                ResourceLimit.ImagePixelCount to (withLocalizedImage(pass, giant) to ParserConfig()),
                 ResourceLimit.LocaleCount to (pass to ParserConfig(maxLocaleCount = 1)),
+                // `de` and `en` hold strings; a third locale holding only an image counts too.
+                ResourceLimit.LocaleCount to (withLocalizedImage(pass, tiny, tag = "fr") to twoLocales),
                 ResourceLimit.InflatedSize to (pass to ParserConfig(maxInflatedBytes = 64)),
                 ResourceLimit.NameLength to (pass.copy(organizationName = "x".repeat(257)) to ParserConfig()),
+                ResourceLimit.NameLength to (pass.copy(logoText = "x".repeat(257)) to ParserConfig()),
                 ResourceLimit.NameLength to (withStringsValue(pass, "y", tag = "t".repeat(257)) to ParserConfig()),
+                ResourceLimit.NameLength to (withLocalizedImage(pass, tiny, tag = "t".repeat(257)) to ParserConfig()),
                 ResourceLimit.ValueLength to (withBackValue(pass, "v".repeat(8 * 1024 + 1)) to ParserConfig()),
                 ResourceLimit.ValueLength to (withStringsValue(pass, "y".repeat(8 * 1024 + 1)) to ParserConfig()),
                 ResourceLimit.StringsEntryCount to (withStringsValue(pass, "y") to ParserConfig(maxStringsEntries = 0)),
@@ -196,7 +252,7 @@ class PassEncoderTest {
     @Test
     fun outputAtTheDefaultConfigIsAcceptedAtTheSameConfig() {
         val pass = parse(richArchive()).pass
-        val config = ParserConfig(maxEntries = 7, maxLocaleCount = 2)
+        val config = ParserConfig(maxEntries = 10, maxLocaleCount = 2)
         val bytes = (PassEncoder.encode(pass, config) as PassEncodeResult.Success).bytes
         val result = PassParser.create(config).parse(PassSource.Bytes(bytes))
         assertThat(result).isInstanceOf(ParseResult.Success::class.java)
@@ -217,6 +273,15 @@ class PassEncoderTest {
         pass: Pass,
         png: ByteArray,
     ): Pass = pass.copy(images = mapOf(ImageRole.Background to ImageBytes(png)))
+
+    private fun withLocalizedImage(
+        pass: Pass,
+        png: ByteArray,
+        tag: String = "en",
+    ): Pass = pass.copy(localizedImages = mapOf(PassLocale(tag) to mapOf(ImageRole.Background to ImageBytes(png))))
+
+    private fun passJsonOf(zip: ByteArray): JsonObject =
+        Json.parseToJsonElement(entryBytes(zip, "pass.json").decodeToString()) as JsonObject
 
     private fun encode(pass: Pass): ByteArray = (PassEncoder.encode(pass) as PassEncodeResult.Success).bytes
 
@@ -260,6 +325,7 @@ class PassEncoderTest {
               "serialNumber": "SN-42",
               "description": "Round trip fixture",
               "organizationName": "Walt Test Rail",
+              "logoText": "Walt Rail",
               "authenticationToken": "secret-token",
               "webServiceURL": "https://example.invalid/",
               "expirationDate": "2027-03-04T05:06:07.089+02:00",
@@ -288,6 +354,9 @@ class PassEncoderTest {
                 "strip.png" to SyntheticPkpass.fakePng(8, 2),
                 "en.lproj/pass.strings" to "\"Header\" = \"Header\";\n\"To\" = \"To\";".toByteArray(),
                 "de.lproj/pass.strings" to "\"Header\" = \"Kopf\";\n\"To\" = \"Nach\";".toByteArray(),
+                "en.lproj/thumbnail@2x.png" to SyntheticPkpass.fakePng(6, 6),
+                "en.lproj/thumbnail.png" to SyntheticPkpass.fakePng(3, 3),
+                "de.lproj/thumbnail.png" to SyntheticPkpass.fakePng(3, 3),
             )
         return SyntheticPkpass.unsigned(passJson, extras)
     }

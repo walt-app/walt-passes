@@ -117,6 +117,9 @@ class LocalizedStringsTest {
                 barcode = null,
                 images = emptyMap(),
                 locales = locales,
+                logoText = null,
+                transitType = null,
+                localizedImages = emptyMap(),
             )
         assertThat(pass.resolveLocalizedStrings(PassLocale("fr-CA")).entries["k"])
             .isEqualTo("danish")
@@ -176,5 +179,8 @@ class LocalizedStringsTest {
             barcode = null,
             images = emptyMap(),
             locales = linkedMapOf(*locales),
+            logoText = null,
+            transitType = null,
+            localizedImages = emptyMap(),
         )
 }

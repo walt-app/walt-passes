@@ -24,9 +24,11 @@ class PassContentBoundsTest {
     @Test
     fun namesAtTheCapParse() {
         val name = "n".repeat(ParserConfig.DEFAULT_MAX_NAME_CHARS)
-        val text = PassText(serial = name, organization = name, description = name, label = name, key = name)
+        val text =
+            PassText(serial = name, organization = name, description = name, label = name, key = name, logoText = name)
         val pass = parseOk(text.json())
         assertThat(pass.serialNumber).isEqualTo(name)
+        assertThat(pass.logoText).isEqualTo(name)
         assertThat(pass.backFields.single().label).isEqualTo(name)
     }
 
@@ -41,6 +43,7 @@ class PassContentBoundsTest {
                 PassText(key = long).json(),
                 PassText(label = long).json(),
                 PassText(altText = long).json(),
+                PassText(logoText = long).json(),
             )
         for (json in shapes) assertThat(parse(json)).isEqualTo(limit(ResourceLimit.NameLength))
     }
@@ -65,6 +68,18 @@ class PassContentBoundsTest {
     }
 
     @Test
+    fun aLocaleTagOnAnImageIsCappedLikeOneOnStrings() {
+        val png = SyntheticPkpass.fakePng()
+        val json = SyntheticPkpass.minimalPassJson("generic")
+        val atCap = "t".repeat(ParserConfig.DEFAULT_MAX_NAME_CHARS)
+        val ok = parser.parse(PassSource.Bytes(SyntheticPkpass.unsigned(json, mapOf("$atCap.lproj/logo.png" to png))))
+        assertThat((ok as ParseResult.Success).pass.localizedImages.keys).containsExactly(PassLocale(atCap))
+
+        val over = SyntheticPkpass.unsigned(json, mapOf("t$atCap.lproj/logo.png" to png))
+        assertThat(parser.parse(PassSource.Bytes(over))).isEqualTo(limit(ResourceLimit.NameLength))
+    }
+
+    @Test
     fun aPassAtEveryCapEncodesAndParsesBackUnchanged() {
         val name = "n".repeat(ParserConfig.DEFAULT_MAX_NAME_CHARS)
         val value = "v".repeat(ParserConfig.DEFAULT_MAX_VALUE_CHARS)
@@ -73,8 +88,14 @@ class PassContentBoundsTest {
             (0 until ParserConfig.DEFAULT_MAX_STRINGS_ENTRIES).joinToString("\n") {
                 "\"k%04d\" = \"%s\";".format(it, "x".repeat(perEntry - 5))
             }
-        val json = PassText(serial = name, label = name, altText = name, value = value, message = value).json()
-        val archive = SyntheticPkpass.unsigned(json, mapOf("$name.lproj/pass.strings" to strings.toByteArray()))
+        val text =
+            PassText(serial = name, label = name, altText = name, value = value, message = value, logoText = name)
+        val entries =
+            mapOf(
+                "$name.lproj/pass.strings" to strings.toByteArray(),
+                "$name.lproj/logo.png" to SyntheticPkpass.fakePng(),
+            )
+        val archive = SyntheticPkpass.unsigned(text.json(), entries)
         val pass = (parser.parse(PassSource.Bytes(archive)) as ParseResult.Success).pass
 
         val encoded = (PassEncoder.encode(pass) as PassEncodeResult.Success).bytes
@@ -284,6 +305,7 @@ class PassContentBoundsTest {
         val message: String = "M",
         val encoding: String = "iso-8859-1",
         val altText: String = "Alt",
+        val logoText: String? = null,
     ) {
         fun json(): String =
             buildJsonObject {
@@ -291,6 +313,7 @@ class PassContentBoundsTest {
                 put("serialNumber", serial)
                 put("organizationName", organization)
                 put("description", description)
+                logoText?.let { put("logoText", it) }
                 put(
                     "barcode",
                     buildJsonObject {

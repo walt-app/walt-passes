@@ -4,6 +4,7 @@ import `is`.walt.passes.core.Barcode
 import `is`.walt.passes.core.ColorValue
 import `is`.walt.passes.core.Pass
 import `is`.walt.passes.core.PassField
+import `is`.walt.passes.core.PassType
 import `is`.walt.passes.core.TextAlignment
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -27,6 +28,7 @@ internal fun encodePassJson(pass: Pass): ByteArray {
             put(FIELD_SERIAL_NUMBER, pass.serialNumber)
             put(FIELD_DESCRIPTION, pass.description)
             put(FIELD_ORGANIZATION_NAME, pass.organizationName)
+            pass.logoText?.let { put(FIELD_LOGO_TEXT, it) }
             pass.expirationDate?.let { put(FIELD_EXPIRATION_DATE, Instant.ofEpochMilli(it.epochMillis).toString()) }
             if (pass.voided) put(FIELD_VOIDED, true)
             pass.colors.foreground?.let { put(FIELD_FOREGROUND_COLOR, it.toRgbFunction()) }
@@ -44,6 +46,9 @@ internal fun encodePassJson(pass: Pass): ByteArray {
 
 private fun encodeStyle(pass: Pass): JsonObject =
     buildJsonObject {
+        // The decoder reads a transit type on a boarding pass only.
+        val transitType = pass.transitType.takeIf { pass.type == PassType.BoardingPass }
+        transitType?.let { put(FIELD_TRANSIT_TYPE, TRANSIT_NAME_BY_VALUE.getValue(it)) }
         putFieldsIfAny(FIELD_HEADER_FIELDS, pass.frontFields.header)
         putFieldsIfAny(FIELD_PRIMARY_FIELDS, pass.frontFields.primary)
         putFieldsIfAny(FIELD_SECONDARY_FIELDS, pass.frontFields.secondary)
@@ -86,5 +91,6 @@ private fun ColorValue.toRgbFunction(): String {
 internal val STYLE_KEY_BY_TYPE = STYLE_KEY_TO_TYPE.entries.associate { it.value to it.key }
 internal val FORMAT_NAME_BY_VALUE = BARCODE_FORMAT_MAP.entries.associate { it.value to it.key }
 internal val ALIGNMENT_NAME_BY_VALUE = TEXT_ALIGNMENT_MAP.entries.associate { it.value to it.key }
+internal val TRANSIT_NAME_BY_VALUE = TRANSIT_TYPE_MAP.entries.associate { it.value to it.key }
 
 private const val COLOR_MASK = 0xFF

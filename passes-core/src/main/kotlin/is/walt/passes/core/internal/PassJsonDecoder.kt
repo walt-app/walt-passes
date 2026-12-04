@@ -12,6 +12,7 @@ import `is`.walt.passes.core.PassFields
 import `is`.walt.passes.core.PassInstant
 import `is`.walt.passes.core.PassType
 import `is`.walt.passes.core.TextAlignment
+import `is`.walt.passes.core.TransitType
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -27,8 +28,8 @@ import java.time.OffsetDateTime
  * subset of the public [Pass] model that pass.json is responsible for. Pure function:
  * no I/O, no mutation of [entries], no allocation outside the [Pass] it returns.
  *
- * The returned [Pass] has `images = emptyMap()` and `locales = emptyMap()`: those come from other
- * archive entries, and [DefaultPassParser] fills them in with `pass.copy(images = ..., locales = ...)`.
+ * The returned [Pass] has no images and no locales: those come from other archive entries, and
+ * [DefaultPassParser] fills them in with `pass.copy(...)`.
  *
  * **Defense-in-depth ordering.** The function runs four layers, in order, and the
  * earliest-firing arm wins:
@@ -134,6 +135,9 @@ private fun assemblePass(
         barcode = parseBarcode(root),
         images = emptyMap(),
         locales = emptyMap(),
+        logoText = root.stringFieldOrNull(FIELD_LOGO_TEXT),
+        transitType = style.transitType(),
+        localizedImages = emptyMap(),
     )
 }
 
@@ -276,7 +280,13 @@ private fun JsonObject.stringFieldOrNull(name: String): String? {
 }
 
 private sealed interface StyleResolution {
-    data class Found(val type: PassType, val node: JsonObject) : StyleResolution
+    data class Found(val type: PassType, val node: JsonObject) : StyleResolution {
+        /** Null off a boarding pass. On one, a missing or unknown value reads as [TransitType.Generic]. */
+        fun transitType(): TransitType? {
+            if (type != PassType.BoardingPass) return null
+            return node.stringFieldOrNull(FIELD_TRANSIT_TYPE)?.let(TRANSIT_TYPE_MAP::get) ?: TransitType.Generic
+        }
+    }
 
     data class Unknown(val raw: String) : StyleResolution
 
@@ -344,6 +354,15 @@ internal val TEXT_ALIGNMENT_MAP: Map<String, TextAlignment> =
         "PKTextAlignmentNatural" to TextAlignment.Natural,
     )
 
+internal val TRANSIT_TYPE_MAP: Map<String, TransitType> =
+    mapOf(
+        "PKTransitTypeAir" to TransitType.Air,
+        "PKTransitTypeBoat" to TransitType.Boat,
+        "PKTransitTypeBus" to TransitType.Bus,
+        "PKTransitTypeTrain" to TransitType.Train,
+        "PKTransitTypeGeneric" to TransitType.Generic,
+    )
+
 private val RGB_REGEX = Regex("""rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)""")
 private val HEX_REGEX = Regex("""#([0-9a-fA-F]{6})""")
 
@@ -356,6 +375,8 @@ internal const val FIELD_FORMAT_VERSION = "formatVersion"
 internal const val FIELD_SERIAL_NUMBER = "serialNumber"
 internal const val FIELD_DESCRIPTION = "description"
 internal const val FIELD_ORGANIZATION_NAME = "organizationName"
+internal const val FIELD_LOGO_TEXT = "logoText"
+internal const val FIELD_TRANSIT_TYPE = "transitType"
 internal const val FIELD_EXPIRATION_DATE = "expirationDate"
 internal const val FIELD_VOIDED = "voided"
 internal const val FIELD_FOREGROUND_COLOR = "foregroundColor"
