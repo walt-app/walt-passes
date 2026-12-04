@@ -1,8 +1,11 @@
 package `is`.walt.passes.storage.internal
 
 import com.google.common.truth.Truth.assertThat
+import `is`.walt.passes.core.DateStyle
+import `is`.walt.passes.core.FieldValueStyle
 import `is`.walt.passes.core.ImageBytes
 import `is`.walt.passes.core.ImageRole
+import `is`.walt.passes.core.NumberStyle
 import `is`.walt.passes.core.Pass
 import `is`.walt.passes.core.PassColors
 import `is`.walt.passes.core.PassField
@@ -26,6 +29,52 @@ class PassJsonCodecTest {
             ),
         )
         assertThat(PassJsonCodec.decode(PassJsonCodec.encode(pass))).isEqualTo(pass)
+    }
+
+    @Test
+    fun aFieldsValueStyleRoundTripsOnTheFrontAndTheBack() {
+        val departs = PassField(
+            key = "departs",
+            label = null,
+            value = "2027-03-04T05:06+02:00",
+            valueStyle = FieldValueStyle(
+                dateStyle = DateStyle.Full,
+                timeStyle = DateStyle.Short,
+                isRelative = true,
+                ignoresTimeZone = true,
+            ),
+        )
+        val fare = PassField(
+            key = "fare",
+            label = null,
+            value = "12.5",
+            valueStyle = FieldValueStyle(numberStyle = NumberStyle.SpellOut, currencyCode = "NOK"),
+        )
+        val pass = pass(PassType.Generic, logoText = null, transitType = null).copy(
+            frontFields = PassFields(secondary = listOf(departs)),
+            backFields = listOf(fare),
+        )
+        assertThat(PassJsonCodec.decode(PassJsonCodec.encode(pass))).isEqualTo(pass)
+    }
+
+    /** No formatting key costs a field nothing against the stored-text ceiling: it encodes as it did before. */
+    @Test
+    fun aFieldWithNoStyleEncodesAsBeforeStylesExisted() {
+        val pass = pass(PassType.Generic, logoText = null, transitType = null).copy(
+            backFields = listOf(PassField(key = "k", label = null, value = "v")),
+        )
+        assertThat(PassJsonCodec.encode(pass).decodeToString())
+            .contains(""""backFields":[{"key":"k","label":null,"value":"v","textAlignment":"Natural"}]""")
+    }
+
+    @Test
+    fun aRowStoredBeforeFieldStylesReadsAsUnstyled() {
+        val row = rowWithoutTheNewKeys("Generic").replace(
+            """"backFields":[]""",
+            """"backFields":[{"key":"k","label":null,"value":"v","textAlignment":"Natural"}]""",
+        )
+        val decoded = PassJsonCodec.decode(row.encodeToByteArray())
+        assertThat(decoded.backFields.single().valueStyle).isEqualTo(FieldValueStyle.None)
     }
 
     @Test
