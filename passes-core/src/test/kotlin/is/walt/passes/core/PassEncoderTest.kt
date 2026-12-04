@@ -3,11 +3,15 @@ package `is`.walt.passes.core
 import com.google.common.truth.Truth.assertThat
 import `is`.walt.passes.core.internal.ALIGNMENT_NAME_BY_VALUE
 import `is`.walt.passes.core.internal.BASENAME_BY_ROLE
+import `is`.walt.passes.core.internal.DATE_STYLE_NAME_BY_VALUE
 import `is`.walt.passes.core.internal.FORMAT_NAME_BY_VALUE
+import `is`.walt.passes.core.internal.NUMBER_STYLE_NAME_BY_VALUE
 import `is`.walt.passes.core.internal.STYLE_KEY_BY_TYPE
 import `is`.walt.passes.core.internal.SyntheticPkpass
 import `is`.walt.passes.core.internal.TRANSIT_NAME_BY_VALUE
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Test
@@ -30,6 +34,21 @@ class PassEncoderTest {
         assertThat(original.pass.locales).hasSize(2)
         assertThat(original.pass.logoText).isEqualTo("Walt Rail")
         assertThat(original.pass.transitType).isEqualTo(TransitType.Train)
+        assertThat(original.pass.frontFields.auxiliary.map { it.valueStyle })
+            .containsExactly(
+                FieldValueStyle.None,
+                FieldValueStyle(currencyCode = "NOK"),
+                FieldValueStyle(numberStyle = NumberStyle.Percent),
+            ).inOrder()
+        assertThat(original.pass.backFields.last().valueStyle)
+            .isEqualTo(
+                FieldValueStyle(
+                    dateStyle = DateStyle.Medium,
+                    timeStyle = DateStyle.Short,
+                    isRelative = true,
+                    ignoresTimeZone = true,
+                ),
+            )
         assertThat(original.pass.localizedImages.mapValues { it.value.keys })
             .containsExactly(
                 PassLocale("de"),
@@ -62,6 +81,30 @@ class PassEncoderTest {
         assertThat(FORMAT_NAME_BY_VALUE.keys).containsExactlyElementsIn(BarcodeFormat.entries)
         assertThat(ALIGNMENT_NAME_BY_VALUE.keys).containsExactlyElementsIn(TextAlignment.entries)
         assertThat(TRANSIT_NAME_BY_VALUE.keys).containsExactlyElementsIn(TransitType.entries)
+        assertThat(DATE_STYLE_NAME_BY_VALUE.keys).containsExactlyElementsIn(DateStyle.entries)
+        assertThat(NUMBER_STYLE_NAME_BY_VALUE.keys).containsExactlyElementsIn(NumberStyle.entries)
+    }
+
+    @Test
+    fun aFieldWithNoStyleWritesNoFormattingKey() {
+        val passJson = passJsonOf(encode(parse(richArchive()).pass))
+        val aux = (passJson["boardingPass"] as JsonObject)["auxiliaryFields"] as JsonArray
+        assertThat((aux[0] as JsonObject).keys).containsExactly("key", "label", "value", "textAlignment")
+    }
+
+    /** The encoder writes a currency code only as the parser keeps one, so a re-parse reads back the same style. */
+    @Test
+    fun aCurrencyCodeIsWrittenInUpperCaseAndOneOfAnotherShapeIsNotWritten() {
+        val base = parse(SyntheticPkpass.unsigned(SyntheticPkpass.minimalPassJson("generic"))).pass
+        fun writtenCode(code: String): JsonElement? {
+            val field = PassField("k", null, "1", valueStyle = FieldValueStyle(currencyCode = code))
+            val passJson = passJsonOf(encode(base.copy(backFields = listOf(field))))
+            val back = (passJson["generic"] as JsonObject)["backFields"] as JsonArray
+            return (back.single() as JsonObject)["currencyCode"]
+        }
+        assertThat(writtenCode("usd")).isEqualTo(JsonPrimitive("USD"))
+        assertThat(writtenCode("DOLLAR")).isNull()
+        assertThat(writtenCode("\u0131QD")).isNull()
     }
 
     @Test
@@ -351,8 +394,16 @@ class PassEncoderTest {
                 "headerFields": [{"key": "h", "label": "Header", "value": "H1", "textAlignment": "PKTextAlignmentRight"}],
                 "primaryFields": [{"key": "from", "value": "OSL"}, {"key": "to", "label": "To", "value": "BGO"}],
                 "secondaryFields": [{"key": "s", "label": "Seat \"12A\"", "value": "12A", "textAlignment": "PKTextAlignmentLeft"}],
-                "auxiliaryFields": [{"key": "a", "label": "Aux", "value": "42", "textAlignment": "PKTextAlignmentCenter"}],
-                "backFields": [{"key": "terms", "label": "Terms", "value": "Line one\nLine two"}]
+                "auxiliaryFields": [
+                  {"key": "a", "label": "Aux", "value": "42", "textAlignment": "PKTextAlignmentCenter"},
+                  {"key": "fare", "value": 12.50, "currencyCode": "nok"},
+                  {"key": "share", "value": 0.25, "numberStyle": "PKNumberStylePercent"}
+                ],
+                "backFields": [
+                  {"key": "terms", "label": "Terms", "value": "Line one\nLine two"},
+                  {"key": "departs", "value": "2027-03-04T05:06+02:00", "dateStyle": "PKDateStyleMedium",
+                   "timeStyle": "PKDateStyleShort", "isRelative": true, "ignoresTimeZone": true}
+                ]
               }
             }
             """.trimIndent()
