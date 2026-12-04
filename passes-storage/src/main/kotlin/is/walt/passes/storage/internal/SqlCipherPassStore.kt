@@ -58,11 +58,12 @@ internal class SqlCipherPassStore(
             s to passJson
         }
 
-        val images = readImages(id)
-        val locales = readLocales(id)
-
         val basePass = PassJsonCodec.decode(blob)
-        val passWithChildren = basePass.copy(images = images, locales = locales)
+        val passWithChildren = basePass.copy(
+            images = readImages(id),
+            locales = readLocales(id),
+            localizedImages = readLocalizedImages(id),
+        )
         return StoredPass(
             id = summary.id,
             pass = passWithChildren,
@@ -102,9 +103,7 @@ internal class SqlCipherPassStore(
                 db.update(Schema.Tables.PASSES, cv, "id = ?", args)
                 // Children are replaced wholesale inside this transaction: images,
                 // locales, and the retained archive all follow the new import.
-                db.delete(Schema.Tables.PASS_IMAGES, "pass_id = ?", args)
-                db.delete(Schema.Tables.PASS_LOCALES, "pass_id = ?", args)
-                db.delete(Schema.Tables.PASS_ARCHIVES, "pass_id = ?", args)
+                for (table in CHILD_TABLES) db.delete(table, "pass_id = ?", args)
                 existingId
             } else {
                 cv.put("created_at_epoch_ms", createdAt)
@@ -138,7 +137,7 @@ internal class SqlCipherPassStore(
 
     override fun delete(id: PassRecordId): DeleteOutcome? {
         val summary = summaryById(id) ?: return null
-        // ON DELETE CASCADE drops the image, locale and archive rows within this one statement.
+        // ON DELETE CASCADE drops every row of CHILD_TABLES for this pass within this one statement.
         db.delete(Schema.Tables.PASSES, "id = ?", arrayOf(id.value.toString()))
         return DeleteOutcome(summary)
     }
@@ -182,6 +181,17 @@ internal class SqlCipherPassStore(
                 put("bytes", bytes.bytes)
             }
             db.insertOrThrow(Schema.Tables.PASS_IMAGES, null, cv)
+        }
+        for ((locale, images) in pass.localizedImages) {
+            for ((role, bytes) in images) {
+                val cv = ContentValues().apply {
+                    put("pass_id", rowId)
+                    put("locale_tag", locale.tag)
+                    put("role", role.name)
+                    put("bytes", bytes.bytes)
+                }
+                db.insertOrThrow(Schema.Tables.PASS_LOCALIZED_IMAGES, null, cv)
+            }
         }
         for ((locale, strings) in pass.locales) {
             val cv = ContentValues().apply {
@@ -246,6 +256,17 @@ internal class SqlCipherPassStore(
             while (c.moveToNext()) {
                 val role = ImageRole.valueOf(c.getString(0))
                 out[role] = ImageBytes(c.getBlob(1))
+            }
+        }
+        return out
+    }
+
+    private fun readLocalizedImages(id: PassRecordId): Map<PassLocale, Map<ImageRole, ImageBytes>> {
+        val out = HashMap<PassLocale, MutableMap<ImageRole, ImageBytes>>()
+        db.rawQuery(LOAD_LOCALIZED_IMAGES_SQL, arrayOf(id.value.toString())).use { c ->
+            while (c.moveToNext()) {
+                val role = ImageRole.valueOf(c.getString(1))
+                out.getOrPut(PassLocale(c.getString(0))) { HashMap() }[role] = ImageBytes(c.getBlob(2))
             }
         }
         return out
@@ -329,6 +350,19 @@ internal class SqlCipherPassStore(
         @VisibleForTesting
         const val SUMMARY_BY_ID_SQL: String =
             "SELECT $SUMMARY_COLUMNS FROM ${Schema.Tables.PASSES} WHERE id = ?"
+
+        @VisibleForTesting
+        const val LOAD_LOCALIZED_IMAGES_SQL: String =
+            "SELECT locale_tag, role, bytes FROM ${Schema.Tables.PASS_LOCALIZED_IMAGES} WHERE pass_id = ?"
+
+        /** Every table keyed by a pass id: a replace clears each, a delete cascades to each. */
+        @VisibleForTesting
+        val CHILD_TABLES: List<String> = listOf(
+            Schema.Tables.PASS_IMAGES,
+            Schema.Tables.PASS_LOCALIZED_IMAGES,
+            Schema.Tables.PASS_LOCALES,
+            Schema.Tables.PASS_ARCHIVES,
+        )
 
         @VisibleForTesting
         const val LOAD_ARCHIVE_SQL: String =

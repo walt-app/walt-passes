@@ -623,5 +623,8 @@ class PublicApiSurfaceTest {
         barcode = null,
         images = emptyMap(),
         locales = emptyMap(),
+        logoText = null,
+        transitType = null,
+        localizedImages = emptyMap(),
     )
 }

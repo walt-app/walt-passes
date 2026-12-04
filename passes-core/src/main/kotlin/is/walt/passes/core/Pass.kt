@@ -1,17 +1,8 @@
 package `is`.walt.passes.core
 
 /**
- * A parsed PKPASS pass. All security-critical normalization (signature verification, hash
- * checks, resource-limit enforcement) has already happened by the time a [Pass] exists; the
- * surrounding [SignatureStatus] tells the caller what level of provenance the underlying
- * archive carried.
- *
- * Field-level content (label/value strings, organization name, etc.) is sourced from the
- * default locale variant of the archive. Localized variants are retained verbatim in [locales]
- * so the renderer can re-bind on locale change without re-parsing.
- *
- * [logoText] is looked up in [locales] like [organizationName]. [transitType] is null off a boarding
- * pass. [localizedImages] holds the images under `<locale>.lproj/`; [pickImage] chooses among them and [images].
+ * A parsed PKPASS pass: signature, hash and resource checks are done, and [SignatureStatus] gives its provenance.
+ * Text is as the file states it, for lookup in [locales]; [pickImage] chooses among [images] and [localizedImages].
  */
 public data class Pass(
     public val type: PassType,
@@ -55,7 +46,7 @@ public enum class PassType {
     Generic,
 }
 
-/** What a boarding pass is for. [Generic] also stands for a missing value and for one this kernel does not know. */
+/** What a boarding pass is for; no other style has one. [Generic] also stands for a missing or unknown value. */
 public enum class TransitType {
     Air,
     Boat,

@@ -37,13 +37,14 @@ StrongBox is requested via `KeyGenParameterSpec.Builder.setIsStrongBoxBacked(tru
 
 ### D3. Schema separates query columns, blob, images, locales and archives
 
-`Schema.kt` owns the DDL (`Schema.VERSION` = 8). The pass tables:
+`Schema.kt` owns the DDL (`Schema.VERSION` = 9). The pass tables:
 
 | Table | Holds |
 |---|---|
 | `schema_meta` | `schema_version` and other bookkeeping keys, text key to blob value |
 | `passes` | One row per pass: query columns (`type`, `serial_number`, `organization_name`, `description`, `expiration_epoch_ms`, `voided`, `signature_status_kind`), `pass_json` (kotlinx-serialized `Pass` minus images and locales), created/updated timestamps |
 | `pass_images` | `(pass_id, role)` to image bytes, `ON DELETE CASCADE` |
+| `pass_localized_images` | `(pass_id, locale_tag, role)` to the bytes of an image under `<locale>.lproj/`, `ON DELETE CASCADE` (addendum below) |
 | `pass_locales` | `(pass_id, locale_tag)` to serialized `LocalizedStrings`, `ON DELETE CASCADE` |
 | `pass_archives` | `pass_id` to the original `.pkpass` bytes, `ON DELETE CASCADE`; read only by `PassRepository.loadArchiveBytes` (D9) |
 
@@ -87,7 +88,7 @@ The assertion validates by content, not resource identity. It opens whichever XM
 
 `PassRepository.delete(id)`:
 
-1. Issues a single `DELETE FROM passes WHERE id = ?`, which SQLite applies atomically with its cascades to `pass_images`, `pass_locales` and `pass_archives`.
+1. Issues a single `DELETE FROM passes WHERE id = ?`, which SQLite applies atomically with its cascades to `pass_images`, `pass_localized_images`, `pass_locales` and `pass_archives`.
 2. Updates the in-memory `StateFlow<List<PassSummary>>` to remove the deleted entry, before returning.
 3. Emits `StorageTelemetryGuard.onPassDeleted(PassType, SignatureStatusKind)` (no PII).
 
@@ -192,8 +193,21 @@ The kernel defines no wallet backup container, sidecar schema or file encryption
 
 ## Addendum: what a delete covers
 
-A delete covers what `passes-storage` holds: the row and the rows stored beside it (images, locales, the archive, a document's thumbnail). A pass image a host keeps decoded in memory through `passes-ui`'s `PassImageCache` is outside it; such a host must clear that cache after the composition that drops a deleted pass's or document's row (`passes-ui/TRUST_CLAIMS.md` section 6).
+A delete covers what `passes-storage` holds: the row and the rows stored beside it (images, localized ones included, locales, the archive, a document's thumbnail). A pass image a host keeps decoded in memory through `passes-ui`'s `PassImageCache` is outside it; such a host must clear that cache after the composition that drops a deleted pass's or document's row (`passes-ui/TRUST_CLAIMS.md` section 6).
 
 ## Addendum: a ceiling on stored pass text
 
 `upsert` encodes a pass's `pass_json`, its locale tags and every locale's `strings_json`, and refuses the pass before any write when they total more than `PassTextBounds.MAX_ENCODED_BYTES` (4 MiB), as `StorageError.PassRejected(PassUpdateRejectedKind.TextOversized)`. These rows are read at every load. The parser's caps (ADR 0001, "Addendum: caps on what a parsed pass keeps") bound characters, but storage writes some characters as several bytes, a control character as six, and adds field names per field, so a pass within every parser cap can still encode to well over 4 MiB. Real passes encode to a few KB. Rows stored before the ceiling are not re-checked. A consumer with an exhaustive `when` over `PassUpdateRejectedKind` gains one arm.
+
+## Addendum: `logoText`, `transitType` and localized images at rest
+
+`Pass` gained `logoText`, `transitType` and `localizedImages` (ADR 0001, "Addendum: what a pass's face reads"). `load` returns the pass the parser produced, so storage keeps all three.
+
+- `logoText` and `transitType` are two keys in `pass_json`. Both read as absent when a row lacks them, so a row written before they existed still decodes. Such a row has no `logoText`, and a boarding pass among them reads as `TransitType.Generic`, which is what the parser gives a pass that names no type. `logoText` counts toward the stored-text ceiling as part of `pass_json`.
+- Localized images go in a table of their own, `pass_localized_images`, keyed `(pass_id, locale_tag, role)` with `ON DELETE CASCADE` (schema v9). `pass_images` is keyed by role alone, and widening its key would mean rewriting that table and every row in it; a new table is a pure addition that no existing row can fail. `load` reads these rows with the other images. A replace clears them with the pass's other children, and a delete cascades to them (D6).
+
+**What this adds at rest.** No content the database did not already hold. Since v8 the retained archive carries every localized image, and the new rows hold the same bytes a second time, under the same encryption and backup exclusion (D1, D2, D5). Storage sets no ceiling of its own on image bytes, for top-level images or for these. What bounds them is the parser's inflated-size cap on the archive they came from; a consumer that stores a `Pass` it built by hand is bounded by nothing here, as before.
+
+**Rows stored before v9.** The migration adds an empty table and touches no row, so nothing is backfilled. Such a pass has no `logoText`, a generic transit type and its top-level images only, until it is imported again. Its retained archive (D9) holds what a re-parse would need; whether and when to re-parse is the consumer's decision.
+
+Tests: `PassLocalizedImagesMigrationTest` (the v8 to v9 hop), `SchemaDdlTest`, `PassJsonCodecTest` (a row from before the two keys), `SqlCipherPassStoreQueryShapeTest` (a replace clears every table that references a pass), `CipherCompatReopenTest` (real SQLCipher: round trip and replace).

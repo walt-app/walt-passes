@@ -636,6 +636,9 @@ class TrustClaimSurfaceTest {
                 ),
             ),
         ),
+        logoText = null,
+        transitType = null,
+        localizedImages = emptyMap(),
     )
 
     // wpass-7xa / ADR 0007 D5+D6: PassIdentityBlock is the canonical renderer of the
@@ -927,6 +930,9 @@ class TrustClaimSurfaceTest {
         barcode = null,
         images = emptyMap(),
         locales = emptyMap(),
+        logoText = null,
+        transitType = null,
+        localizedImages = emptyMap(),
     )
 }
 

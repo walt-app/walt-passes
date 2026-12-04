@@ -11,11 +11,12 @@ import `is`.walt.passes.core.PassFields
 import `is`.walt.passes.core.PassInstant
 import `is`.walt.passes.core.PassType
 import `is`.walt.passes.core.TextAlignment
+import `is`.walt.passes.core.TransitType
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /**
- * Kotlinx-serialized projection of `Pass` minus its image-bytes map and locale tables, which
+ * Kotlinx-serialized projection of `Pass` minus its image-bytes maps and locale tables, which
  * `passes-storage` persists as separate normalized rows. The on-disk `pass_json` BLOB column
  * carries this surrogate; the renderer reconstructs the same `Pass` value the parser
  * produced, without re-running PKCS#7 verification.
@@ -69,6 +70,9 @@ internal object PassJsonCodec {
         val frontFields: PassFieldsSurrogate,
         val backFields: List<PassFieldSurrogate>,
         val barcode: BarcodeSurrogate?,
+        // Defaulted: a row stored before the kernel read these holds neither key.
+        val logoText: String? = null,
+        val transitType: TransitType? = null,
     )
 
     @Serializable
@@ -132,6 +136,8 @@ internal object PassJsonCodec {
                 altText = it.altText,
             )
         },
+        logoText = logoText,
+        transitType = transitType,
     )
 
     private fun PassField.toSurrogate(): PassFieldSurrogate =
@@ -166,6 +172,10 @@ internal object PassJsonCodec {
         },
         images = emptyMap(),
         locales = emptyMap(),
+        logoText = logoText,
+        // A boarding pass stored before the kernel read its transit type reads as a generic one.
+        transitType = transitType ?: TransitType.Generic.takeIf { type == PassType.BoardingPass },
+        localizedImages = emptyMap(),
     )
 
     private fun PassFieldSurrogate.toField(): PassField =

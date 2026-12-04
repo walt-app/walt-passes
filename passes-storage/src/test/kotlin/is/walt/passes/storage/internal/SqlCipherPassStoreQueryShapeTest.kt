@@ -50,6 +50,46 @@ class SqlCipherPassStoreQueryShapeTest {
         }
     }
 
+    /** A replace deletes these by hand; a child table missing here would keep the replaced pass's rows. */
+    @Test
+    fun aReplaceClearsEveryTableThatHangsOffAPass() {
+        openWithSchema().use { conn ->
+            val tables = mutableListOf<String>()
+            conn.createStatement().use { stmt ->
+                val rs = stmt.executeQuery("SELECT name FROM sqlite_master WHERE type = 'table'")
+                while (rs.next()) tables += rs.getString(1)
+            }
+            val children = tables.filter { table ->
+                conn.createStatement().use { stmt ->
+                    val rs = stmt.executeQuery("PRAGMA foreign_key_list($table)")
+                    generateSequence { if (rs.next()) rs.getString("table") else null }.toList()
+                }.contains(Schema.Tables.PASSES)
+            }
+            assertThat(children).isNotEmpty()
+            assertThat(SqlCipherPassStore.CHILD_TABLES).containsExactlyElementsIn(children)
+        }
+    }
+
+    @Test
+    fun localizedImagesStatementReadsOnePassesRows() {
+        openWithSchema().use { conn ->
+            insertPass(conn, id = 1L)
+            insertPass(conn, id = 2L)
+            conn.prepareStatement(
+                "INSERT INTO ${Schema.Tables.PASS_LOCALIZED_IMAGES} (pass_id, locale_tag, role, bytes) VALUES " +
+                    "(1, 'en', 'Logo', x'01'), (1, 'de', 'LogoRetina', x'02'), (2, 'en', 'Strip', x'03')",
+            ).use { it.executeUpdate() }
+
+            val rows = mutableSetOf<Triple<String, String, Byte>>()
+            conn.prepareStatement(SqlCipherPassStore.LOAD_LOCALIZED_IMAGES_SQL).use { ps ->
+                ps.setLong(1, 1L)
+                val rs = ps.executeQuery()
+                while (rs.next()) rows += Triple(rs.getString(1), rs.getString(2), rs.getBytes(3).single())
+            }
+            assertThat(rows).containsExactly(Triple("en", "Logo", 1.toByte()), Triple("de", "LogoRetina", 2.toByte()))
+        }
+    }
+
     @Test
     fun hotPathStatementsExecuteAgainstTheCurrentSchema() {
         openWithSchema().use { conn ->

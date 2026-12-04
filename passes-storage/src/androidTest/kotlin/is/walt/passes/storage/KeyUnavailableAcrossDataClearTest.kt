@@ -228,5 +228,8 @@ class KeyUnavailableAcrossDataClearTest {
         ),
         images = emptyMap(),
         locales = mapOf(PassLocale("en") to LocalizedStrings(emptyMap())),
+        logoText = null,
+        transitType = null,
+        localizedImages = emptyMap(),
     )
 }

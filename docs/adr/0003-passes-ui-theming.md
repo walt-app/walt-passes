@@ -201,13 +201,13 @@ Trade-offs. Image bytes and decoded pixels stay in memory while cached, also aft
 
 Out of scope: `attributedValue` markup (a field value stays plain text, and its links go through `FieldLinkScanner` and the confirmation sheets), and any change to the source ceiling or the decoder.
 
-### What the face reads that `passes-core` does not yet give
+### What the face reads from `passes-core`
 
-`Pass` carries no `logoText`, no `transitType`, no localized images and no value styles, and nothing picks an image variant by density. Each is a `passes-core` change before the face can draw it:
+When this amendment was written, `Pass` carried no `logoText`, no `transitType`, no localized images and no value styles, and nothing picked an image variant by density. All but the value styles have since landed (ADR 0001, "Addendum: what a pass's face reads"; ADR 0002, "Addendum: `logoText`, `transitType` and localized images at rest"):
 
 - `logoText` and `transitType` are parser additions under ADR 0001's caps: `logoText` at the cap for names, drawn bidi-isolated like every issuer string on the face; an unknown `transitType` reads as a generic one.
-- The density pick is a new helper over the role variants the parser already keeps.
-- Localized images are new issuer input. They need an ADR 0001 amendment that holds them to the same PNG test, pixel cap and per-archive caps as top-level images, and an ADR 0002 amendment for storing them, since `pass_images` is keyed by role alone. Until both land, the face draws the top-level images.
+- The density pick is `Pass.pickImage`, over the role variants the parser keeps.
+- Localized images are issuer input held to the same PNG test, pixel cap and per-archive caps as top-level images, and stored in a table of their own. `pickImage` chooses between them and the top-level images, a top-level image first, so the face draws what it returns.
 - Value formatting (date, time, number and currency styles) is a model change too. Until it lands, the face draws values as the pass states them.
 
 ### Images

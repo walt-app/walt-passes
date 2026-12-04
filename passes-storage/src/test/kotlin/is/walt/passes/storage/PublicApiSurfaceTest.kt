@@ -217,13 +217,14 @@ class PublicApiSurfaceTest {
     }
 
     @Test
-    fun schemaDeclaresEightTablesAndIsAtVersionEight() {
-        assertThat(Schema.VERSION).isEqualTo(8)
+    fun schemaDeclaresNineTablesAndIsAtVersionNine() {
+        assertThat(Schema.VERSION).isEqualTo(9)
         assertThat(Schema.Tables.SCHEMA_META).isEqualTo("schema_meta")
         assertThat(Schema.Tables.PASSES).isEqualTo("passes")
         assertThat(Schema.Tables.PASS_IMAGES).isEqualTo("pass_images")
         assertThat(Schema.Tables.PASS_LOCALES).isEqualTo("pass_locales")
         assertThat(Schema.Tables.PASS_ARCHIVES).isEqualTo("pass_archives")
+        assertThat(Schema.Tables.PASS_LOCALIZED_IMAGES).isEqualTo("pass_localized_images")
         assertThat(Schema.Tables.DOCUMENTS).isEqualTo("documents")
         assertThat(Schema.Tables.DOCUMENT_THUMBNAILS).isEqualTo("document_thumbnails")
         assertThat(Schema.Tables.SCANNABLE_CARDS).isEqualTo("scannable_cards")
@@ -233,9 +234,10 @@ class PublicApiSurfaceTest {
         // + 3 v5->v6 document ALTERs (format / width_px / height_px)
         // + 2 v6->v7 document ALTERs (barcode_payload / barcode_format)
         // + 1 v7->v8 pass_archives sidecar table
-        // = 18 statements.
-        assertThat(Schema.DDL).hasSize(18)
-        assertThat(Schema.MIGRATIONS.keys).containsExactly(1, 2, 3, 4, 5, 6, 7)
+        // + 1 v8->v9 pass_localized_images table
+        // = 19 statements.
+        assertThat(Schema.DDL).hasSize(19)
+        assertThat(Schema.MIGRATIONS.keys).containsExactly(1, 2, 3, 4, 5, 6, 7, 8)
     }
 
     @Test

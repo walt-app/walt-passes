@@ -14,7 +14,7 @@ package `is`.walt.passes.storage
 public object Schema {
     public const val DATABASE_NAME: String = "walt_passes.db"
 
-    public const val VERSION: Int = 8
+    public const val VERSION: Int = 9
 
     public object Tables {
         public const val SCHEMA_META: String = "schema_meta"
@@ -22,6 +22,7 @@ public object Schema {
         public const val PASS_IMAGES: String = "pass_images"
         public const val PASS_LOCALES: String = "pass_locales"
         public const val PASS_ARCHIVES: String = "pass_archives"
+        public const val PASS_LOCALIZED_IMAGES: String = "pass_localized_images"
         public const val DOCUMENTS: String = "documents"
         public const val DOCUMENT_THUMBNAILS: String = "document_thumbnails"
         public const val SCANNABLE_CARDS: String = "scannable_cards"
@@ -199,6 +200,22 @@ public object Schema {
     )
 
     /**
+     * v8 -> v9: a pass's images under `<locale>.lproj/`. A table of its own, since `pass_images`
+     * is keyed by role alone; passes stored earlier have no rows here.
+     */
+    private val V8_TO_V9_ADD_PASS_LOCALIZED_IMAGES: List<String> = listOf(
+        """
+        CREATE TABLE IF NOT EXISTS pass_localized_images (
+            pass_id    INTEGER NOT NULL REFERENCES passes(id) ON DELETE CASCADE,
+            locale_tag TEXT    NOT NULL,
+            role       TEXT    NOT NULL,
+            bytes      BLOB    NOT NULL,
+            PRIMARY KEY (pass_id, locale_tag, role)
+        )
+        """.trimIndent(),
+    )
+
+    /**
      * The DDL block that brings a fresh database to [VERSION]. Statements are listed in
      * dependency order (parent tables before child tables); they are executed in a single
      * transaction by the implementation.
@@ -255,7 +272,7 @@ public object Schema {
         )
         """.trimIndent(),
     ) + V2_DOCUMENT_TABLES + V4_SCANNABLE_CARD_TABLES + V5_TO_V6_ADD_DOCUMENT_FORMAT +
-        V6_TO_V7_ADD_BARCODE + V7_TO_V8_ADD_PASS_ARCHIVES
+        V6_TO_V7_ADD_BARCODE + V7_TO_V8_ADD_PASS_ARCHIVES + V8_TO_V9_ADD_PASS_LOCALIZED_IMAGES
 
     /**
      * Schema migrations, keyed by `fromVersion`. Forward-only per ADR 0002. Each entry's
@@ -288,6 +305,8 @@ public object Schema {
      *
      * v7 -> v8 adds the `pass_archives` sidecar table for the retained original `.pkpass`
      * bytes (wpass-59i.1). Pure additive; pre-existing passes have no sidecar row.
+     *
+     * v8 -> v9 adds the `pass_localized_images` table. Pure additive; pre-existing passes have no rows in it.
      */
     public val MIGRATIONS: Map<Int, List<String>> = mapOf(
         1 to V2_DOCUMENT_TABLES,
@@ -297,5 +316,6 @@ public object Schema {
         5 to V5_TO_V6_ADD_DOCUMENT_FORMAT,
         6 to V6_TO_V7_ADD_BARCODE,
         7 to V7_TO_V8_ADD_PASS_ARCHIVES,
+        8 to V8_TO_V9_ADD_PASS_LOCALIZED_IMAGES,
     )
 }
