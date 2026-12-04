@@ -24,17 +24,17 @@ unless the host turns it off and states the status itself (below):
 enforce.
 
 `PassFront.showSignatureBadge` (default `true`) is a presentation opt-out for a host
-that states the band itself, beside the face or in its Details section, so the user is
-not shown it twice. Its telemetry stays: `onPassRendered(type, band)` fires regardless
-of the boolean, and the band is derived from the status the host passes. The host
-states it in words on the same screen, since pass artwork can depict a chip or mark:
-the kernel's words once the kernel publishes them, never the host's own mapping of the
-status, and until then distinct words of its own, in view, that name no signer. Once
-they are the kernel's, on a stored pass's detail surface they may sit in a collapsed
-Details section; `docs/SCANNABLE_CARD_THREAT_MODEL.md`'s signature status concession
-lists the words and the host's bounds. On any other surface they show without
-interaction. A host never sets the boolean by status. A host that opts out without
-stating the band breaks the contract.
+that states the band itself, beside the face or in its Details section. Its telemetry
+stays: `onPassRendered(type, band)` fires regardless of the boolean, and the band is
+derived from the status the host passes. The host states the band in words on the
+same screen, since pass artwork can depict a chip or mark. Once the kernel publishes
+its words, the host draws them and never maps the status to words of its own; until
+then it uses distinct words of its own, in view, that say nothing of who signed. On a
+stored pass's detail surface, `docs/SCANNABLE_CARD_THREAT_MODEL.md`'s signature status
+concession sets the words and the host's bounds, and lets the kernel's words sit in a
+collapsed Details section; on an import surface they show without interaction. A host
+never sets the boolean by status. A host that opts out without stating the band breaks
+the contract.
 `ComposableSurfaceLockTest.passFrontHasExactlyNineUserVisibleParameters` forces a
 reviewer conversation if anyone adds a further suppression parameter.
 
