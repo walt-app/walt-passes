@@ -4,7 +4,7 @@ import `is`.walt.passes.core.Pass
 import `is`.walt.passes.core.PassInstant
 
 /**
- * A pass's expired / voided state at a moment, from [from]; `PassFront` computes it and takes none from its host
+ * A pass's expired / voided state at the host's clock, computed by [from]; `PassFront` takes no state from its host
  * (ADR 0003 D5). Voided wins over the date, and an expiry equal to now counts as expired.
  */
 public sealed interface ExpiredOverlayState {

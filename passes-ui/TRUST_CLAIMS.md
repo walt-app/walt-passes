@@ -189,7 +189,7 @@ code review.
 ## 6. Bounded image rendering
 
 **What the user sees.** Pass images (logo, icon, strip, background, thumbnail,
-footer, plus their @2x and @3x variants) are decoded at the bounds the caller of
+footer, plus their @2x and @3x variants) are decoded to fit the bounds the caller of
 `BoundedImage` passes and drawn there. No kernel surface draws them yet: `PassFront`
 shows none (ADR 0003, face amendment). An image larger than the caller's bounds is
 scaled down to fit. An image the decoder refuses draws nothing. In a list that keeps

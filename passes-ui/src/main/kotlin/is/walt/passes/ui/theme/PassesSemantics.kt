@@ -32,7 +32,7 @@ public data class SignatureBadgeColors(
 )
 
 /**
- * The expired / voided overlay's pill and scrim, set by the host and never by the pass (ADR 0003 D5).
+ * The expired / voided overlay's pill and scrim, set by the host and never by the pass (ADR 0003 D2, D4).
  * [scrimAlpha] (0..255) is the strength of the scrim, which is black in every theme.
  */
 public data class ExpiredBadgeStyle(

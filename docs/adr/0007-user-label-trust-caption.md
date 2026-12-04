@@ -77,9 +77,13 @@ Enforcement: `PublicApiSurfaceTest` in `passes-ui` asserts `PassIdentityBlock` e
 
 ## Amendment to D6: a host's own name row beside `PassFront`
 
-D6 has pkpass chrome render `userLabel` only through `PassIdentityBlock`. A pkpass detail surface may instead show the label in a row of its own when both of these hold:
+A host's detail screen may name every entry in a row of its own, a pass's as a card's or a document's. The kernel draws no screen, so the row's place and words are the host's and the kernel cannot hold this control; `SECURITY.md` lists it among the app's.
 
-- `PassFront` is on the same surface: one screen on which each is reached by at most scrolling it, neither behind a tap, foldout, sheet or navigation. The face always carries the signed `organizationName` on a line of its own (ADR 0003, face amendment). The host passes it `userLabel = null`, so the label shows once.
+A pkpass detail surface may show `userLabel` in a row of its own instead of through `PassIdentityBlock` when all of these hold:
+
+- `PassFront` carries the signed `organizationName` on a line of its own (ADR 0003, face amendment). Until that part of the face ships, the host passes `userLabel` to `PassFront` and shows no row of its own.
+- `PassFront` is on the same surface and comes first: above the row and before it in reading order, so the user meets the signed name no later than the label. The same surface is one screen on which each is reached by at most scrolling it, neither behind a tap, foldout, sheet or navigation. The host passes `PassFront` `userLabel = null`, so the label shows once.
+- The row draws `resolvePassDisplayIdentity(...).primary`, which is bidi-isolated and holds the comparison and trim, and never the raw label. D5's eyebrow is then the face's name line on the same surface.
 - Wherever the surface shows the label, it is host chrome in host typography and colours, labelled in host words as the user's own name for the pass (a "Name" row, for example), so it does not read as the issuer's.
 
-D5 then holds for the surface as a whole: the signed name is on it, in the face. Every other place a label shows, a list item included, still goes through `PassIdentityBlock`. The host's test: on a pkpass detail surface with a label set, the face shows the signed `organizationName`, and the label shows only in host rows that name it as the user's.
+What this gives up: the label and the signed name are no longer side by side, and on a short screen they may not be in view together. The order above and the row's framing as the user's name bound it. Every other place a label shows, a list item included, still goes through `PassIdentityBlock` or `resolvePassDisplayIdentity`'s pair. The host's test: on a pkpass detail surface with a label set, the face shows the signed `organizationName` above the row, and the label shows only in host rows that name it as the user's.

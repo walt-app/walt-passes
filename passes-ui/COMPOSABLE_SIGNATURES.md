@@ -258,10 +258,9 @@ public object BarcodeCreateConfirmTestTags {
 
 ```kotlin
 /**
- * Renders the non-suppressible expired/voided overlay. [state] is computed via
- * [ExpiredOverlayState.from]; if the host wants to "hide the badge" the only way is
- * to deliberately not call [PassFront] for that pass. The badge composable itself
- * has no `enabled` parameter.
+ * Renders the expired/voided scrim and pill for [state], from [ExpiredOverlayState.from].
+ * It has no `enabled` parameter; on [PassFront] the one host opt-out is
+ * `showExpiredOverlay` (ADR 0003 D5).
  */
 @Composable
 public fun ExpiredOverlay(
