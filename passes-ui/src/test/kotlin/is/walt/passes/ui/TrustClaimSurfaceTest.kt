@@ -273,11 +273,8 @@ class TrustClaimSurfaceTest {
         ).assertIsDisplayed()
     }
 
-    // wpass-btz: PassFront.showSignatureBadge default-true preserves the original
-    // ADR 0003 D5 posture; opt-out is permitted strictly for hosts that disclose the
-    // band in their own chrome (walt-android import-confirm TrustChip). Telemetry
-    // fires on the band regardless of the boolean - the trust contract is that the
-    // band is recorded, not that a specific pill renders.
+    // The badge is on by default; with it off the band is still recorded, and the host
+    // states it in words (ADR 0003 D5).
 
     @Test
     fun passFrontDefaultRendersSignatureBadge() {

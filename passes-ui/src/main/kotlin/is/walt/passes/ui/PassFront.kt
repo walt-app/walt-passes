@@ -47,7 +47,7 @@ import `is`.walt.passes.ui.theme.toComposeColor
  *   secondary / auxiliary in a vertical stack.
  *
  * The pass's own [Pass.colors] override the host's MaterialTheme on the pass surface
- * only — the trust badge and expired overlay above this composable still read from
+ * only; the trust badge and expired overlay above this composable still read from
  * `LocalPassesSemantics`. See ADR 0003 D4.
  *
  * The signature trust badge and (when applicable) the expired overlay default to on.
@@ -65,7 +65,7 @@ import `is`.walt.passes.ui.theme.toComposeColor
  *   pass.strings substitution (case-insensitive ASCII compare), the eyebrow renders
  *   the signed name alone. Callers wire this from `StoredPass.userLabel`.
  * @param showSignatureBadge When `false`, the in-card `SignatureTrustBadge` pill is
- *   not rendered. Defaults to `true`. `onPassRendered` telemetry fires regardless —
+ *   not rendered. Defaults to `true`. `onPassRendered` telemetry fires regardless:
  *   the band must still be derivable and recorded. A host that opts out states the
  *   band in words on the same screen and never sets this by status (ADR 0003 D5).
  * @param showExpiredOverlay When `false`, the black expired/voided scrim and pill
