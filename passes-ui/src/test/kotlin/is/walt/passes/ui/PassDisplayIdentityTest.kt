@@ -278,6 +278,9 @@ class PassDisplayIdentityTest {
         barcode = null,
         images = emptyMap(),
         locales = emptyMap(),
+        logoText = null,
+        transitType = null,
+        localizedImages = emptyMap(),
     )
 
     private fun localizedFixture(
@@ -302,5 +305,8 @@ class PassDisplayIdentityTest {
         barcode = null,
         images = emptyMap(),
         locales = locales,
+        logoText = null,
+        transitType = null,
+        localizedImages = emptyMap(),
     )
 }

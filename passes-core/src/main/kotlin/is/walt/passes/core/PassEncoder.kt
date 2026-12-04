@@ -3,15 +3,8 @@ package `is`.walt.passes.core
 import `is`.walt.passes.core.internal.writePassArchive
 
 /**
- * Encodes a parsed [Pass] into an UNSIGNED `.pkpass`: `pass.json`, `manifest.json`, the
- * top-level role images, and one `<tag>.lproj/pass.strings` per locale. No `signature`
- * is ever written, so re-import lands as [SignatureStatus.Unsigned] under the default
- * policy and as `Tampered(SignatureCryptoFailure)` under [ParserConfig.Strict].
- *
- * Only the fields [Pass] keeps are emitted. The output is checked against [config]
- * before it is returned ([PassEncodeResult.LimitExceeded] names a limit the parser
- * would trip) and is byte-identical for an equal [Pass] on the same device.
- * Rationale and scope: ADR 0001 D8.
+ * Encodes a [Pass] as an UNSIGNED `.pkpass` holding only what [Pass] keeps, checked against [config] first.
+ * No `signature` is written, so by default it re-imports as [SignatureStatus.Unsigned]; members and why: ADR 0001 D8.
  */
 public object PassEncoder {
     public fun encode(

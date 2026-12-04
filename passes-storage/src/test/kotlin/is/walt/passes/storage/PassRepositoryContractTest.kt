@@ -18,6 +18,7 @@ import `is`.walt.passes.core.PassInstant
 import `is`.walt.passes.core.PassLocale
 import `is`.walt.passes.core.ParserConfig
 import `is`.walt.passes.core.PassType
+import `is`.walt.passes.core.TransitType
 import `is`.walt.passes.core.ScannableCard
 import `is`.walt.passes.core.ScannableFormat
 import `is`.walt.passes.core.SignatureStatus
@@ -1054,6 +1055,9 @@ class PassRepositoryContractTest {
             ),
             images = mapOf(ImageRole.Logo to ImageBytes(byteArrayOf(0x01, 0x02))),
             locales = mapOf(PassLocale("en") to LocalizedStrings(mapOf("k" to "v"))),
+            logoText = "Logo text",
+            transitType = TransitType.Train,
+            localizedImages = mapOf(PassLocale("de") to mapOf(ImageRole.Logo to ImageBytes(byteArrayOf(0x03)))),
         )
     }
 }

@@ -14,7 +14,7 @@ internal fun passTextLimit(
 ): ResourceLimit? {
     val fields = pass.frontFields.run { header + primary + secondary + auxiliary } + pass.backFields
     val names =
-        listOf(pass.serialNumber, pass.description, pass.organizationName, pass.barcode?.altText) +
+        listOf(pass.serialNumber, pass.description, pass.organizationName, pass.logoText, pass.barcode?.altText) +
             fields.flatMap { listOf(it.key, it.label) }
     val values = fields.map(PassField::value) + pass.barcode?.message
     return when {

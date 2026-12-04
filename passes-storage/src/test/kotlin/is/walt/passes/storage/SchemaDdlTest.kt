@@ -29,7 +29,7 @@ class SchemaDdlTest {
     }
 
     @Test
-    fun ddlExecutesCleanlyAndCreatesTheEightDocumentedTables() {
+    fun ddlExecutesCleanlyAndCreatesTheNineDocumentedTables() {
         applyDdl().use { conn ->
             val tables = mutableSetOf<String>()
             conn.createStatement().use { stmt ->
@@ -42,6 +42,7 @@ class SchemaDdlTest {
                 Schema.Tables.PASS_IMAGES,
                 Schema.Tables.PASS_LOCALES,
                 Schema.Tables.PASS_ARCHIVES,
+                Schema.Tables.PASS_LOCALIZED_IMAGES,
                 Schema.Tables.DOCUMENTS,
                 Schema.Tables.DOCUMENT_THUMBNAILS,
                 Schema.Tables.SCANNABLE_CARDS,
@@ -225,11 +226,19 @@ class SchemaDdlTest {
                 "INSERT INTO ${Schema.Tables.PASS_LOCALES} (pass_id, locale_tag, strings_json) " +
                     "VALUES (1, 'en', x'00')",
             ).use { it.executeUpdate() }
+            conn.prepareStatement(
+                "INSERT INTO ${Schema.Tables.PASS_LOCALIZED_IMAGES} (pass_id, locale_tag, role, bytes) " +
+                    "VALUES (1, 'en', 'Logo', x'00')",
+            ).use { it.executeUpdate() }
 
             conn.prepareStatement("DELETE FROM ${Schema.Tables.PASSES} WHERE id = 1")
                 .use { it.executeUpdate() }
 
             conn.createStatement().use { stmt ->
+                val localizedImageRows = stmt.executeQuery(
+                    "SELECT COUNT(*) FROM ${Schema.Tables.PASS_LOCALIZED_IMAGES}",
+                ).also { it.next() }.getInt(1)
+                assertThat(localizedImageRows).isEqualTo(0)
                 val imageRows = stmt.executeQuery(
                     "SELECT COUNT(*) FROM ${Schema.Tables.PASS_IMAGES}",
                 ).also { it.next() }.getInt(1)

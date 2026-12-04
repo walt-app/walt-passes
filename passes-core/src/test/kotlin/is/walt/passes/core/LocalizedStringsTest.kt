@@ -117,9 +117,26 @@ class LocalizedStringsTest {
                 barcode = null,
                 images = emptyMap(),
                 locales = locales,
+                logoText = null,
+                transitType = null,
+                localizedImages = emptyMap(),
             )
         assertThat(pass.resolveLocalizedStrings(PassLocale("fr-CA")).entries["k"])
             .isEqualTo("danish")
+    }
+
+    @Test
+    fun resolveLocalizedStringsSkipsAnEmptyLanguagePart() {
+        // `-US` has no language, so the chain goes on to `en`, not to a locale tagged "".
+        val pass =
+            sampleLocalizedPass(
+                PassLocale("") to LocalizedStrings(mapOf("k" to "blank")),
+                PassLocale("en") to LocalizedStrings(mapOf("k" to "english")),
+            )
+        assertThat(pass.resolveLocalizedStrings(PassLocale("-US")).entries["k"]).isEqualTo("english")
+
+        val emptyTag = sampleLocalizedPass(PassLocale("") to LocalizedStrings(mapOf("k" to "blank")))
+        assertThat(emptyTag.resolveLocalizedStrings(PassLocale("")).entries["k"]).isEqualTo("blank")
     }
 
     @Test
@@ -176,5 +193,8 @@ class LocalizedStringsTest {
             barcode = null,
             images = emptyMap(),
             locales = linkedMapOf(*locales),
+            logoText = null,
+            transitType = null,
+            localizedImages = emptyMap(),
         )
 }

@@ -97,20 +97,26 @@ internal class DefaultPassParser(private val config: ParserConfig) : PassParser 
                     return PipelineOutcome(passJsonFailureToResult(r.failure), archiveBytes)
                 is PassJsonDecodeResult.Ok -> r.pass
             }
+        val imageEntries = imageEntries(entries)
         val locales =
-            when (val r = collectLocales(entries)) {
+            when (val r = collectLocales(entries, imageEntries.mapNotNull { it.locale })) {
                 is Phase.Halt -> return PipelineOutcome(r.result, archiveBytes)
                 is Phase.Continue -> r.value
             }
         val images =
-            when (val r = collectImages(entries)) {
+            when (val r = collectImages(imageEntries)) {
                 is Phase.Halt -> return PipelineOutcome(r.result, archiveBytes)
                 is Phase.Continue -> r.value
             }
         return PipelineOutcome(
             result =
                 ParseResult.Success(
-                    pass = pass.copy(images = images.images, locales = locales.locales),
+                    pass =
+                        pass.copy(
+                            images = images.topLevel,
+                            locales = locales.locales,
+                            localizedImages = images.localized,
+                        ),
                     signatureStatus = signatureStatus,
                 ),
             archiveBytes = archiveBytes,
@@ -144,7 +150,11 @@ internal class DefaultPassParser(private val config: ParserConfig) : PassParser 
         }
     }
 
-    private fun collectLocales(entries: Map<String, ByteArray>): Phase<ParsedLocales> {
+    /** [imageLocales] are the tags of locales that hold an image: the caps count them with the strings locales. */
+    private fun collectLocales(
+        entries: Map<String, ByteArray>,
+        imageLocales: List<String>,
+    ): Phase<ParsedLocales> {
         // Two-pass over the entries: first identify the locale-bearing names so the cap
         // can fire before any .strings parsing happens, then parse. Doing the cap check
         // up-front avoids parsing N strings files just to reject N+1.
@@ -154,10 +164,10 @@ internal class DefaultPassParser(private val config: ParserConfig) : PassParser 
                     val locale = lprojStringsLocaleOrNull(name) ?: return@mapNotNull null
                     locale to bytes
                 }
+        val tags = stringsEntries.mapTo(HashSet()) { it.first } + imageLocales
         return when {
-            stringsEntries.size > config.maxLocaleCount -> Phase.Halt(limitResult(ResourceLimit.LocaleCount))
-            stringsEntries.any { it.first.length > config.maxNameChars } ->
-                Phase.Halt(limitResult(ResourceLimit.NameLength))
+            tags.size > config.maxLocaleCount -> Phase.Halt(limitResult(ResourceLimit.LocaleCount))
+            tags.any { it.length > config.maxNameChars } -> Phase.Halt(limitResult(ResourceLimit.NameLength))
             else -> parseStringsEntries(stringsEntries)
         }
     }
@@ -192,32 +202,25 @@ internal class DefaultPassParser(private val config: ParserConfig) : PassParser 
      * An entry under an image name that is not a PNG is left out, not fatal: its bytes already
      * passed the manifest check, and no decoder is given them. A PNG over the pixel cap fails the pass.
      */
-    private fun collectImages(entries: Map<String, ByteArray>): Phase<ParsedImages> {
-        // Top-level role images only; ADR 0001 does not model the localized ones under `<locale>.lproj/`.
-        val candidates =
-            entries.entries.mapNotNull { (name, bytes) ->
-                val role = topLevelImageRole(name) ?: return@mapNotNull null
-                role to bytes
-            }
-        val map = LinkedHashMap<ImageRole, ImageBytes>(candidates.size)
+    private fun collectImages(candidates: List<ImageEntry>): Phase<ParsedImages> {
+        val topLevel = LinkedHashMap<ImageRole, ImageBytes>()
+        val localized = LinkedHashMap<PassLocale, MutableMap<ImageRole, ImageBytes>>()
         var dropped = 0
         var overLimit = false
-        for ((role, bytes) in candidates) {
+        for (entry in candidates) {
             if (overLimit) break
-            val header = PngHeader.read(bytes)
+            val header = PngHeader.read(entry.bytes)
             when {
                 header == null -> dropped++
                 header.exceedsPixelCount(config.maxImagePixelCount.toLong()) -> overLimit = true
-                else -> map[role] = ImageBytes(bytes)
+                entry.locale == null -> topLevel[entry.role] = ImageBytes(entry.bytes)
+                else ->
+                    localized.getOrPut(PassLocale(entry.locale)) { LinkedHashMap() }[entry.role] =
+                        ImageBytes(entry.bytes)
             }
         }
-        if (!overLimit) return Phase.Continue(ParsedImages(map, dropped))
+        if (!overLimit) return Phase.Continue(ParsedImages(topLevel, localized, dropped))
         return Phase.Halt(ParseResult.Malformed(MalformedReason.ResourceLimitExceeded(ResourceLimit.ImagePixelCount)))
-    }
-
-    private fun topLevelImageRole(name: String): ImageRole? {
-        val isTopLevelPng = '/' !in name && name.endsWith(PNG_EXTENSION, ignoreCase = true)
-        return if (isTopLevelPng) imageRoleForBasename(name) else null
     }
 
     private fun emit(
@@ -233,7 +236,7 @@ internal class DefaultPassParser(private val config: ParserConfig) : PassParser 
                         signatureStatus = result.signatureStatus.toKind(),
                         archiveBytes = outcome.archiveBytes,
                         durationMillis = durationMillis,
-                        imageCount = result.pass.images.size,
+                        imageCount = result.pass.run { images.size + localizedImages.values.sumOf { it.size } },
                         localeCount = result.pass.locales.size,
                         droppedLocaleCount = outcome.droppedLocales,
                         droppedImageCount = outcome.droppedImages,
@@ -272,8 +275,12 @@ internal class DefaultPassParser(private val config: ParserConfig) : PassParser 
     /** Parsed locales plus how many were dropped for an unparseable `.strings` file. */
     private data class ParsedLocales(val locales: LocaleMap, val dropped: Int)
 
-    /** Kept images plus how many were dropped for not being a PNG. */
-    private data class ParsedImages(val images: Map<ImageRole, ImageBytes>, val dropped: Int)
+    /** Kept images, top-level and per locale, plus how many were dropped for not being a PNG. */
+    private data class ParsedImages(
+        val topLevel: Map<ImageRole, ImageBytes>,
+        val localized: Map<PassLocale, Map<ImageRole, ImageBytes>>,
+        val dropped: Int,
+    )
 
     /**
      * Continuation outcome of any pipeline stage that can short-circuit with a
@@ -309,14 +316,27 @@ private fun computeArchiveBytes(
         is PassSource.Stream -> source.sizeHintBytes ?: extractedBytes
     }
 
+/** An archive entry under a pass image name; [locale] is null for one at the root. */
+private class ImageEntry(val locale: String?, val role: ImageRole, val bytes: ByteArray)
+
 /**
- * Maps a top-level PKPASS image basename onto its [ImageRole]. Unknown basenames return
- * `null` so the caller can drop them silently — PKPASS allows extra files alongside the
- * known roles, and the trust claim does not ride on rejecting them. The map is
- * case-insensitive on the basename only; the extractor's allowlist already restricted
- * names to `*.png`.
+ * The entries named `<role>.png` at the root or `<locale>.lproj/<role>.png` one directory down, the basename
+ * in any ASCII case, so U+212A does not pass for `k`. Every other name is ignored, as PKPASS allows extra files.
  */
-private fun imageRoleForBasename(name: String): ImageRole? = ROLE_BY_BASENAME[name.lowercase()]
+private fun imageEntries(entries: Map<String, ByteArray>): List<ImageEntry> =
+    entries.entries.mapNotNull { (name, bytes) ->
+        val role = ROLE_BY_BASENAME[name.substringAfterLast('/').asciiLowercase()]
+        val directory = name.substringBeforeLast('/', missingDelimiterValue = "")
+        val locale = directory.removeSuffix(LPROJ_DIRECTORY_SUFFIX).takeUnless { it.isEmpty() || '/' in it }
+        when {
+            role == null -> null
+            directory.isEmpty() -> ImageEntry(locale = null, role, bytes)
+            locale != null && directory.endsWith(LPROJ_DIRECTORY_SUFFIX) -> ImageEntry(locale, role, bytes)
+            else -> null
+        }
+    }
+
+private fun String.asciiLowercase(): String = map { if (it in 'A'..'Z') it + ('a' - 'A') else it }.joinToString("")
 
 /**
  * Only a hash mismatch is tampering: the archive is well-formed but a file's bytes differ from what the manifest
@@ -409,6 +429,6 @@ internal val ROLE_BY_BASENAME: Map<String, ImageRole> =
  */
 private typealias LocaleMap = Map<`is`.walt.passes.core.PassLocale, `is`.walt.passes.core.LocalizedStrings>
 
-private const val PNG_EXTENSION = ".png"
-internal const val LPROJ_STRINGS_SUFFIX = ".lproj/pass.strings"
+internal const val LPROJ_DIRECTORY_SUFFIX = ".lproj"
+internal const val LPROJ_STRINGS_SUFFIX = "$LPROJ_DIRECTORY_SUFFIX/pass.strings"
 private const val NANOS_PER_MILLI = 1_000_000L

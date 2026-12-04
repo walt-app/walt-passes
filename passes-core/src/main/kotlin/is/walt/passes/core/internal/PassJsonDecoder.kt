@@ -12,6 +12,7 @@ import `is`.walt.passes.core.PassFields
 import `is`.walt.passes.core.PassInstant
 import `is`.walt.passes.core.PassType
 import `is`.walt.passes.core.TextAlignment
+import `is`.walt.passes.core.TransitType
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -23,48 +24,8 @@ import kotlinx.serialization.json.intOrNull
 import java.time.OffsetDateTime
 
 /**
- * Deserializes `pass.json` from the entries map produced by [extractSafely] into the
- * subset of the public [Pass] model that pass.json is responsible for. Pure function:
- * no I/O, no mutation of [entries], no allocation outside the [Pass] it returns.
- *
- * The returned [Pass] has `images = emptyMap()` and `locales = emptyMap()`: those come from other
- * archive entries, and [DefaultPassParser] fills them in with `pass.copy(images = ..., locales = ...)`.
- *
- * **Defense-in-depth ordering.** The function runs four layers, in order, and the
- * earliest-firing arm wins:
- *
- *  1. Missing-entry check — fail fast with [PassJsonFailure.Missing]; nothing else can
- *     run if the bytes are absent.
- *  2. Pre-pass tokenizer ([enforceJsonLimits]) — enforces
- *     [ParserConfig.maxJsonDepth] / [ParserConfig.maxJsonStringBytes] before
- *     kotlinx.serialization gets the bytes. kotlinx does not enforce these natively,
- *     and post-validating a parsed tree is too late: a 1 GiB string or a 10 000-deep
- *     nesting has already allocated by the time the tree exists.
- *  3. Strict kotlinx parse + structural mapping — `isLenient = false`,
- *     `ignoreUnknownKeys = true`. Lenient mode is off so unquoted keys / single quotes
- *     fail as [PassJsonFailure.InvalidJson]; unknown-keys is on so PKPASS spec
- *     additions (Apple has added top-level keys over the format's lifetime) do not
- *     break consumers.
- *  4. Text caps ([passTextLimit]) on every string the decoded [Pass] keeps.
- *
- * **Dangerous fields.** `nfc`, `webServiceURL`, `authenticationToken`, `personalization`
- * and `personalizationToken` are intentionally not surfaced on the returned [Pass] per
- * decision-wlt-0tn-q1: parsed (so they cannot trip strict-mode failures) but discarded
- * (so consumers cannot accidentally render or transmit them). The "parsed and dropped"
- * shape is structural — there are simply no fields on [Pass] for them — rather than a
- * runtime stripping pass, which keeps the trust claim auditable from the data model
- * alone. The raw archive (including these keys) is retained by `passes-storage` and
- * readable only through `PassRepository.loadArchiveBytes`; see ADR 0002 D9.
- *
- * **Unknown style key.** When `pass.json` is structurally valid but declares no top-
- * level pass style this parser implements (a hypothetical future `ssoPass` etc.), the
- * function returns [PassJsonFailure.UnknownPassStyle] with the first non-allowlisted
- * object-valued top-level key. The allowlist of "known non-style object-valued keys"
- * ([KNOWN_NON_STYLE_OBJECT_KEYS]) is intentionally conservative — only those keys we
- * have observed in real PKPASS payloads or the Apple spec — so a new metadata key
- * spec'd by Apple in future could initially surface as `UnknownPassStyle`. That is
- * acceptable: a false positive surfaces as "this parser is too old"; a false negative
- * would lose a future style entirely.
+ * `pass.json` as a [Pass] without images or locales: limits before kotlinx sees the bytes, a strict parse, then text
+ * caps. The keys `SECURITY.md` lists as parsed and ignored have no field on [Pass] to hold them.
  */
 internal fun decodePassJson(
     entries: Map<String, ByteArray>,
@@ -134,6 +95,9 @@ private fun assemblePass(
         barcode = parseBarcode(root),
         images = emptyMap(),
         locales = emptyMap(),
+        logoText = root.stringFieldOrNull(FIELD_LOGO_TEXT),
+        transitType = style.transitType(),
+        localizedImages = emptyMap(),
     )
 }
 
@@ -276,7 +240,13 @@ private fun JsonObject.stringFieldOrNull(name: String): String? {
 }
 
 private sealed interface StyleResolution {
-    data class Found(val type: PassType, val node: JsonObject) : StyleResolution
+    data class Found(val type: PassType, val node: JsonObject) : StyleResolution {
+        /** Null off a boarding pass. On one, a missing or unknown value reads as [TransitType.Generic]. */
+        fun transitType(): TransitType? {
+            if (type != PassType.BoardingPass) return null
+            return node.stringFieldOrNull(FIELD_TRANSIT_TYPE)?.let(TRANSIT_TYPE_MAP::get) ?: TransitType.Generic
+        }
+    }
 
     data class Unknown(val raw: String) : StyleResolution
 
@@ -344,6 +314,15 @@ internal val TEXT_ALIGNMENT_MAP: Map<String, TextAlignment> =
         "PKTextAlignmentNatural" to TextAlignment.Natural,
     )
 
+internal val TRANSIT_TYPE_MAP: Map<String, TransitType> =
+    mapOf(
+        "PKTransitTypeAir" to TransitType.Air,
+        "PKTransitTypeBoat" to TransitType.Boat,
+        "PKTransitTypeBus" to TransitType.Bus,
+        "PKTransitTypeTrain" to TransitType.Train,
+        "PKTransitTypeGeneric" to TransitType.Generic,
+    )
+
 private val RGB_REGEX = Regex("""rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)""")
 private val HEX_REGEX = Regex("""#([0-9a-fA-F]{6})""")
 
@@ -356,6 +335,8 @@ internal const val FIELD_FORMAT_VERSION = "formatVersion"
 internal const val FIELD_SERIAL_NUMBER = "serialNumber"
 internal const val FIELD_DESCRIPTION = "description"
 internal const val FIELD_ORGANIZATION_NAME = "organizationName"
+internal const val FIELD_LOGO_TEXT = "logoText"
+internal const val FIELD_TRANSIT_TYPE = "transitType"
 internal const val FIELD_EXPIRATION_DATE = "expirationDate"
 internal const val FIELD_VOIDED = "voided"
 internal const val FIELD_FOREGROUND_COLOR = "foregroundColor"

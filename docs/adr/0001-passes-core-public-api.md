@@ -107,9 +107,9 @@ Rationale, in the D3 spirit: no `String` travels in any result or failure type, 
 
 ### D8. `PassEncoder` writes an unsigned archive; it never writes a `signature`
 
-`PassEncoder.encode(pass, config)` turns a parsed `Pass` back into a `.pkpass` containing `pass.json`, `manifest.json`, the top-level role images, and one `<tag>.lproj/pass.strings` per locale. It returns `PassEncodeResult`, a sealed interface: `Success(bytes)`, `LimitExceeded(ResourceLimit)`, `InvalidLocaleTag` (payload-free, so no pass-derived text reaches `toString`; only a hand-built `Pass` can trip it). It exists for rows stored before ADR 0002 D3 retained archive bytes (`pass_archives`; at-rest consequences in ADR 0002 D9); a pass whose original bytes exist is exported byte-exact and never re-encoded.
+`PassEncoder.encode(pass, config)` turns a parsed `Pass` back into a `.pkpass` containing `pass.json`, `manifest.json`, the top-level role images, one `<tag>.lproj/pass.strings` per locale, and each localized image as `<tag>.lproj/<role>.png`. It returns `PassEncodeResult`, a sealed interface: `Success(bytes)`, `LimitExceeded(ResourceLimit)`, `InvalidLocaleTag` (payload-free, so no pass-derived text reaches `toString`; only a hand-built `Pass` can trip it). It exists for rows stored before ADR 0002 D3 retained archive bytes (`pass_archives`; at-rest consequences in ADR 0002 D9); a pass whose original bytes exist is exported byte-exact and never re-encoded.
 
-Rationale: Walt's export container requires every pass entry to be a `.pkpass`, and a JSON projection of the model would be a second, Walt-only pass shape with its own parser, which the parallel-implementation rule forbids. The encoder is lossy by construction (it emits only what `Pass` keeps; `passTypeIdentifier`, `teamIdentifier`, `webServiceURL`, `authenticationToken`, `nfc`, extra barcodes and localized images are absent; lone surrogates in any string field become `?`) and the parser requires none of the dropped keys. `manifest.json` is written because the parser rejects an archive without one and rejects entries it does not list; it is the SHA-1 integrity index, not provenance (D2). No `signature` is ever written, so re-import is `SignatureStatus.Unsigned` under the default policy and `Tampered(SignatureCryptoFailure)` under `Strict`: nothing the kernel produces can be mistaken for issuer-signed. Output is checked against the same `ParserConfig` the parser enforces and is byte-deterministic for an equal `Pass` on the same device (fixed entry order, sorted keys, fixed local-calendar timestamp; deflate output can differ across zlib versions) so a consumer can hash it. Control characters are written as `\Uxxxx`, so output never holds a NUL byte the UTF-16 sniff could misread.
+Rationale: Walt's export container requires every pass entry to be a `.pkpass`, and a JSON projection of the model would be a second, Walt-only pass shape with its own parser, which the parallel-implementation rule forbids. The encoder is lossy by construction (it emits only what `Pass` keeps; `passTypeIdentifier`, `teamIdentifier`, `webServiceURL`, `authenticationToken`, `nfc` and extra barcodes are absent; lone surrogates in any string field become `?`) and the parser requires none of the dropped keys. `manifest.json` is written because the parser rejects an archive without one and rejects entries it does not list; it is the SHA-1 integrity index, not provenance (D2). No `signature` is ever written, so re-import is `SignatureStatus.Unsigned` under the default policy and `Tampered(SignatureCryptoFailure)` under `Strict`: nothing the kernel produces can be mistaken for issuer-signed. Output is checked against the same `ParserConfig` the parser enforces and is byte-deterministic for an equal `Pass` on the same device (fixed entry order, sorted keys, fixed local-calendar timestamp; deflate output can differ across zlib versions) so a consumer can hash it. Control characters are written as `\Uxxxx`, so output never holds a NUL byte the UTF-16 sniff could misread.
 
 ## Addendum: single-archive inflated-size cap (amendment to D5)
 
@@ -145,7 +145,7 @@ The byte caps bound what the parser reads, not what that text becomes once store
 
 | Cap | Default | Applies to | Over the cap |
 |---|---|---|---|
-| `maxNameChars` | 256 chars | serial, organisation, description, field keys and labels, barcode alt text, locale tags | `NameLength` |
+| `maxNameChars` | 256 chars | serial, organisation, description, `logoText`, field keys and labels, barcode alt text, locale tags | `NameLength` |
 | `maxValueChars` | 8,192 chars | field values, barcode message, each `.strings` key and value | `ValueLength` |
 | `maxStringsEntries` | 1,024 | distinct keys in one `.strings` file | `StringsEntryCount` |
 | `maxStringsChars` | 1,048,576 chars | keys and values of every locale together | `StringsSize` |
@@ -163,6 +163,40 @@ Not adopted: JSON limits on `manifest.json`. A 1.9-million-deep manifest fails t
 
 A consumer with an exhaustive `when` over `ResourceLimit` or `ParseFailureReason` gains five arms. Storage adds its own ceiling on encoded text (ADR 0002, "Addendum: a ceiling on stored pass text").
 
+## Addendum: what a pass's face reads (`logoText`, `transitType`, localized images, the image pick)
+
+`Pass` gains three fields. They are appended and required like the rest, so a caller that builds a `Pass` cannot drop one without saying so.
+
+- `logoText`: the root `logoText` as the file states it, null when absent or not a string. It is a name under `maxNameChars`, and a renderer looks it up in `pass.strings` as it does `organizationName`.
+- `transitType`: `Air`, `Boat`, `Bus`, `Train` or `Generic`, read from the `boardingPass` node. A missing value, a value that is not a string and a name this kernel does not know all read as `Generic`. On every other style it is null and the key is not read. This replaces the earlier note on `PassType` that left a boarding pass's subtype to the localized strings.
+- `localizedImages`: the images under `<locale>.lproj/`, by locale and role.
+
+### Localized images are held to the rules for top-level images
+
+An entry is a localized image when its name is `<locale>.lproj/<role>.png`: one directory below the root, a non-empty locale, and a basename from the role table in any ASCII case. Nothing else under a `.lproj` directory is read as an image. The fold is ASCII-only for top-level names too, as D7's bundle allowlist is, so a non-ASCII letter such as U+212A, which Unicode lowercases to `k`, names no image.
+
+These entries were already extracted and checked. The archive, entry-count, entry-size and inflated-size caps, the zip-slip rules, and the manifest and signature checks run over every entry before any is kept, so a localized image adds no bytes that the per-archive caps did not already bound, and a tampered one is `Tampered(FileHashMismatch)`.
+
+What is new is that the parser keeps them, under the tests a top-level image meets. One is kept only when `PngHeader` reads it and is left out otherwise; a header that declares more than `maxImagePixelCount` fails the pass as `ResourceLimitExceeded(ImagePixelCount)`. `maxLocaleCount` now counts every locale that holds a `pass.strings` or an entry under an image name, once, before any PNG test, and a locale tag over `maxNameChars` fails the pass whichever kind of entry carries it. A locale whose images were all left out is no key of `localizedImages`.
+
+So some archives that parsed before now fail whole: one with a localized PNG over the pixel cap, one whose image-only locales take it past `maxLocaleCount`, one with an image-only locale tag over `maxNameChars`, and one with a `logoText` over `maxNameChars`.
+
+Amendment to D3: `imageCount` and `droppedImageCount` count top-level and localized images together. No field is added.
+
+`PassEncoder` writes all three fields (D8), `transitType` on a boarding pass only, where a null one re-parses as `Generic`. It checks the tag of a locale that holds an image as it checks a strings locale's, and applies the same pixel, locale-count and name caps, so its output is still accepted at the config it was encoded under.
+
+### `pickImage` chooses one image for a kind, a locale and a density
+
+`ImageRole` now states its `kind` (`ImageKind`: logo, icon, strip, background, thumbnail, footer) and its `scale` (1, 2 or 3). `Pass.pickImage(kind, locale, density)` returns one `PickedImage(role, bytes)`, or null when the pass carries no image of the kind:
+
+1. A top-level image of the kind overrides every localized one of that kind. PassKit's documentation gives the same precedence to a top-level file over localized files of its name; here it is applied per kind, so a top-level `logo.png` also overrides a localized `logo@2x.png`. A kind with a top-level image draws what it drew before.
+2. With no top-level image of the kind, the locale comes from the chain `resolveLocalizedStrings` uses (exact tag, language, `en`, smallest tag), run over the locales that carry the kind. PassKit documents no fallback for images; this one draws an image whenever the pass has one of the kind in any locale.
+3. Within that one source the smallest scale at or above the density wins, else the largest below it. Variants are never mixed across sources, so a sharper variant from another locale is never drawn in place of the chosen locale's.
+
+The pick reads no image bytes and decides nothing about trust: which image draws depends on the pass file, the locale and the density alone (ADR 0003, "The same for every signature status"). It is the one place the choice is made: a host that draws pass images takes them from it, and then draws what `PassFront` will (ADR 0003, "Images").
+
+Consumers: every `Pass(...)` call site gains three arguments. A pass stored before this change holds none of the three (ADR 0002, "Addendum: `logoText`, `transitType` and localized images at rest").
+
 ## Tests
 
-`PassBundleReaderTest`, `PassBundleReaderSourceTest` and `PassBundleSurfaceTest` (D5 nested caps, D7); `SafeArchiveExtractorTest` and `PassParserTest` (inflated cap, locale drop, image drop); `PngHeaderTest` (the header read); `PngDecoderTest` and `PngColorSpaceTest` (the decode, held to `javax.imageio`, and the colour space); `PassEncoderTest` (D8); `StringsParserTest` (grammar); `PassContentBoundsTest` (caps on what a pass keeps, barcode encodings, the never-throw boundary).
+`PassBundleReaderTest`, `PassBundleReaderSourceTest` and `PassBundleSurfaceTest` (D5 nested caps, D7); `SafeArchiveExtractorTest` and `PassParserTest` (inflated cap, locale drop, image drop); `PngHeaderTest` (the header read); `PngDecoderTest` and `PngColorSpaceTest` (the decode, held to `javax.imageio`, and the colour space); `PassEncoderTest` (D8); `StringsParserTest` (grammar); `PassContentBoundsTest` (caps on what a pass keeps, barcode encodings, the never-throw boundary); `PassImagePickTest` (the image pick); `PassParserFaceTest` (`logoText`, `transitType`, localized images and the ASCII name fold), with `PassEncoderTest` covering their encoding.

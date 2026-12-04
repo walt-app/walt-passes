@@ -1,14 +1,8 @@
 package `is`.walt.passes.core
 
 /**
- * A parsed PKPASS pass. All security-critical normalization (signature verification, hash
- * checks, resource-limit enforcement) has already happened by the time a [Pass] exists; the
- * surrounding [SignatureStatus] tells the caller what level of provenance the underlying
- * archive carried.
- *
- * Field-level content (label/value strings, organization name, etc.) is sourced from the
- * default locale variant of the archive. Localized variants are retained verbatim in [locales]
- * so the renderer can re-bind on locale change without re-parsing.
+ * A parsed PKPASS pass: signature, hash and resource checks are done, and [SignatureStatus] gives its provenance.
+ * Text is as the file states it, for lookup in [locales]; [pickImage] chooses among [images] and [localizedImages].
  */
 public data class Pass(
     public val type: PassType,
@@ -23,6 +17,9 @@ public data class Pass(
     public val barcode: Barcode?,
     public val images: Map<ImageRole, ImageBytes>,
     public val locales: Map<PassLocale, LocalizedStrings>,
+    public val logoText: String?,
+    public val transitType: TransitType?,
+    public val localizedImages: Map<PassLocale, Map<ImageRole, ImageBytes>>,
 )
 
 /**
@@ -40,15 +37,21 @@ public class ImageBytes(public val bytes: ByteArray) {
     override fun hashCode(): Int = bytes.contentHashCode()
 }
 
-/**
- * The five PKPASS pass styles. Subtype labels (e.g. `boardingPass.transitType`) are surfaced
- * via the localized strings rather than enumerated here, per decision-wlt-0tn-q2.
- */
+/** The five PKPASS pass styles. A boarding pass's `transitType` is [Pass.transitType]. */
 public enum class PassType {
     BoardingPass,
     EventTicket,
     Coupon,
     StoreCard,
+    Generic,
+}
+
+/** What a boarding pass is for; no other style has one. [Generic] also stands for a missing or unknown value. */
+public enum class TransitType {
+    Air,
+    Boat,
+    Bus,
+    Train,
     Generic,
 }
 
@@ -106,29 +109,39 @@ public enum class BarcodeFormat {
     Code128,
 }
 
-/**
- * The asset roles PKPASS recognises. `Retina` and `SuperRetina` are the @2x / @3x variants;
- * the parser preserves whichever variants the archive provides without upscaling.
- */
-public enum class ImageRole {
+/** The six pictures a pass can carry. Each comes in up to three resolutions, one [ImageRole] apiece. */
+public enum class ImageKind {
     Logo,
-    LogoRetina,
-    LogoSuperRetina,
     Icon,
-    IconRetina,
-    IconSuperRetina,
     Strip,
-    StripRetina,
-    StripSuperRetina,
     Background,
-    BackgroundRetina,
-    BackgroundSuperRetina,
     Thumbnail,
-    ThumbnailRetina,
-    ThumbnailSuperRetina,
     Footer,
-    FooterRetina,
-    FooterSuperRetina,
+}
+
+/**
+ * The image files PKPASS recognises: each [kind] at [scale] 1, 2 (`Retina`, `@2x`) and 3 (`SuperRetina`,
+ * `@3x`). The parser keeps whichever the archive provides; [pickImage] chooses one for a screen.
+ */
+public enum class ImageRole(public val kind: ImageKind, public val scale: Int) {
+    Logo(ImageKind.Logo, 1),
+    LogoRetina(ImageKind.Logo, 2),
+    LogoSuperRetina(ImageKind.Logo, 3),
+    Icon(ImageKind.Icon, 1),
+    IconRetina(ImageKind.Icon, 2),
+    IconSuperRetina(ImageKind.Icon, 3),
+    Strip(ImageKind.Strip, 1),
+    StripRetina(ImageKind.Strip, 2),
+    StripSuperRetina(ImageKind.Strip, 3),
+    Background(ImageKind.Background, 1),
+    BackgroundRetina(ImageKind.Background, 2),
+    BackgroundSuperRetina(ImageKind.Background, 3),
+    Thumbnail(ImageKind.Thumbnail, 1),
+    ThumbnailRetina(ImageKind.Thumbnail, 2),
+    ThumbnailSuperRetina(ImageKind.Thumbnail, 3),
+    Footer(ImageKind.Footer, 1),
+    FooterRetina(ImageKind.Footer, 2),
+    FooterSuperRetina(ImageKind.Footer, 3),
 }
 
 /** Contents of a single `<locale>.lproj/pass.strings` file. */
@@ -164,42 +177,20 @@ public fun LocalizedStrings.lookupOrSelf(raw: String): String = entries[raw] ?: 
 public fun LocalizedStrings.lookupOrSelf(raw: String?): String? = raw?.let { lookupOrSelf(it) }
 
 /**
- * Resolves a [LocalizedStrings] from this pass's [Pass.locales] for [preferred], using
- * Apple's documented PKPASS locale-fallback chain:
- *
- *  1. Exact tag match (`en-US` finds `en-US.lproj`).
- *  2. Language-only fallback (`en-US` -> `en`, `sv-FI` -> `sv`). The split point is
- *     either `-` (BCP 47) or `_` (legacy `Locale.toString()` form), whichever the
- *     consumer hands in.
- *  3. The `en` table, when present. Apple treats English as the implicit project
- *     fallback.
- *  4. The locale with the lexicographically-smallest tag. PKPASS does not pin a
- *     "default" locale; sorting deterministically (rather than relying on map
- *     iteration order) gives the consumer *some* localized substitution rather than
- *     reverting every label to its raw key, and is reproducible regardless of how
- *     [Pass.locales] was constructed. The contract type [Pass.locales] is a plain
- *     `Map`, so insertion order is not guaranteed and cannot be load-bearing.
- *  5. [LocalizedStrings.Empty] when the pass has no `.lproj/pass.strings` at all.
- *     The empty table makes [LocalizedStrings.lookupOrSelf] a pure passthrough so
- *     callers can substitute unconditionally.
- *
- * Pure function: passes-core never reads the device locale itself (it is JVM-only by
- * module boundary and KMP-portable by intent). The consumer module that knows the
- * platform locale APIs hands the chosen [PassLocale] in.
+ * The strings for [preferred]: the exact tag, its language (split at `-` or `_`), `en`, then the smallest tag, so
+ * the pick never rests on map order; [LocalizedStrings.Empty] when the pass has none. The host passes the locale in.
  */
-public fun Pass.resolveLocalizedStrings(preferred: PassLocale): LocalizedStrings {
-    if (locales.isEmpty()) return LocalizedStrings.Empty
-    val language = preferred.tag.substringBefore('-').substringBefore('_')
-    val languageFallback =
-        language
-            .takeIf { it.isNotEmpty() && it != preferred.tag }
-            ?.let { locales[PassLocale(it)] }
-    val deterministicFallback = locales.entries.minByOrNull { it.key.tag }?.value
-    return locales[preferred]
-        ?: languageFallback
-        ?: locales[PassLocale("en")]
-        ?: deterministicFallback
-        ?: LocalizedStrings.Empty
+public fun Pass.resolveLocalizedStrings(preferred: PassLocale): LocalizedStrings =
+    pickLocale(locales.keys, preferred)?.let(locales::get) ?: LocalizedStrings.Empty
+
+/** The [resolveLocalizedStrings] chain over [available]; null when it is empty. */
+internal fun pickLocale(
+    available: Set<PassLocale>,
+    preferred: PassLocale,
+): PassLocale? {
+    val language = preferred.tag.substringBefore('-').substringBefore('_').takeIf { it.isNotEmpty() }
+    val chain = listOfNotNull(preferred, language?.let(::PassLocale), PassLocale("en"))
+    return chain.firstOrNull { it in available } ?: available.minByOrNull { it.tag }
 }
 
 /**

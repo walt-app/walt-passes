@@ -1,8 +1,10 @@
 package `is`.walt.passes.core.internal
 
+import `is`.walt.passes.core.ImageBytes
 import `is`.walt.passes.core.ParserConfig
 import `is`.walt.passes.core.Pass
 import `is`.walt.passes.core.PassEncodeResult
+import `is`.walt.passes.core.PassLocale
 import `is`.walt.passes.core.PngHeader
 import `is`.walt.passes.core.ResourceLimit
 import kotlinx.serialization.json.Json
@@ -17,19 +19,16 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 /**
- * Builds the unsigned archive behind [`is`.walt.passes.core.PassEncoder]. Member names
- * come from the same tables the parser reads ([ROLE_BY_BASENAME] inverted,
- * [LPROJ_STRINGS_SUFFIX]), so the writer cannot drift from the reader.
- *
- * Every [ParserConfig] limit the parser enforces is checked here, in the same units and
- * where possible through the parser's own guard ([enforceJsonLimits],
- * [PngHeader]), so a refusal here is exactly a rejection there.
+ * The archive behind [`is`.walt.passes.core.PassEncoder]. Names come from the parser's own tables, and every parser
+ * limit is checked in its units, through its own guards where possible, so a refusal here is a rejection there.
  */
 internal fun writePassArchive(
     pass: Pass,
     config: ParserConfig,
 ): PassEncodeResult {
-    val badTag = pass.locales.keys.firstOrNull { !isSafeLocaleTag(it.tag) }
+    // A locale that holds no image writes no entry, so it is neither checked nor counted.
+    val imageLocales = pass.localizedImages.filterValues { it.isNotEmpty() }
+    val badTag = (pass.locales.keys + imageLocales.keys).firstOrNull { !isSafeLocaleTag(it.tag) }
     if (badTag != null) return PassEncodeResult.InvalidLocaleTag
     val members = LinkedHashMap<String, ByteArray>()
     members[PASS_JSON_FILE_NAME] = encodePassJson(pass)
@@ -39,7 +38,12 @@ internal fun writePassArchive(
     for ((locale, strings) in pass.locales.entries.sortedBy { it.key.tag }) {
         members["${locale.tag}$LPROJ_STRINGS_SUFFIX"] = encodeStrings(strings)
     }
-    // Fixed order: pass.json, manifest.json, images by role, strings by tag.
+    for ((locale, images) in imageLocales.entries.sortedBy { it.key.tag }) {
+        for ((role, image) in images.entries.sortedBy { it.key.ordinal }) {
+            members["${locale.tag}$LPROJ_DIRECTORY_SUFFIX/${BASENAME_BY_ROLE.getValue(role)}"] = image.bytes
+        }
+    }
+    // Fixed order: pass.json, manifest.json, images by role, strings by tag, localized images by tag then role.
     val ordered =
         linkedMapOf(
             PASS_JSON_FILE_NAME to members.getValue(PASS_JSON_FILE_NAME),
@@ -51,8 +55,8 @@ internal fun writePassArchive(
         entryLimit(ordered, config)
             ?: jsonLimit(members.getValue(PASS_JSON_FILE_NAME), config)
             ?: passTextLimit(pass, config)
-            ?: stringsLimit(pass, config)
-            ?: imageLimit(pass, config)
+            ?: stringsLimit(pass, imageLocales.keys, config)
+            ?: imageLimit(pass.images.values + imageLocales.values.flatMap { it.values }, config)
     return limit?.let { PassEncodeResult.LimitExceeded(it) } ?: zipWithinArchiveCap(ordered, config)
 }
 
@@ -81,16 +85,18 @@ private fun jsonLimit(
 
 /** The parser's pixel cap. An image that is not a PNG carries none; the parser leaves it out. */
 private fun imageLimit(
-    pass: Pass,
+    images: List<ImageBytes>,
     config: ParserConfig,
 ): ResourceLimit? {
     val cap = config.maxImagePixelCount.toLong()
-    val over = pass.images.values.any { PngHeader.read(it.bytes)?.exceedsPixelCount(cap) == true }
+    val over = images.any { PngHeader.read(it.bytes)?.exceedsPixelCount(cap) == true }
     return if (over) ResourceLimit.ImagePixelCount else null
 }
 
+/** The locale caps count [imageLocales] with the strings locales, as the parser does. */
 private fun stringsLimit(
     pass: Pass,
+    imageLocales: Set<PassLocale>,
     config: ParserConfig,
 ): ResourceLimit? {
     val valueOver =
@@ -98,7 +104,8 @@ private fun stringsLimit(
             strings.entries.values.any { conservativeUtf8Bytes(it) > config.maxJsonStringBytes }
         }
     return when {
-        pass.locales.size > config.maxLocaleCount -> ResourceLimit.LocaleCount
+        (pass.locales.keys + imageLocales).size > config.maxLocaleCount -> ResourceLimit.LocaleCount
+        imageLocales.any { it.tag.length > config.maxNameChars } -> ResourceLimit.NameLength
         else -> stringsTextLimit(pass.locales, config) ?: ResourceLimit.JsonStringSize.takeIf { valueOver }
     }
 }

@@ -14,7 +14,7 @@ package `is`.walt.passes.storage
 public object Schema {
     public const val DATABASE_NAME: String = "walt_passes.db"
 
-    public const val VERSION: Int = 8
+    public const val VERSION: Int = 9
 
     public object Tables {
         public const val SCHEMA_META: String = "schema_meta"
@@ -22,6 +22,7 @@ public object Schema {
         public const val PASS_IMAGES: String = "pass_images"
         public const val PASS_LOCALES: String = "pass_locales"
         public const val PASS_ARCHIVES: String = "pass_archives"
+        public const val PASS_LOCALIZED_IMAGES: String = "pass_localized_images"
         public const val DOCUMENTS: String = "documents"
         public const val DOCUMENT_THUMBNAILS: String = "document_thumbnails"
         public const val SCANNABLE_CARDS: String = "scannable_cards"
@@ -87,13 +88,8 @@ public object Schema {
     )
 
     /**
-     * v3 -> v4 migration. Drops the `color_argb` column from the scannable_cards table.
-     * Implemented as a table-rewrite (RENAME / CREATE / INSERT...SELECT / DROP) rather
-     * than `ALTER TABLE DROP COLUMN` so the migration works on every SQLCipher version
-     * the project ships on without depending on SQLite 3.35+ semantics. Row identity is
-     * preserved by re-using each row's explicit `id` in the INSERT; SQLite's
-     * AUTOINCREMENT bookkeeping in `sqlite_sequence` updates to max(id) on insert, so
-     * subsequent inserts do not collide with surviving rows.
+     * v3 -> v4: drops `scannable_cards.color_argb`, dormant user-private data once nothing read it. A table rewrite
+     * keeping each row's `id`, not `DROP COLUMN`, which needs SQLite 3.35; AUTOINCREMENT then resumes past max(id).
      */
     private val V3_TO_V4_DROP_COLOR_COLUMN: List<String> = listOf(
         "ALTER TABLE scannable_cards RENAME TO scannable_cards_v3",
@@ -199,6 +195,22 @@ public object Schema {
     )
 
     /**
+     * v8 -> v9: a pass's images under `<locale>.lproj/`. A table of its own, since `pass_images`
+     * is keyed by role alone; passes stored earlier have no rows here.
+     */
+    private val V8_TO_V9_ADD_PASS_LOCALIZED_IMAGES: List<String> = listOf(
+        """
+        CREATE TABLE IF NOT EXISTS pass_localized_images (
+            pass_id    INTEGER NOT NULL REFERENCES passes(id) ON DELETE CASCADE,
+            locale_tag TEXT    NOT NULL,
+            role       TEXT    NOT NULL,
+            bytes      BLOB    NOT NULL,
+            PRIMARY KEY (pass_id, locale_tag, role)
+        )
+        """.trimIndent(),
+    )
+
+    /**
      * The DDL block that brings a fresh database to [VERSION]. Statements are listed in
      * dependency order (parent tables before child tables); they are executed in a single
      * transaction by the implementation.
@@ -255,39 +267,11 @@ public object Schema {
         )
         """.trimIndent(),
     ) + V2_DOCUMENT_TABLES + V4_SCANNABLE_CARD_TABLES + V5_TO_V6_ADD_DOCUMENT_FORMAT +
-        V6_TO_V7_ADD_BARCODE + V7_TO_V8_ADD_PASS_ARCHIVES
+        V6_TO_V7_ADD_BARCODE + V7_TO_V8_ADD_PASS_ARCHIVES + V8_TO_V9_ADD_PASS_LOCALIZED_IMAGES
 
     /**
-     * Schema migrations, keyed by `fromVersion`. Forward-only per ADR 0002. Each entry's
-     * statements are executed inside a single transaction; the
-     * `schema_meta.schema_version` row is bumped to `fromVersion + 1` in the same
-     * transaction so a partial upgrade is impossible.
-     *
-     * v1 -> v2 introduces `documents` and `document_thumbnails` for PDF document support
-     * (ADR 0005). The new tables live in the same SQLCipher database, so no XML / Auto
-     * Backup change is needed: the file-level exclusion already covers them.
-     *
-     * v2 -> v3 introduces `scannable_cards` for user-generated scannable artifacts.
-     *
-     * v3 -> v4 drops the now-unused `color_argb` column from `scannable_cards`. The
-     * consumer no longer reads or writes the field (walt-android `wlt-z17`); the
-     * column was dormant user-private data on disk. Row identity is preserved; per-row
-     * colour bytes are lost, which is intentional — Walt already stopped reading them.
-     *
-     * v4 -> v5 adds the nullable `user_label` column to `passes` for the side-channel
-     * rename override (ADR 0007). Pure additive change; existing rows default to NULL
-     * (no override) so display behavior is unchanged for pre-migration data.
-     *
-     * v5 -> v6 generalizes `documents` from PDF-only to PDF + image (ADR 0005, amended for
-     * wpass-i9x): adds the `format` discriminator and nullable `width_px` / `height_px`.
-     * Pure additive; existing rows default to `format = 'pdf'`.
-     *
-     * v6 -> v7 adds the composite-artifact columns `barcode_payload` / `barcode_format`
-     * (wpass-8lu): a barcode extracted from an imported image, carried on the same row. Pure
-     * additive; existing rows read back NULL (no barcode).
-     *
-     * v7 -> v8 adds the `pass_archives` sidecar table for the retained original `.pkpass`
-     * bytes (wpass-59i.1). Pure additive; pre-existing passes have no sidecar row.
+     * Forward-only hops keyed by `fromVersion`, run from the on-disk version in one transaction with the bump to
+     * [VERSION], so no upgrade is partial. Each hop's constant says why; ADRs 0002, 0005 and 0007 record the decisions.
      */
     public val MIGRATIONS: Map<Int, List<String>> = mapOf(
         1 to V2_DOCUMENT_TABLES,
@@ -297,5 +281,6 @@ public object Schema {
         5 to V5_TO_V6_ADD_DOCUMENT_FORMAT,
         6 to V6_TO_V7_ADD_BARCODE,
         7 to V7_TO_V8_ADD_PASS_ARCHIVES,
+        8 to V8_TO_V9_ADD_PASS_LOCALIZED_IMAGES,
     )
 }

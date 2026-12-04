@@ -121,6 +121,9 @@ class PassImportConfirmBackPressTest {
         barcode = null,
         images = emptyMap(),
         locales = emptyMap(),
+        logoText = null,
+        transitType = null,
+        localizedImages = emptyMap(),
     )
 
     private class RecordingGuard : UiTelemetryGuard {
