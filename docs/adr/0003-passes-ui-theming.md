@@ -203,12 +203,23 @@ Out of scope: `attributedValue` markup (a field value stays plain text, and its 
 
 ### What the face reads from `passes-core`
 
-When this amendment was written, `Pass` carried no `logoText`, no `transitType`, no localized images and no value styles, and nothing picked an image variant by density. All but the value styles have since landed (ADR 0001, "Addendum: what a pass's face reads"; ADR 0002, "Addendum: `logoText`, `transitType` and localized images at rest"):
+When this amendment was written, `Pass` carried no `logoText`, no `transitType`, no localized images and no value styles, and nothing picked an image variant by density. All have since landed (ADR 0001, "Addendum: what a pass's face reads" and "Addendum: a field's formatting keys"; ADR 0002, the addenda on what they add at rest):
 
 - `logoText` and `transitType` are parser additions under ADR 0001's caps: `logoText` at the cap for names, drawn bidi-isolated like every issuer string on the face; an unknown `transitType` reads as a generic one.
 - The density pick is `Pass.pickImage`, over the role variants the parser keeps.
 - Localized images are issuer input held to the same PNG test, pixel cap and per-archive caps as top-level images, and stored in a table of their own. `pickImage` chooses between them and the top-level images, a top-level image first, so the face draws what it returns.
-- Value formatting (date, time, number and currency styles) is a model change too. Until it lands, the face draws values as the pass states them.
+- Value styles are parsed into `PassField.valueStyle` and applied by one formatter in this module, below.
+
+### Field values print through one formatter
+
+`formatFieldValue(field, strings, locale, timeZoneId, nowEpochMillis)` is the one text a field's value prints as. `PassFront` and `PassBack` draw it, and a host that lists fields in its own rows calls it with the same arguments, so the face and the rows agree.
+
+- It runs on Android's ICU, the library behind PassKit's formatters, because only ICU has the locale data for relative days ("Today", "Übermorgen") and spelled-out numbers. `passes-core` keeps the model and stays free of it. Output follows the device's ICU version, so the kernel's tests pin Robolectric's ICU and compare the face with the formatter, never with a literal from another platform.
+- Date keys apply to an ISO 8601 date-time with an offset. A date shows in the device's zone, or in the value's own offset when `ignoresTimeZone` is set or the zone id is unknown. A relative date counts days in the zone it shows in, from the caller's `nowEpochMillis` (`PassFront`'s own; `PassBack` reads the clock once per pass), as far as the locale has a word, and otherwise shows the date.
+- Number keys apply to a value written as a JSON number, quoted or not, of at most 34 digits each side of the point; `currencyCode` wins over `numberStyle`, so an amount never loses its currency.
+- Anything else, a date alone, a time with no offset, a number past the bound, a value over 64 characters, prints as `pass.strings` gives it. The formatter never throws.
+
+What reaches the screen from a formatted value is ICU's text for a number or an instant the kernel parsed, so no issuer character passes through it. On the back such a value is therefore not scanned for links: a short Swedish date reads `2026-12-05`, which the scanner would otherwise offer to dial. Stated values, ISO dates included, are scanned as before.
 
 ### Images
 

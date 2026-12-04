@@ -57,7 +57,11 @@ import java.util.TimeZone
  * A host that states either signal in its own chrome may turn the kernel's off
  * ([showSignatureBadge], [showExpiredOverlay]); ADR 0003 D5 sets the bounds.
  *
- * @param locale Drives `pass.strings` substitution via [Pass.resolveLocalizedStrings].
+ * Field values print as [formatFieldValue] gives them for [locale], the device's zone and
+ * [nowEpochMillis], so a host's own field rows can print the same text.
+ *
+ * @param locale Drives `pass.strings` substitution via [Pass.resolveLocalizedStrings]
+ *   and value formatting.
  *   The default `PassLocale("en")` is a *fallback for tests and previews*; production
  *   callers (walt-android) MUST thread the device locale through, or the user sees
  *   English labels regardless of system language.

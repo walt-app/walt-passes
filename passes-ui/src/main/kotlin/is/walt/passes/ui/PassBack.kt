@@ -43,7 +43,11 @@ import java.util.TimeZone
  * The three callbacks are NOT defaulted to no-op — see ADR 0003 D5. A host that
  * forgets to wire one of them is a compile error, not a runtime swallow.
  *
- * @param locale Drives `pass.strings` substitution via [Pass.resolveLocalizedStrings].
+ * Values print as [formatFieldValue] gives them for [locale], the device's zone and the time
+ * the pass was first drawn; a value its style formatted is not scanned for links.
+ *
+ * @param locale Drives `pass.strings` substitution via [Pass.resolveLocalizedStrings]
+ *   and value formatting.
  *   The default `PassLocale("en")` is a *fallback for tests and previews*; production
  *   callers (walt-android) MUST thread the device locale through, or the user sees
  *   English labels regardless of system language.
