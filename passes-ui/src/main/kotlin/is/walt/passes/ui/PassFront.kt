@@ -67,7 +67,8 @@ import `is`.walt.passes.ui.theme.toComposeColor
  * @param showSignatureBadge When `false`, the in-card `SignatureTrustBadge` pill is
  *   not rendered. Defaults to `true`. `onPassRendered` telemetry fires regardless:
  *   the band must still be derivable and recorded. A host that opts out states the
- *   band in words on the same screen; ADR 0003 D5 sets where and how.
+ *   band in words on the same screen, never by status on a stored pass's detail surface
+ *   (ADR 0003 D5).
  * @param showExpiredOverlay When `false`, the black expired/voided scrim and pill
  *   are not rendered even if [ExpiredOverlayState.from] would otherwise produce a
  *   non-`None` state. Defaults to `true`. Hosts that opt out MUST present the
