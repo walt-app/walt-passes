@@ -4,9 +4,6 @@ import `is`.walt.passes.core.Barcode
 import `is`.walt.passes.core.BarcodeFormat
 import `is`.walt.passes.core.BarcodeMessageEncoding
 import `is`.walt.passes.core.ColorValue
-import `is`.walt.passes.core.DateStyle
-import `is`.walt.passes.core.FieldValueStyle
-import `is`.walt.passes.core.NumberStyle
 import `is`.walt.passes.core.ParserConfig
 import `is`.walt.passes.core.Pass
 import `is`.walt.passes.core.PassColors
@@ -214,23 +211,6 @@ private fun parseFieldList(node: JsonElement?): List<PassField> {
     }
 }
 
-/** A key that is missing, of the wrong type or an unknown name reads as absent, as `textAlignment` does. */
-private fun parseValueStyle(obj: JsonObject): FieldValueStyle =
-    FieldValueStyle(
-        dateStyle = obj.stringFieldOrNull(FIELD_DATE_STYLE)?.let(DATE_STYLE_MAP::get) ?: DateStyle.None,
-        timeStyle = obj.stringFieldOrNull(FIELD_TIME_STYLE)?.let(DATE_STYLE_MAP::get) ?: DateStyle.None,
-        isRelative = obj.booleanFieldOrFalse(FIELD_IS_RELATIVE),
-        ignoresTimeZone = obj.booleanFieldOrFalse(FIELD_IGNORES_TIME_ZONE),
-        numberStyle = obj.stringFieldOrNull(FIELD_NUMBER_STYLE)?.let(NUMBER_STYLE_MAP::get),
-        currencyCode = currencyCodeOrNull(obj.stringFieldOrNull(FIELD_CURRENCY_CODE)),
-    )
-
-/** An ISO 4217 code in upper case, or null for anything but three ASCII letters. Shared with the encoder. */
-internal fun currencyCodeOrNull(raw: String?): String? = raw?.takeIf(CURRENCY_CODE_REGEX::matches)?.uppercase()
-
-private fun JsonObject.booleanFieldOrFalse(name: String): Boolean =
-    (this[name] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull ?: false
-
 /**
  * The first barcode entry that maps, else the legacy `barcode`, else null. An entry with an unknown
  * format, a missing field or an encoding [BarcodeMessageEncoding.of] refuses is skipped.
@@ -255,7 +235,7 @@ private fun parseBarcodeNode(node: JsonObject): Barcode? {
     )
 }
 
-private fun JsonObject.stringFieldOrNull(name: String): String? {
+internal fun JsonObject.stringFieldOrNull(name: String): String? {
     val v = this[name] as? JsonPrimitive ?: return null
     return if (v.isString) v.content else null
 }
@@ -344,24 +324,6 @@ internal val TRANSIT_TYPE_MAP: Map<String, TransitType> =
         "PKTransitTypeGeneric" to TransitType.Generic,
     )
 
-internal val DATE_STYLE_MAP: Map<String, DateStyle> =
-    mapOf(
-        "PKDateStyleNone" to DateStyle.None,
-        "PKDateStyleShort" to DateStyle.Short,
-        "PKDateStyleMedium" to DateStyle.Medium,
-        "PKDateStyleLong" to DateStyle.Long,
-        "PKDateStyleFull" to DateStyle.Full,
-    )
-
-internal val NUMBER_STYLE_MAP: Map<String, NumberStyle> =
-    mapOf(
-        "PKNumberStyleDecimal" to NumberStyle.Decimal,
-        "PKNumberStylePercent" to NumberStyle.Percent,
-        "PKNumberStyleScientific" to NumberStyle.Scientific,
-        "PKNumberStyleSpellOut" to NumberStyle.SpellOut,
-    )
-
-private val CURRENCY_CODE_REGEX = Regex("[A-Za-z]{3}")
 private val RGB_REGEX = Regex("""rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)""")
 private val HEX_REGEX = Regex("""#([0-9a-fA-F]{6})""")
 
@@ -390,12 +352,6 @@ internal const val FIELD_KEY = "key"
 internal const val FIELD_VALUE = "value"
 internal const val FIELD_LABEL = "label"
 internal const val FIELD_TEXT_ALIGNMENT = "textAlignment"
-internal const val FIELD_DATE_STYLE = "dateStyle"
-internal const val FIELD_TIME_STYLE = "timeStyle"
-internal const val FIELD_IS_RELATIVE = "isRelative"
-internal const val FIELD_IGNORES_TIME_ZONE = "ignoresTimeZone"
-internal const val FIELD_NUMBER_STYLE = "numberStyle"
-internal const val FIELD_CURRENCY_CODE = "currencyCode"
 internal const val FIELD_BARCODE = "barcode"
 internal const val FIELD_BARCODES = "barcodes"
 internal const val FIELD_FORMAT = "format"

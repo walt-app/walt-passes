@@ -2,8 +2,6 @@ package `is`.walt.passes.core.internal
 
 import `is`.walt.passes.core.Barcode
 import `is`.walt.passes.core.ColorValue
-import `is`.walt.passes.core.DateStyle
-import `is`.walt.passes.core.FieldValueStyle
 import `is`.walt.passes.core.Pass
 import `is`.walt.passes.core.PassField
 import `is`.walt.passes.core.PassType
@@ -76,16 +74,6 @@ private fun encodeField(field: PassField): JsonObject =
         putValueStyle(field.valueStyle)
     }
 
-/** Only keys the decoder would keep, so a re-parse reads back the same style. */
-private fun JsonObjectBuilder.putValueStyle(style: FieldValueStyle) {
-    if (style.dateStyle != DateStyle.None) put(FIELD_DATE_STYLE, DATE_STYLE_NAME_BY_VALUE.getValue(style.dateStyle))
-    if (style.timeStyle != DateStyle.None) put(FIELD_TIME_STYLE, DATE_STYLE_NAME_BY_VALUE.getValue(style.timeStyle))
-    if (style.isRelative) put(FIELD_IS_RELATIVE, true)
-    if (style.ignoresTimeZone) put(FIELD_IGNORES_TIME_ZONE, true)
-    style.numberStyle?.let { put(FIELD_NUMBER_STYLE, NUMBER_STYLE_NAME_BY_VALUE.getValue(it)) }
-    currencyCodeOrNull(style.currencyCode)?.let { put(FIELD_CURRENCY_CODE, it) }
-}
-
 private fun encodeBarcode(barcode: Barcode): JsonObject =
     buildJsonObject {
         put(FIELD_FORMAT, FORMAT_NAME_BY_VALUE.getValue(barcode.format))
@@ -105,7 +93,5 @@ internal val STYLE_KEY_BY_TYPE = STYLE_KEY_TO_TYPE.entries.associate { it.value 
 internal val FORMAT_NAME_BY_VALUE = BARCODE_FORMAT_MAP.entries.associate { it.value to it.key }
 internal val ALIGNMENT_NAME_BY_VALUE = TEXT_ALIGNMENT_MAP.entries.associate { it.value to it.key }
 internal val TRANSIT_NAME_BY_VALUE = TRANSIT_TYPE_MAP.entries.associate { it.value to it.key }
-internal val DATE_STYLE_NAME_BY_VALUE = DATE_STYLE_MAP.entries.associate { it.value to it.key }
-internal val NUMBER_STYLE_NAME_BY_VALUE = NUMBER_STYLE_MAP.entries.associate { it.value to it.key }
 
 private const val COLOR_MASK = 0xFF

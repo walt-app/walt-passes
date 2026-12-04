@@ -45,7 +45,8 @@ class FieldValueFormatTest {
     fun dateAndTimeStylesFollowTheLocale() {
         val mediumShort = style(date = DateStyle.Medium, time = DateStyle.Short)
         assertThat(format(EVENING_IN_NEW_YORK, mediumShort, "de-DE")).isEqualTo("05.12.2026, 01:30")
-        assertThat(format(EVENING_IN_NEW_YORK, style(date = DateStyle.Full), "de-DE")).isEqualTo("Samstag, 5. Dezember 2026")
+        assertThat(format(EVENING_IN_NEW_YORK, style(date = DateStyle.Full), "de-DE"))
+            .isEqualTo("Samstag, 5. Dezember 2026")
         assertThat(format(EVENING_IN_NEW_YORK, style(date = DateStyle.Long), "ja-JP")).isEqualTo("2026年12月5日")
         // A tag as an .lproj names it, with an underscore.
         assertThat(format(EVENING_IN_NEW_YORK, mediumShort, "en_GB")).isEqualTo("5 Dec 2026, 01:30")
@@ -120,7 +121,9 @@ class FieldValueFormatTest {
             NumberStyle.Scientific to listOf("1.234567891E6", "1,234567891E6", "1,234567891E6"),
         )
         for ((numberStyle, expected) in cases) {
-            val actual = listOf("en-US", "de-DE", "fr-FR").map { format(value, FieldValueStyle(numberStyle = numberStyle), it) }
+            val actual = listOf("en-US", "de-DE", "fr-FR").map { locale ->
+                format(value, FieldValueStyle(numberStyle = numberStyle), locale)
+            }
             assertWithMessage("$numberStyle").that(actual).isEqualTo(expected)
         }
         assertThat(format("0.25", FieldValueStyle(numberStyle = NumberStyle.Percent), "en-US")).isEqualTo("25%")
@@ -233,7 +236,13 @@ class FieldValueFormatTest {
         zone: String = ZONE,
         now: Long = NOW,
     ): String =
-        formatFieldValue(PassField("k", null, value, valueStyle = style), LocalizedStrings.Empty, PassLocale(locale), zone, now)
+        formatFieldValue(
+            PassField("k", null, value, valueStyle = style),
+            LocalizedStrings.Empty,
+            PassLocale(locale),
+            zone,
+            now,
+        )
             .replace(' ', ' ')
             .replace(' ', ' ')
 

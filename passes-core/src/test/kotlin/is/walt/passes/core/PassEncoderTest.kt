@@ -96,6 +96,7 @@ class PassEncoderTest {
     @Test
     fun aCurrencyCodeIsWrittenInUpperCaseAndOneOfAnotherShapeIsNotWritten() {
         val base = parse(SyntheticPkpass.unsigned(SyntheticPkpass.minimalPassJson("generic"))).pass
+
         fun writtenCode(code: String): JsonElement? {
             val field = PassField("k", null, "1", valueStyle = FieldValueStyle(currencyCode = code))
             val passJson = passJsonOf(encode(base.copy(backFields = listOf(field))))

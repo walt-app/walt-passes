@@ -58,7 +58,8 @@ class FieldValueStyleDecodeTest {
             )
         assertThat(names.values.toSet()).containsExactlyElementsIn(NumberStyle.entries)
         for ((name, style) in names) {
-            assertWithMessage(name).that(decodeField { put("numberStyle", name) }.valueStyle.numberStyle).isEqualTo(style)
+            val field = decodeField { put("numberStyle", name) }
+            assertWithMessage(name).that(field.valueStyle.numberStyle).isEqualTo(style)
         }
     }
 
@@ -103,7 +104,8 @@ class FieldValueStyleDecodeTest {
                 JsonPrimitive("A".repeat(10_000)),
             )
         for (code in refused) {
-            assertWithMessage("$code").that(decodeField { put("currencyCode", code) }.valueStyle.currencyCode).isNull()
+            val field = decodeField { put("currencyCode", code) }
+            assertWithMessage("$code").that(field.valueStyle.currencyCode).isNull()
         }
     }
 
@@ -116,7 +118,8 @@ class FieldValueStyleDecodeTest {
                 put("numberStyle", "PKNumberStyleRoman")
             }
         assertThat(field.valueStyle).isEqualTo(FieldValueStyle.None)
-        assertThat(decodeField { put("numberStyle", JsonObject(emptyMap())) }.valueStyle).isEqualTo(FieldValueStyle.None)
+        val objectValued = decodeField { put("numberStyle", JsonObject(emptyMap())) }
+        assertThat(objectValued.valueStyle).isEqualTo(FieldValueStyle.None)
     }
 
     @Test

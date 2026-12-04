@@ -48,9 +48,9 @@ private fun formatDate(
     timeZoneId: String,
     nowEpochMillis: Long,
 ): String? {
-    if (style.dateStyle == DateStyle.None && style.timeStyle == DateStyle.None) return null
+    val dated = style.dateStyle != DateStyle.None || style.timeStyle != DateStyle.None
     // An offset is required, as PassKit requires a time zone; a date alone or a naked local time stays raw.
-    val parsed = runCatching { OffsetDateTime.parse(value) }.getOrNull() ?: return null
+    val parsed = (if (dated) runCatching { OffsetDateTime.parse(value) }.getOrNull() else null) ?: return null
     val calendar = Calendar.getInstance(displayZone(style.ignoresTimeZone, timeZoneId, parsed.offset), locale)
     calendar.timeInMillis = parsed.toInstant().toEpochMilli()
     val relativeDay = if (style.isRelative && style.dateStyle != DateStyle.None) {

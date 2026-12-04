@@ -10,7 +10,9 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import is.walt.passes.core.Barcode
 import is.walt.passes.core.ImageBytes
+import is.walt.passes.core.LocalizedStrings
 import is.walt.passes.core.Pass
+import is.walt.passes.core.PassField
 import is.walt.passes.core.PassInstant
 import is.walt.passes.core.PassLocale
 import is.walt.passes.core.SignatureStatus
@@ -58,7 +60,8 @@ fails fast.
  *   special prominence.
  *
  * Every style ends in the barcode, when the pass has one. No style draws pass images
- * yet; ADR 0003's face amendment sets how the face will draw them.
+ * yet; ADR 0003's face amendment sets how the face will draw them. Field values print
+ * as `formatFieldValue` gives them for `locale`, the device's zone and `nowEpochMillis`.
  *
  * The pass's own [Pass.colors] override the host's MaterialTheme.colorScheme for the
  * pass surface only; chrome around the pass (the bottom sheet, the wallet list
@@ -104,6 +107,26 @@ public fun PassBack(
     modifier: Modifier = Modifier,
     locale: PassLocale = PassLocale("en"),
 )
+```
+
+## Field values
+
+Not a composable: the one text a field's value prints as. `PassFront` and `PassBack`
+draw it, and a host that lists a pass's fields in its own rows calls it with the same
+locale, the device's zone and the current time, so its rows print what the face prints.
+It applies the field's `FieldValueStyle` (date, time, relative date, time zone, number
+and currency keys) on Android's ICU, and otherwise looks the value up in the pass's
+strings. A value it cannot format prints as the file states it; it never throws. On the
+back, a value its style formatted is not scanned for links.
+
+```kotlin
+public fun formatFieldValue(
+    field: PassField,
+    strings: LocalizedStrings,
+    locale: PassLocale,
+    timeZoneId: String,
+    nowEpochMillis: Long,
+): String
 ```
 
 ## Back-field link scanner
