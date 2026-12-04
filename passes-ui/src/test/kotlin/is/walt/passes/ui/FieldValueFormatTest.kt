@@ -66,10 +66,12 @@ class FieldValueFormatTest {
         assertThat(format(EVENING_IN_NEW_YORK, longTime, "en-US")).isEqualTo("Dec 5, 2026, 1:30:00 AM GMT+1")
         assertThat(format(EVENING_IN_NEW_YORK, longTime.copy(ignoresTimeZone = true), "en-US"))
             .isEqualTo("Dec 4, 2026, 7:30:00 PM")
+        val fullTime = longTime.copy(timeStyle = DateStyle.Full, ignoresTimeZone = true)
+        assertThat(format(EVENING_IN_NEW_YORK, fullTime, "en-US")).isEqualTo("Dec 4, 2026, 7:30:00 PM")
     }
 
     @Test
-    fun aZoneIdThePlatformDoesNotKnowShowsTheValuesOwnOffset() {
+    fun aZoneIdThePlatformDoesNotKnowShowsTheValuesOwnWallTime() {
         val mediumShort = style(date = DateStyle.Medium, time = DateStyle.Short)
         assertThat(format(EVENING_IN_NEW_YORK, mediumShort, "en-US", zone = "Not/AZone"))
             .isEqualTo("Dec 4, 2026, 7:30 PM")
@@ -232,8 +234,10 @@ class FieldValueFormatTest {
     }
 
     @Test
-    fun aCurrencyCodeICUWouldRefuseLeavesTheValueRaw() {
+    fun aCurrencyCodeICUWouldRefuseLeavesTheValueRawAndBuildsNothing() {
+        val before = formatterBuildsOnThisThread()
         assertThat(format("1", FieldValueStyle(currencyCode = "DOLLAR"), "en-US")).isEqualTo("1")
+        assertThat(formatterBuildsOnThisThread()).isEqualTo(before)
     }
 
     @Test

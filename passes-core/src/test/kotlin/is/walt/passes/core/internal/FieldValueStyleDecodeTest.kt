@@ -198,10 +198,7 @@ class FieldValueStyleDecodeTest {
         assertThat(pass.backFields.single().valueStyle.dateStyle).isEqualTo(DateStyle.Long)
     }
 
-    private fun decodeField(
-        value: JsonElement = JsonPrimitive("v"),
-        keys: JsonObjectBuilder.() -> Unit,
-    ): PassField {
+    private fun decodeField(keys: JsonObjectBuilder.() -> Unit): PassField {
         val style =
             buildJsonObject {
                 put(
@@ -209,7 +206,7 @@ class FieldValueStyleDecodeTest {
                     buildJsonArray {
                         addJsonObject {
                             put("key", "k")
-                            put("value", value)
+                            put("value", "v")
                             keys()
                         }
                     },

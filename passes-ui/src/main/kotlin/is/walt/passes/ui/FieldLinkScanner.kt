@@ -304,7 +304,7 @@ public object FieldLinkScanner {
  * One detected link in a back-field value. [start] and [endExclusive] are UTF-16
  * char offsets (the units Kotlin's `Regex`, `String.substring`, and
  * `AnnotatedString` all use) into the field string the consumer passed to
- * [FieldLinkScanner.scan]; the consumer should use them to style and route taps
+ * [FieldLinkScanner.scan], or into [ScannedFieldValue.text]; the consumer should use them to style and route taps
  * over that range. [intent] carries the verbatim substring as its target — no
  * normalization, no scheme injection — so a confirmation sheet built from it
  * shows the user exactly what will leave the device.
@@ -320,6 +320,7 @@ public data class LinkSpan internal constructor(
 )
 
 /** A field value's text and the links in it, from [FieldLinkScanner.scanFieldValue]; link offsets index [text]. */
+@ConsistentCopyVisibility
 public data class ScannedFieldValue internal constructor(
     public val text: String,
     public val links: List<LinkSpan>,

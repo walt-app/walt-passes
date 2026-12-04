@@ -24,7 +24,7 @@ import java.util.Locale
 
 /**
  * [value] as [style] formats it, or null when the style sets no key or the value does not read as the keys need.
- * Every input is bounded before ICU sees it, and nothing here throws.
+ * A value is bounded in length and digits before ICU sees it, and nothing here throws.
  */
 internal fun formatStyledValue(
     value: String,
@@ -34,8 +34,8 @@ internal fun formatStyledValue(
     nowEpochMillis: Long,
 ): String? {
     if (style == FieldValueStyle.None || value.length > MAX_STYLED_VALUE_CHARS) return null
-    val uLocale = ULocale.forLanguageTag(locale.tag.replace('_', '-'))
     return runCatching {
+        val uLocale = ULocale.forLanguageTag(locale.tag.replace('_', '-'))
         formatDate(value, style, uLocale, timeZoneId, nowEpochMillis) ?: formatNumber(value, style, uLocale)
     }.getOrNull()
 }
@@ -56,7 +56,7 @@ private fun formatDate(
     val shift = if (ownOffset) parsed.offset.totalSeconds * MILLIS_PER_SECOND else 0L
     val time = Date(Math.addExact(parsed.toInstant().toEpochMilli(), shift))
     // GMT is not the value's zone, so a long or full time drops the zone name it would print.
-    val timeStyle = if (ownOffset && style.timeStyle > DateStyle.Medium) DateStyle.Medium else style.timeStyle
+    val timeStyle = if (ownOffset) style.timeStyle.withoutZoneName() else style.timeStyle
     val format = dateFormat(locale, style.dateStyle, timeStyle, zone)
     val relativeDay = if (style.isRelative && style.dateStyle != DateStyle.None) {
         relativeDayName(time, format.calendar, Math.addExact(nowEpochMillis, shift), locale)
@@ -75,6 +75,9 @@ private fun formatDate(
         }
     }
 }
+
+private fun DateStyle.withoutZoneName(): DateStyle =
+    if (this == DateStyle.Long || this == DateStyle.Full) DateStyle.Medium else this
 
 /** Keyed by zone too: resetting a format's zone costs more than a format call. */
 private fun dateFormat(
@@ -126,12 +129,13 @@ private fun formatNumber(
     val styled = currencyCode != null || numberStyle != null
     val number = (if (styled) boundedNumber(value) else null) ?: return null
     return when {
-        currencyCode != null ->
+        currencyCode != null -> {
+            // Refuses a code that is not three letters before anything is built, for a style the parser did not make.
+            val currency = Currency.getInstance(currencyCode)
             cached(FormatterKey.CurrencyFormat(locale, currencyCode)) {
-                NumberFormat.getInstance(locale, NumberFormat.CURRENCYSTYLE).apply {
-                    currency = Currency.getInstance(currencyCode)
-                }
+                NumberFormat.getInstance(locale, NumberFormat.CURRENCYSTYLE).apply { this.currency = currency }
             }.format(number)
+        }
         numberStyle == NumberStyle.SpellOut ->
             // Android does not publish ICU's rule-based format; the spellout argument type is that format.
             cached(FormatterKey.SpellOut(locale)) { IcuMessageFormat("{0,spellout}", locale) }.format(arrayOf(number))
@@ -151,7 +155,7 @@ private fun numberFormat(
         else -> NumberFormat.getInstance(locale, NumberFormat.NUMBERSTYLE)
     }
 
-/** ICU formatters take milliseconds to build and are not thread-safe, so each thread keeps its last few. */
+/** ICU formatters take milliseconds to build and are not thread-safe, so each thread keeps its last 64. */
 private class FormatterCache : LinkedHashMap<FormatterKey, Any>(MAX_CACHED_FORMATTERS, LOAD_FACTOR, true) {
     var builds: Int = 0
 

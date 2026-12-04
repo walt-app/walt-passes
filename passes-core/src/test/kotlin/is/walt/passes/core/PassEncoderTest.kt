@@ -108,10 +108,11 @@ class PassEncoderTest {
             listOf("AAA", "BBB", "CCC", "DDD", "EEE").map { code ->
                 PassField(code, null, "1", valueStyle = FieldValueStyle(currencyCode = code))
             }
-        val reparsed = parse(encode(base.copy(backFields = many))).pass
-        assertThat(reparsed.backFields.map { it.valueStyle.currencyCode })
-            .containsExactly("AAA", "BBB", "CCC", "DDD", null)
-            .inOrder()
+        val passJson = passJsonOf(encode(base.copy(backFields = many)))
+        val back = (passJson["generic"] as JsonObject)["backFields"] as JsonArray
+        val written = back.map { (it as JsonObject)["currencyCode"] }
+        val expected = listOf("AAA", "BBB", "CCC", "DDD").map(::JsonPrimitive) + null
+        assertThat(written).isEqualTo(expected)
         assertThat(writtenCode("DOLLAR")).isNull()
         assertThat(writtenCode("\u0131QD")).isNull()
     }

@@ -127,7 +127,9 @@ It applies the field's `FieldValueStyle` on Android's ICU and never throws:
   (`Pass.resolveLocalizedStrings`). A formatted value is not.
 
 On the back, a value its style formatted is not scanned for links: a host that links
-values takes text and links together from `FieldLinkScanner.scanFieldValue`.
+values takes text and links together from `FieldLinkScanner.scanFieldValue`. Each
+calling thread keeps up to 64 ICU formatters, so a host calls both from the main thread
+or a small fixed pool.
 
 ```kotlin
 public fun formatFieldValue(
