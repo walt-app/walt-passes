@@ -114,11 +114,20 @@ public fun PassBack(
 Not a composable: the one text a field's value prints as. `PassFront` and `PassBack`
 draw it, and a host that lists a pass's fields in its own rows calls it with the same
 locale, the device's zone and the current time, so its rows print what the face prints.
-It applies the field's `FieldValueStyle` (date, time, relative date, time zone, number
-and currency keys) on Android's ICU, and otherwise looks the value up in the pass's
-strings. A value it cannot format is looked up like an unstyled one; it never throws. On
-the back, a value its style formatted is not scanned for links: a host that links values
-takes text and links together from `FieldLinkScanner.scanFieldValue`.
+It applies the field's `FieldValueStyle` on Android's ICU and never throws:
+
+- Date keys apply to an ISO 8601 date-time with an offset, such as
+  `2026-12-04T19:30-05:00`. It shows in `timeZoneId`, an IANA id such as
+  `java.util.TimeZone.getDefault().id`, or as its own wall time when the field ignores
+  time zones or the id is unknown; a long or full time then names no zone. A relative
+  date counts days from `nowEpochMillis`.
+- Number keys apply to a value written as a JSON number, quoted or not, with at most
+  34 digits each side of the point. `currencyCode` wins over `numberStyle`.
+- Any other value, and one that cannot be formatted, is looked up in `strings`
+  (`Pass.resolveLocalizedStrings`). A formatted value is not.
+
+On the back, a value its style formatted is not scanned for links: a host that links
+values takes text and links together from `FieldLinkScanner.scanFieldValue`.
 
 ```kotlin
 public fun formatFieldValue(

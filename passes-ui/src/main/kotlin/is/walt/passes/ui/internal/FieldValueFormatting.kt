@@ -11,7 +11,7 @@ import android.icu.util.Currency
 import android.icu.util.TimeZone
 import android.icu.util.ULocale
 import androidx.compose.runtime.ProvidableCompositionLocal
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
 import `is`.walt.passes.core.DateStyle
 import `is`.walt.passes.core.FieldValueStyle
 import `is`.walt.passes.core.NumberStyle
@@ -19,7 +19,6 @@ import `is`.walt.passes.core.PassLocale
 import java.math.BigDecimal
 import java.text.MessageFormat
 import java.time.OffsetDateTime
-import java.time.ZoneOffset
 import java.util.Date
 import java.util.Locale
 
@@ -51,19 +50,24 @@ private fun formatDate(
     val dated = style.dateStyle != DateStyle.None || style.timeStyle != DateStyle.None
     // An offset is required, as PassKit requires a time zone; a date alone or a naked local time stays raw.
     val parsed = (if (dated) runCatching { OffsetDateTime.parse(value) }.getOrNull() else null) ?: return null
-    val zone = displayZoneId(style.ignoresTimeZone, timeZoneId, parsed.offset)
-    val time = Date(parsed.toInstant().toEpochMilli())
-    val format = dateFormat(locale, style.dateStyle, style.timeStyle, zone)
+    // The value's own offset is drawn as its wall time in GMT, so no zone a pass names becomes a cache key.
+    val ownOffset = style.ignoresTimeZone || !isKnownZone(timeZoneId)
+    val zone = if (ownOffset) GMT else timeZoneId
+    val shift = if (ownOffset) parsed.offset.totalSeconds * MILLIS_PER_SECOND else 0L
+    val time = Date(Math.addExact(parsed.toInstant().toEpochMilli(), shift))
+    // GMT is not the value's zone, so a long or full time drops the zone name it would print.
+    val timeStyle = if (ownOffset && style.timeStyle > DateStyle.Medium) DateStyle.Medium else style.timeStyle
+    val format = dateFormat(locale, style.dateStyle, timeStyle, zone)
     val relativeDay = if (style.isRelative && style.dateStyle != DateStyle.None) {
-        relativeDayName(time, format.calendar, nowEpochMillis, locale)
+        relativeDayName(time, format.calendar, Math.addExact(nowEpochMillis, shift), locale)
     } else {
         null
     }
     return when {
         relativeDay == null -> format.format(time)
-        style.timeStyle == DateStyle.None -> relativeDay
+        timeStyle == DateStyle.None -> relativeDay
         else -> {
-            val timeText = dateFormat(locale, DateStyle.None, style.timeStyle, zone).format(time)
+            val timeText = dateFormat(locale, DateStyle.None, timeStyle, zone).format(time)
             cached(FormatterKey.Glue(locale)) {
                 // CLDR's date-time glue, e.g. "{1}, {0}", quoted as a date pattern is: 'at' is literal text.
                 MessageFormat(DateTimePatternGenerator.getInstance(locale).dateTimeFormat, Locale.ROOT)
@@ -72,7 +76,7 @@ private fun formatDate(
     }
 }
 
-/** The zone is part of the key, as resetting a format's zone costs more than the format call. */
+/** Keyed by zone too: resetting a format's zone costs more than a format call. */
 private fun dateFormat(
     locale: ULocale,
     dateStyle: DateStyle,
@@ -85,20 +89,8 @@ private fun dateFormat(
             .apply { timeZone = zone }
     }
 
-/** The device's zone, or the value's own offset when the field ignores time zones or the id is unknown. */
-private fun displayZoneId(
-    ignoresTimeZone: Boolean,
-    timeZoneId: String,
-    offset: ZoneOffset,
-): String {
-    val known = !ignoresTimeZone &&
-        cached(FormatterKey.KnownZone(timeZoneId)) { TimeZone.getTimeZone(timeZoneId).id != TimeZone.UNKNOWN_ZONE_ID }
-    return when {
-        known -> timeZoneId
-        offset == ZoneOffset.UTC -> "GMT"
-        else -> "GMT${offset.id}"
-    }
-}
+private fun isKnownZone(timeZoneId: String): Boolean =
+    cached(FormatterKey.KnownZone(timeZoneId)) { TimeZone.getTimeZone(timeZoneId).id != TimeZone.UNKNOWN_ZONE_ID }
 
 /** "Today", "Tomorrow" and the like, counted in [zoned]'s zone and calendar; null past the locale's words. */
 private fun relativeDayName(
@@ -160,19 +152,26 @@ private fun numberFormat(
     }
 
 /** ICU formatters take milliseconds to build and are not thread-safe, so each thread keeps its last few. */
-private val FORMATTERS: ThreadLocal<MutableMap<FormatterKey, Any>> =
-    ThreadLocal.withInitial {
-        object : LinkedHashMap<FormatterKey, Any>(MAX_CACHED_FORMATTERS, LOAD_FACTOR, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<FormatterKey, Any>) =
-                size > MAX_CACHED_FORMATTERS
-        }
-    }
+private class FormatterCache : LinkedHashMap<FormatterKey, Any>(MAX_CACHED_FORMATTERS, LOAD_FACTOR, true) {
+    var builds: Int = 0
+
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<FormatterKey, Any>) =
+        size > MAX_CACHED_FORMATTERS
+}
+
+private val FORMATTERS: ThreadLocal<FormatterCache> = ThreadLocal.withInitial { FormatterCache() }
+
+/** Formatters built on this thread so far; tests use it to show what a pass can make the cache build. */
+internal fun formatterBuildsOnThisThread(): Int = FORMATTERS.get().builds
 
 @Suppress("UNCHECKED_CAST")
 private fun <T : Any> cached(
     key: FormatterKey,
     build: () -> T,
-): T = FORMATTERS.get().getOrPut(key, build) as T
+): T {
+    val cache = FORMATTERS.get()
+    return cache.getOrPut(key) { build().also { cache.builds++ } } as T
+}
 
 private sealed interface FormatterKey {
     data class DateTime(
@@ -226,10 +225,14 @@ private val RELATIVE_DAYS: Map<Int, RelativeDateTimeFormatter.Direction> =
 
 private val JSON_NUMBER = Regex("""-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?""")
 
-/** Longer than any ISO 8601 date-time or bounded number; a longer value stays raw. */
+/** Room for any ISO 8601 date-time and most bounded numbers; a longer value stays raw. */
 internal const val MAX_STYLED_VALUE_CHARS = 64
 private const val MAX_NUMBER_DIGITS = 34
-private const val MAX_CACHED_FORMATTERS = 32
+
+/** Every format one locale can need, in the device zone and GMT, so a pass's styles alone cannot evict one. */
+private const val MAX_CACHED_FORMATTERS = 64
+private const val MILLIS_PER_SECOND = 1000L
+private const val GMT = "GMT"
 private const val LOAD_FACTOR = 0.75f
 
 /** What `PassFront` and `PassBack` format field values with: the arguments a host passes to `formatFieldValue`. */
@@ -241,4 +244,4 @@ internal data class FieldValueContext(
 
 /** Provided by `PassFront` and `PassBack`; read by their field rows. */
 internal val LocalFieldValueContext: ProvidableCompositionLocal<FieldValueContext> =
-    staticCompositionLocalOf { error("PassFront and PassBack provide the field value context") }
+    compositionLocalOf { error("PassFront and PassBack provide the field value context") }

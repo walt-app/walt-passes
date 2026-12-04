@@ -214,6 +214,6 @@ Tests: `PassLocalizedImagesMigrationTest` (the v8 to v9 hop), `SchemaDdlTest`, `
 
 ## Addendum: a field's value style at rest
 
-`PassField` gained `valueStyle` (ADR 0001, "Addendum: a field's formatting keys"). It is one optional object on each field in `pass_json`, written only for a field that has a style, so an unstyled field encodes exactly as before and adds nothing toward the stored-text ceiling. A row written before the key existed reads as unstyled: its values print as stated until the pass is imported again, with the re-import consequences the addendum above describes.
+`PassField` gained `valueStyle` (ADR 0001, "Addendum: a field's formatting keys"). It is one optional object on each field in `pass_json`, written only for a field that has a style, so an unstyled field encodes exactly as before and adds nothing toward the stored-text ceiling. A styled field adds about 130 bytes, so the ceiling holds fewer styled fields than unstyled ones. A row written before the key existed reads as unstyled: its values print as stated until the pass is imported again, with the re-import consequences the addendum above describes.
 
-Tests: `PassJsonCodecTest` (round trip on the front and the back, the unchanged encoding, a row from before the key).
+Tests: `PassJsonCodecTest` (round trip on the front and the back, the unchanged encoding, a styled row as stored, a row from before the key).

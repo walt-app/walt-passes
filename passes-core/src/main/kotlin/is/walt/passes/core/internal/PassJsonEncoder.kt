@@ -39,7 +39,7 @@ internal fun encodePassJson(pass: Pass): ByteArray {
                 put(FIELD_BARCODE, encodeBarcode(barcode))
                 putJsonArray(FIELD_BARCODES) { add(encodeBarcode(barcode)) }
             }
-            put(STYLE_KEY_BY_TYPE.getValue(pass.type), encodeStyle(pass))
+            put(STYLE_KEY_BY_TYPE.getValue(pass.type), encodeStyle(pass.withBoundedCurrencyCodes()))
         }
     return Json.encodeToString(JsonObject.serializer(), root).toByteArray(Charsets.UTF_8)
 }

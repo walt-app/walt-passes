@@ -67,6 +67,25 @@ class PassJsonCodecTest {
             .contains(""""backFields":[{"key":"k","label":null,"value":"v","textAlignment":"Natural"}]""")
     }
 
+    /** Pins the stored names: renaming a style constant or a surrogate key would strand rows already written. */
+    @Test
+    fun aStyledFieldAsStoredDecodes() {
+        val styled = """{"key":"k","label":null,"value":"12.5","textAlignment":"Natural","valueStyle":""" +
+            """{"dateStyle":"Full","timeStyle":"Short","isRelative":true,"ignoresTimeZone":true,""" +
+            """"numberStyle":"SpellOut","currencyCode":"NOK"}}"""
+        val row = rowWithoutTheNewKeys("Generic").replace(""""backFields":[]""", """"backFields":[$styled]""")
+        assertThat(PassJsonCodec.decode(row.encodeToByteArray()).backFields.single().valueStyle).isEqualTo(
+            FieldValueStyle(
+                dateStyle = DateStyle.Full,
+                timeStyle = DateStyle.Short,
+                isRelative = true,
+                ignoresTimeZone = true,
+                numberStyle = NumberStyle.SpellOut,
+                currencyCode = "NOK",
+            ),
+        )
+    }
+
     @Test
     fun aRowStoredBeforeFieldStylesReadsAsUnstyled() {
         val row = rowWithoutTheNewKeys("Generic").replace(

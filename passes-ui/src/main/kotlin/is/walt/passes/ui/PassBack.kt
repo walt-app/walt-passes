@@ -43,7 +43,7 @@ import java.util.TimeZone
  * forgets to wire one of them is a compile error, not a runtime swallow.
  *
  * Values print as [formatFieldValue] gives them for [locale], the device's zone and the time
- * the pass was first drawn; a value its style formatted is not scanned for links.
+ * the back was first composed; a value its style formatted is not scanned for links.
  *
  * @param locale Drives `pass.strings` substitution via [Pass.resolveLocalizedStrings]
  *   and value formatting.
@@ -71,7 +71,7 @@ public fun PassBack(
     // front would render "Tixly" while a tap on a back-field URL would surface
     // "#ORGNAME#" in the confirm copy.
     val displayOrganizationName = strings.lookupOrSelf(pass.organizationName)
-    // Read once, so a relative date does not flip as the back recomposes.
+    // Read once while the back is composed, so a relative date does not flip as it recomposes.
     val now = remember { System.currentTimeMillis() }
     val fieldValues = FieldValueContext(locale, TimeZone.getDefault().id, now)
 

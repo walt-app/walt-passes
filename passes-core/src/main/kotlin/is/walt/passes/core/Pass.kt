@@ -81,7 +81,7 @@ public data class PassFields(
     public val auxiliary: List<PassField> = emptyList(),
 )
 
-/** One field as the file states it. A JSON number's [value] is its JSON text, so `12.50` reads as `12.5`. */
+/** One field as the file states it. A JSON number's [value] is its text as written: `12.50` stays `12.50`. */
 public data class PassField(
     public val key: String,
     public val label: String?,

@@ -104,6 +104,14 @@ class PassEncoderTest {
             return (back.single() as JsonObject)["currencyCode"]
         }
         assertThat(writtenCode("usd")).isEqualTo(JsonPrimitive("USD"))
+        val many =
+            listOf("AAA", "BBB", "CCC", "DDD", "EEE").map { code ->
+                PassField(code, null, "1", valueStyle = FieldValueStyle(currencyCode = code))
+            }
+        val reparsed = parse(encode(base.copy(backFields = many))).pass
+        assertThat(reparsed.backFields.map { it.valueStyle.currencyCode })
+            .containsExactly("AAA", "BBB", "CCC", "DDD", null)
+            .inOrder()
         assertThat(writtenCode("DOLLAR")).isNull()
         assertThat(writtenCode("\u0131QD")).isNull()
     }

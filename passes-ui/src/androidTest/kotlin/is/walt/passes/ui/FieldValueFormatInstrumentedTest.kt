@@ -14,10 +14,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.OffsetDateTime
 
-/**
- * Every formatting key applies on this device's ICU, which the unit tests do not reach: a failure there would fall
- * back to the raw value silently. No literal is asserted, since wording varies across ICU versions.
- */
+/** Every formatting key applies on this device's ICU, where a failure would fall back to raw text silently. */
 @RunWith(AndroidJUnit4::class)
 class FieldValueFormatInstrumentedTest {
 
@@ -41,20 +38,37 @@ class FieldValueFormatInstrumentedTest {
     }
 
     @Test
+    fun ignoringTimeZonesShowsTheValuesOwnWallTime() {
+        val style = FieldValueStyle(timeStyle = DateStyle.Short)
+        val inNewYork = PassField("k", null, DATE, valueStyle = style)
+        assertThat(format(inNewYork.copy(valueStyle = style.copy(ignoresTimeZone = true))))
+            .isNotEqualTo(format(inNewYork))
+    }
+
+    @Test
     fun spellOutWritesNoDigits() {
         val text = format(PassField("k", null, "42", valueStyle = FieldValueStyle(numberStyle = NumberStyle.SpellOut)))
         assertThat(text.none { it.isDigit() }).isTrue()
     }
 
-    /** Logged for the ADR's cost figure; not asserted, as emulator speed varies. */
+    /** Logged for the ADR's cost figures; not asserted, as emulator speed varies. */
     @Test
-    fun logsWhatACachedCallCosts() {
+    fun logsWhatACallCosts() {
         for ((name, field) in CASES) {
             repeat(WARM_UP) { format(field) }
-            val start = System.nanoTime()
-            repeat(TIMED) { format(field) }
-            Log.i(TAG, "$name: ${(System.nanoTime() - start) / TIMED / NANOS_PER_MICRO} us per call")
+            logCost(name) { format(field) }
         }
+        // A pass can name a new currency on every field; each one builds a format.
+        val codes = ('A'..'Z').flatMap { a -> ('A'..'Z').map { b -> "Q$a$b" } }.take(TIMED)
+        logCost("currencyCode, a new code each call") { i ->
+            format(PassField("k", null, "1234.5", valueStyle = FieldValueStyle(currencyCode = codes[i])))
+        }
+    }
+
+    private fun logCost(name: String, call: (Int) -> Unit) {
+        val start = System.nanoTime()
+        repeat(TIMED) { call(it) }
+        Log.i(TAG, "$name: ${(System.nanoTime() - start) / TIMED / NANOS_PER_MICRO} us per call")
     }
 
     private fun format(field: PassField): String =

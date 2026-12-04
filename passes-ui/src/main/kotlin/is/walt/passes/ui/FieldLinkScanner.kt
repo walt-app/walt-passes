@@ -90,9 +90,8 @@ public object FieldLinkScanner {
         Regex("""(?<!\p{Nd})(\+?[0-9][0-9 \u00A0\u2007\u2009\u202F\-()]{6,}[0-9])(?!\p{Nd})""")
 
     /**
-     * [field]'s value as [formatFieldValue] prints it, and the links in that text. A value its style formatted is
-     * a date or a number ICU printed, so it holds none: a short Swedish date, `2026-12-05`, is no phone number.
-     * [PassBack] draws this; a host that lists back fields in its own rows calls it with the same arguments.
+     * [field]'s value as [formatFieldValue] prints it, with its links; a formatted value has none, being a date or
+     * number ICU printed. [PassBack] draws this, and a host's own back-field rows call it with the same arguments.
      */
     @Suppress("LongParameterList")
     public fun scanFieldValue(
@@ -311,17 +310,17 @@ public object FieldLinkScanner {
  * shows the user exactly what will leave the device.
  *
  * The constructor is `internal`: consumers can only obtain a `LinkSpan` from
- * [FieldLinkScanner.scan], which guarantees the intent target survived the
- * scanner's validation rules.
+ * [FieldLinkScanner.scan] or [FieldLinkScanner.scanFieldValue], which guarantees
+ * the intent target survived the scanner's validation rules.
  */
-/** A field value's text and the links in it, from [FieldLinkScanner.scanFieldValue]; link offsets index [text]. */
-public data class ScannedFieldValue internal constructor(
-    public val text: String,
-    public val links: List<LinkSpan>,
-)
-
 public data class LinkSpan internal constructor(
     public val start: Int,
     public val endExclusive: Int,
     public val intent: SecurityIntent,
+)
+
+/** A field value's text and the links in it, from [FieldLinkScanner.scanFieldValue]; link offsets index [text]. */
+public data class ScannedFieldValue internal constructor(
+    public val text: String,
+    public val links: List<LinkSpan>,
 )

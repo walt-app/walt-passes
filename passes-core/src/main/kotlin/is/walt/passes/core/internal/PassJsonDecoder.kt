@@ -60,7 +60,7 @@ private fun resolveAndAssemble(root: JsonObject): PassJsonDecodeResult =
         is StyleResolution.Unknown -> PassJsonDecodeResult.Failed(PassJsonFailure.UnknownPassStyle(style.raw))
         is StyleResolution.Found ->
             assemblePass(root, style)
-                ?.let { PassJsonDecodeResult.Ok(it) }
+                ?.let { PassJsonDecodeResult.Ok(it.withBoundedCurrencyCodes()) }
                 ?: PassJsonDecodeResult.Failed(PassJsonFailure.InvalidShape)
     }
 

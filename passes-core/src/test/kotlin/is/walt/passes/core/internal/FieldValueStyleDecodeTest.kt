@@ -109,6 +109,42 @@ class FieldValueStyleDecodeTest {
         }
     }
 
+    /** Each code builds a formatter on screen, so a pass keeps its first four distinct ones in field order. */
+    @Test
+    fun aPassKeepsItsFirstFourDistinctCurrencyCodes() {
+        val codes = listOf("EUR", "USD", "EUR", "NOK", "SEK", "DKK", "USD", "GBP")
+        val style =
+            buildJsonObject {
+                put(
+                    "auxiliaryFields",
+                    buildJsonArray {
+                        addJsonObject {
+                            put("key", "a")
+                            put("value", "1")
+                            put("currencyCode", "CHF")
+                        }
+                    },
+                )
+                put(
+                    "backFields",
+                    buildJsonArray {
+                        codes.forEachIndexed { i, code ->
+                            addJsonObject {
+                                put("key", "b$i")
+                                put("value", "1")
+                                put("currencyCode", code)
+                            }
+                        }
+                    },
+                )
+            }
+        val pass = decode(style)
+        assertThat(pass.frontFields.auxiliary.single().valueStyle.currencyCode).isEqualTo("CHF")
+        assertThat(pass.backFields.map { it.valueStyle.currencyCode })
+            .containsExactly("EUR", "USD", "EUR", "NOK", null, null, "USD", null)
+            .inOrder()
+    }
+
     @Test
     fun anUnknownStyleNameOrANonStringReadsAsAbsent() {
         val field =
@@ -134,11 +170,12 @@ class FieldValueStyleDecodeTest {
 
     @Test
     fun aNumberValueIsKeptAsItsJsonText() {
-        val field =
-            decodeField(value = JsonPrimitive(12.50)) {
-                put("currencyCode", "USD")
-            }
-        assertThat(field.value).isEqualTo("12.5")
+        val json =
+            """{"formatVersion":1,"serialNumber":"S1","description":"D1","organizationName":"Example",""" +
+                """"generic":{"primaryFields":[{"key":"k","value":12.50,"currencyCode":"USD"}]}}"""
+        val result = decodePassJson(mapOf("pass.json" to json.toByteArray()), ParserConfig())
+        val field = (result as PassJsonDecodeResult.Ok).pass.frontFields.primary.single()
+        assertThat(field.value).isEqualTo("12.50")
         assertThat(field.valueStyle.currencyCode).isEqualTo("USD")
     }
 

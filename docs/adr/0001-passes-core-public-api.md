@@ -203,7 +203,8 @@ Consumers: every `Pass(...)` call site gains three arguments. A pass stored befo
 
 - A key that is missing, not of its JSON type or a name this kernel does not know reads as absent, as `textAlignment` does. A flag must be a JSON boolean; the string `"true"` reads as false.
 - `currencyCode` is kept only as three ASCII letters, upper-cased, so it adds no issuer text and needs no cap of its own. Anything else, a non-ASCII letter that upper-cases to ASCII included, reads as absent.
-- `PassEncoder` writes the keys the parser keeps, a currency code only in that shape, so a re-parse reads back the same style.
+- A pass keeps its first four distinct currency codes, in field order (header, primary, secondary, auxiliary, back); a field naming a fifth reads as having none. Each code builds a formatter when the pass is drawn, about 4 ms on an emulator, so without the cap a pass naming a new code on every field would make every field pay that (ADR 0003, "Field values print through one formatter"). Real passes name one.
+- `PassEncoder` writes the keys the parser keeps, a currency code only in that shape and within that count, so a re-parse reads back the same style.
 
 `passes-core` applies none of them. Formatting needs locale data the JVM does not have, the words for "today" and spelled-out numbers among them, so `passes-ui`'s `formatFieldValue` applies them on Android's ICU, and D4 is unchanged (ADR 0003, "Field values print through one formatter").
 

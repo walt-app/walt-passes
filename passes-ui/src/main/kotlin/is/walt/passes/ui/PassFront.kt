@@ -324,8 +324,10 @@ private fun FieldCell(
     val strings = LocalLocalizedStrings.current
     val fieldValues = LocalFieldValueContext.current
     val displayLabel = strings.lookupOrSelf(field.label)
-    val displayValue = remember(field, strings, fieldValues) {
-        formatFieldValue(field, strings, fieldValues.locale, fieldValues.timeZoneId, fieldValues.nowEpochMillis)
+    // Only a relative date reads the clock, so only it reformats when the host's now moves.
+    val now = if (field.valueStyle.isRelative) fieldValues.nowEpochMillis else 0L
+    val displayValue = remember(field, strings, fieldValues.locale, fieldValues.timeZoneId, now) {
+        formatFieldValue(field, strings, fieldValues.locale, fieldValues.timeZoneId, now)
     }
     Column(modifier = modifier) {
         displayLabel?.takeIf { it.isNotBlank() }?.let { label ->

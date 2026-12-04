@@ -111,6 +111,14 @@ URL the host is about to open, and a "Confirm" / "Cancel" pair.
      residual directional context from chrome cannot reorder the displayed target
      and any directional content within cannot leak outward.
 
+**Formatted values are not scanned.** A back-field value printed through its date or
+number formatting keys (`formatFieldValue`) is ICU's text for an instant or a number
+the kernel parsed, so it carries no issuer link; scanning it would only offer a date
+such as `2026-12-05` as a phone number. `FieldLinkScanner.scanFieldValue` returns a
+field's text and its links together, and `PassBack` draws exactly that. A host that
+lists back fields in its own rows takes both from it, so its links index the text it
+draws; spans from `scan` on the stated value would index a different string.
+
 **How tested.**
 
 - `PublicApiSurfaceTest` pins the three arms of `SecurityIntent`.
@@ -134,6 +142,9 @@ URL the host is about to open, and a "Confirm" / "Cancel" pair.
 - `TrustClaimSurfaceTest.securitySheetUrlIsBidiIsolated` and
   `securitySheetIsolatesOrganizationName` verify the sheet's rendered text is
   bracketed by FSI / PDI.
+- `FieldValueOnPassTest` pins that a formatted value has no links while the same
+  text as a stated value does, and that `scanFieldValue`'s text is
+  `formatFieldValue`'s.
 - No test in this repo asserts that no `ACTION_VIEW` intent is dispatched without
   the user crossing the sheet; the host builds the intent, so this is a host
   obligation.

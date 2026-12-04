@@ -9,17 +9,14 @@ import `is`.walt.passes.core.LocalizedStrings
 import `is`.walt.passes.core.NumberStyle
 import `is`.walt.passes.core.PassField
 import `is`.walt.passes.core.PassLocale
+import `is`.walt.passes.ui.internal.formatterBuildsOnThisThread
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import java.time.OffsetDateTime
 import kotlin.random.Random
 
-/**
- * [formatFieldValue] per key, style and locale, on Robolectric's ICU. Expected strings are that ICU's: a device's
- * may differ in spacing or wording, so no-break spaces are compared as spaces and the face test compares the two
- * calls, never a literal.
- */
+/** [formatFieldValue] per key, style and locale on Robolectric's ICU; a device's may differ in spacing or wording. */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34])
 class FieldValueFormatTest {
@@ -54,20 +51,59 @@ class FieldValueFormatTest {
 
     @Test
     fun aDateShowsInTheDeviceZoneUnlessTheFieldIgnoresTimeZones() {
+        val mediumShort = style(date = DateStyle.Medium, time = DateStyle.Short)
+        assertThat(format(EVENING_IN_NEW_YORK, mediumShort, "en-US")).isEqualTo("Dec 5, 2026, 1:30 AM")
+        assertThat(format(EVENING_IN_NEW_YORK, mediumShort.copy(ignoresTimeZone = true), "en-US"))
+            .isEqualTo("Dec 4, 2026, 7:30 PM")
+        assertThat(format("2026-12-04T19:30+05:45", mediumShort.copy(ignoresTimeZone = true), "en-US"))
+            .isEqualTo("Dec 4, 2026, 7:30 PM")
+    }
+
+    /** In the value's own offset the time is drawn as wall time, so a long or full time names no zone. */
+    @Test
+    fun aLongTimeNamesTheDeviceZoneButNotTheValuesOwn() {
         val longTime = style(date = DateStyle.Medium, time = DateStyle.Long)
-        assertThat(format(EVENING_IN_NEW_YORK, longTime, "en-US"))
-            .isEqualTo("Dec 5, 2026, 1:30:00 AM GMT+1")
+        assertThat(format(EVENING_IN_NEW_YORK, longTime, "en-US")).isEqualTo("Dec 5, 2026, 1:30:00 AM GMT+1")
         assertThat(format(EVENING_IN_NEW_YORK, longTime.copy(ignoresTimeZone = true), "en-US"))
-            .isEqualTo("Dec 4, 2026, 7:30:00 PM GMT-5")
-        assertThat(format("2026-12-04T19:30Z", longTime.copy(ignoresTimeZone = true), "en-US"))
-            .isEqualTo("Dec 4, 2026, 7:30:00 PM GMT")
+            .isEqualTo("Dec 4, 2026, 7:30:00 PM")
     }
 
     @Test
     fun aZoneIdThePlatformDoesNotKnowShowsTheValuesOwnOffset() {
-        val longTime = style(date = DateStyle.Medium, time = DateStyle.Long)
-        assertThat(format(EVENING_IN_NEW_YORK, longTime, "en-US", zone = "Not/AZone"))
-            .isEqualTo("Dec 4, 2026, 7:30:00 PM GMT-5")
+        val mediumShort = style(date = DateStyle.Medium, time = DateStyle.Short)
+        assertThat(format(EVENING_IN_NEW_YORK, mediumShort, "en-US", zone = "Not/AZone"))
+            .isEqualTo("Dec 4, 2026, 7:30 PM")
+    }
+
+    /** A pass that gives every field its own offset makes the cache build nothing more. */
+    @Test
+    fun theValuesOwnOffsetIsNeverACacheKey() {
+        val style = style(date = DateStyle.Short, time = DateStyle.Long, relative = true, ignoresTimeZone = true)
+        format("2026-12-04T19:30+00:00", style, "en-US")
+        val before = formatterBuildsOnThisThread()
+        for (minutes in 1..OFFSETS) {
+            val offset = "+%02d:%02d".format(minutes / 60, minutes % 60)
+            format("2026-12-04T19:30$offset", style, "en-US")
+        }
+        assertThat(formatterBuildsOnThisThread()).isEqualTo(before)
+    }
+
+    /** Every style one locale can ask for fits in the cache, so a pass's styles alone cannot evict a format. */
+    @Test
+    fun everyStyleOfOneLocaleStaysCached() {
+        val values = listOf(EVENING_IN_NEW_YORK, "1234.5")
+        val styles = DateStyle.entries.flatMap { date ->
+            DateStyle.entries.flatMap { time ->
+                listOf(false, true).flatMap { relative ->
+                    listOf(false, true).map { style(date, time, relative, ignoresTimeZone = it) }
+                }
+            }
+        } + NumberStyle.entries.map { FieldValueStyle(numberStyle = it) } + FieldValueStyle(currencyCode = "EUR")
+        repeat(2) { round ->
+            val before = formatterBuildsOnThisThread()
+            for (style in styles) for (value in values) format(value, style, "de-DE")
+            if (round == 1) assertThat(formatterBuildsOnThisThread()).isEqualTo(before)
+        }
     }
 
     @Test
@@ -136,7 +172,7 @@ class FieldValueFormatTest {
         assertThat(format("-3", spellOut, "en-US")).isEqualTo("minus three")
         assertThat(format("42", spellOut, "fr-FR")).isEqualTo("quarante-deux")
         // German marks its break points with soft hyphens.
-        assertThat(format("42", spellOut, "de-DE").replace("­", "")).isEqualTo("zweiundvierzig")
+        assertThat(format("42", spellOut, "de-DE").replace("\u00AD", "")).isEqualTo("zweiundvierzig")
     }
 
     @Test
@@ -243,8 +279,8 @@ class FieldValueFormatTest {
             zone,
             now,
         )
-            .replace(' ', ' ')
-            .replace(' ', ' ')
+            .replace('\u202F', ' ')
+            .replace('\u00A0', ' ')
 
     private fun style(
         date: DateStyle = DateStyle.None,
@@ -259,5 +295,6 @@ class FieldValueFormatTest {
         val NOW: Long = OffsetDateTime.parse("2026-12-04T12:00:00Z").toInstant().toEpochMilli()
         const val SEED = 2_026_12_04
         const val FUZZ_ROUNDS = 300
+        const val OFFSETS = 500
     }
 }
