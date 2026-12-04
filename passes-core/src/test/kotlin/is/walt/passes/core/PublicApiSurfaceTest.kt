@@ -272,7 +272,7 @@ class PublicApiSurfaceTest {
     /**
      * Constructs a fully-populated [Pass] using one value from every [PassType], every
      * [TextAlignment], every [BarcodeFormat], and a sample of [ImageRole]. Adding a
-     * required parameter to [Pass], [PassField], [PassFields], [PassColors], [Barcode],
+     * required parameter to [Pass], [PassField], [FieldValueStyle], [PassFields], [PassColors], [Barcode],
      * [LocalizedStrings], [PassInstant], [PassLocale], or [ColorValue] breaks this test —
      * which is the point. Anyone touching the data shape must update the consumer-facing
      * lock.
@@ -285,6 +285,15 @@ class PublicApiSurfaceTest {
                 label = "Destination",
                 value = "SFO",
                 textAlignment = TextAlignment.Natural,
+                valueStyle =
+                    FieldValueStyle(
+                        dateStyle = DateStyle.Medium,
+                        timeStyle = DateStyle.Short,
+                        isRelative = true,
+                        ignoresTimeZone = true,
+                        numberStyle = NumberStyle.Decimal,
+                        currencyCode = "USD",
+                    ),
             )
         val pass =
             Pass(
@@ -348,6 +357,12 @@ class PublicApiSurfaceTest {
                 ImageKind.Footer,
             )
         assertThat(allKinds).hasSize(ImageKind.entries.size)
+        val allDateStyles = setOf(DateStyle.None, DateStyle.Short, DateStyle.Medium, DateStyle.Long, DateStyle.Full)
+        assertThat(allDateStyles).hasSize(DateStyle.entries.size)
+        val allNumberStyles =
+            setOf(NumberStyle.Decimal, NumberStyle.Percent, NumberStyle.Scientific, NumberStyle.SpellOut)
+        assertThat(allNumberStyles).hasSize(NumberStyle.entries.size)
+        assertThat(FieldValueStyle()).isEqualTo(FieldValueStyle.None)
         // All five PassTypes referenced so removal breaks compilation, not just the one we instantiated.
         val allTypes =
             setOf(

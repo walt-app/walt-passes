@@ -1,5 +1,11 @@
 package `is`.walt.passes.ui
 
+import `is`.walt.passes.core.LocalizedStrings
+import `is`.walt.passes.core.PassField
+import `is`.walt.passes.core.PassLocale
+import `is`.walt.passes.core.lookupOrSelf
+import `is`.walt.passes.ui.internal.formatStyledValue
+
 /**
  * Detects URLs, phone numbers, and email addresses in pass back-field values. Returns
  * a list of [LinkSpan] entries with their indexes into the original string so the
@@ -82,6 +88,24 @@ public object FieldLinkScanner {
     // The only whitespace admitted is U+0020, U+00A0, U+2007, U+2009 and U+202F.
     private val phoneRegex =
         Regex("""(?<!\p{Nd})(\+?[0-9][0-9 \u00A0\u2007\u2009\u202F\-()]{6,}[0-9])(?!\p{Nd})""")
+
+    /**
+     * [field]'s value as [formatFieldValue] prints it, with its links; a formatted value has none, being a date or
+     * number ICU printed. [PassBack] draws this, and a host's own back-field rows call it with the same arguments.
+     */
+    @Suppress("LongParameterList")
+    public fun scanFieldValue(
+        field: PassField,
+        strings: LocalizedStrings,
+        locale: PassLocale,
+        timeZoneId: String,
+        nowEpochMillis: Long,
+        source: SourceField,
+    ): ScannedFieldValue {
+        val formatted = formatStyledValue(field.value, field.valueStyle, locale, timeZoneId, nowEpochMillis)
+        val text = formatted ?: strings.lookupOrSelf(field.value)
+        return ScannedFieldValue(text, if (formatted != null) emptyList() else scan(text, source))
+    }
 
     public fun scan(fieldValue: String, source: SourceField): List<LinkSpan> {
         if (containsFieldHazard(fieldValue)) return emptyList()
@@ -280,17 +304,24 @@ public object FieldLinkScanner {
  * One detected link in a back-field value. [start] and [endExclusive] are UTF-16
  * char offsets (the units Kotlin's `Regex`, `String.substring`, and
  * `AnnotatedString` all use) into the field string the consumer passed to
- * [FieldLinkScanner.scan]; the consumer should use them to style and route taps
+ * [FieldLinkScanner.scan], or into [ScannedFieldValue.text]; the consumer should use them to style and route taps
  * over that range. [intent] carries the verbatim substring as its target — no
  * normalization, no scheme injection — so a confirmation sheet built from it
  * shows the user exactly what will leave the device.
  *
  * The constructor is `internal`: consumers can only obtain a `LinkSpan` from
- * [FieldLinkScanner.scan], which guarantees the intent target survived the
- * scanner's validation rules.
+ * [FieldLinkScanner.scan] or [FieldLinkScanner.scanFieldValue], which guarantees
+ * the intent target survived the scanner's validation rules.
  */
 public data class LinkSpan internal constructor(
     public val start: Int,
     public val endExclusive: Int,
     public val intent: SecurityIntent,
+)
+
+/** A field value's text and the links in it, from [FieldLinkScanner.scanFieldValue]; link offsets index [text]. */
+@ConsistentCopyVisibility
+public data class ScannedFieldValue internal constructor(
+    public val text: String,
+    public val links: List<LinkSpan>,
 )

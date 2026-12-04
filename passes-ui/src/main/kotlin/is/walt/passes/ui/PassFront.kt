@@ -32,10 +32,13 @@ import `is`.walt.passes.core.SignatureStatus
 import `is`.walt.passes.core.TextAlignment
 import `is`.walt.passes.core.lookupOrSelf
 import `is`.walt.passes.core.resolveLocalizedStrings
+import `is`.walt.passes.ui.internal.FieldValueContext
+import `is`.walt.passes.ui.internal.LocalFieldValueContext
 import `is`.walt.passes.ui.internal.LocalLocalizedStrings
 import `is`.walt.passes.ui.internal.toBand
 import `is`.walt.passes.ui.theme.LocalPassesSemantics
 import `is`.walt.passes.ui.theme.toComposeColor
+import java.util.TimeZone
 
 /**
  * Renders the front of a pass. Layout switches on [Pass.type]:
@@ -54,7 +57,11 @@ import `is`.walt.passes.ui.theme.toComposeColor
  * A host that states either signal in its own chrome may turn the kernel's off
  * ([showSignatureBadge], [showExpiredOverlay]); ADR 0003 D5 sets the bounds.
  *
- * @param locale Drives `pass.strings` substitution via [Pass.resolveLocalizedStrings].
+ * Field values print as [formatFieldValue] gives them for [locale], the device's zone and
+ * [nowEpochMillis], so a host's own field rows can print the same text.
+ *
+ * @param locale Drives `pass.strings` substitution via [Pass.resolveLocalizedStrings]
+ *   and value formatting.
  *   The default `PassLocale("en")` is a *fallback for tests and previews*; production
  *   callers (walt-android) MUST thread the device locale through, or the user sees
  *   English labels regardless of system language.
@@ -111,7 +118,9 @@ public fun PassFront(
     val passForeground = pass.colors.foreground.toComposeOrDefault(MaterialTheme.colorScheme.onSurface)
     val passLabel = pass.colors.label.toComposeOrDefault(passForeground.copy(alpha = 0.7f))
 
-    CompositionLocalProvider(LocalLocalizedStrings provides strings) {
+    val fieldValues = FieldValueContext(locale, TimeZone.getDefault().id, nowEpochMillis)
+
+    CompositionLocalProvider(LocalLocalizedStrings provides strings, LocalFieldValueContext provides fieldValues) {
         Box(modifier = modifier) {
             PassFrontSurface(
                 pass = pass,
@@ -311,12 +320,15 @@ private fun FieldCell(
         TextAlignment.Center -> TextAlign.Center
         TextAlignment.Right -> TextAlign.End
     }
-    // wpass-38y: substitute label and value through the pass.strings table provided
-    // by the enclosing PassFront. Misses fall through to the raw text, so dynamic
-    // values (codes, dates, numbers) emerge unchanged.
+    // The label goes through pass.strings; the value prints as formatFieldValue gives a host.
     val strings = LocalLocalizedStrings.current
+    val fieldValues = LocalFieldValueContext.current
     val displayLabel = strings.lookupOrSelf(field.label)
-    val displayValue = strings.lookupOrSelf(field.value)
+    // Only a relative date reads the clock, so only it reformats when the host's now moves.
+    val now = if (field.valueStyle.isRelative) fieldValues.nowEpochMillis else 0L
+    val displayValue = remember(field, strings, fieldValues.locale, fieldValues.timeZoneId, now) {
+        formatFieldValue(field, strings, fieldValues.locale, fieldValues.timeZoneId, now)
+    }
     Column(modifier = modifier) {
         displayLabel?.takeIf { it.isNotBlank() }?.let { label ->
             Text(

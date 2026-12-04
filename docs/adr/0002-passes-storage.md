@@ -211,3 +211,9 @@ A delete covers what `passes-storage` holds: the row and the rows stored beside 
 **Rows stored before v9.** The migration adds an empty table and touches no row, so nothing is backfilled. Such a pass has no `logoText`, on a boarding pass a generic transit type, and its top-level images only, until it is imported again. Its retained archive (D9) holds what a re-parse would need. A re-parse is a re-import: it checks the signature again as of that day and sets the stored status from the result, so an `AppleVerified` pass can come back `CertChainIncomplete`, and it can refuse a pass the earlier caps accepted (ADR 0001, the addendum above). Whether and when to do one is the consumer's decision.
 
 Tests: `PassLocalizedImagesMigrationTest` (the v8 to v9 hop), `SchemaDdlTest`, `PassJsonCodecTest` (a row from before the two keys), `SqlCipherPassStoreQueryShapeTest` (a replace clears every table that references a pass), `CipherCompatReopenTest` (real SQLCipher: round trip and replace).
+
+## Addendum: a field's value style at rest
+
+`PassField` gained `valueStyle` (ADR 0001, "Addendum: a field's formatting keys"). It is one optional object on each field in `pass_json`, written only for a field that has a style, so an unstyled field encodes exactly as before and adds nothing toward the stored-text ceiling. A styled field adds about 130 bytes, so the ceiling holds fewer styled fields than unstyled ones. A row written before the key existed reads as unstyled: its values print as stated until the pass is imported again, with the re-import consequences the addendum above describes.
+
+Tests: `PassJsonCodecTest` (round trip on the front and the back, the unchanged encoding, a styled row as stored, a row from before the key).

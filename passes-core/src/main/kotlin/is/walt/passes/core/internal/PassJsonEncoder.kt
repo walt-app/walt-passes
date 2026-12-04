@@ -39,7 +39,7 @@ internal fun encodePassJson(pass: Pass): ByteArray {
                 put(FIELD_BARCODE, encodeBarcode(barcode))
                 putJsonArray(FIELD_BARCODES) { add(encodeBarcode(barcode)) }
             }
-            put(STYLE_KEY_BY_TYPE.getValue(pass.type), encodeStyle(pass))
+            put(STYLE_KEY_BY_TYPE.getValue(pass.type), encodeStyle(pass.withBoundedCurrencyCodes()))
         }
     return Json.encodeToString(JsonObject.serializer(), root).toByteArray(Charsets.UTF_8)
 }
@@ -71,6 +71,7 @@ private fun encodeField(field: PassField): JsonObject =
         if (field.textAlignment != TextAlignment.Natural) {
             put(FIELD_TEXT_ALIGNMENT, ALIGNMENT_NAME_BY_VALUE.getValue(field.textAlignment))
         }
+        putValueStyle(field.valueStyle)
     }
 
 private fun encodeBarcode(barcode: Barcode): JsonObject =

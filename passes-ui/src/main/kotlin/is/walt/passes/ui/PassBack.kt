@@ -25,7 +25,10 @@ import `is`.walt.passes.core.PassField
 import `is`.walt.passes.core.PassLocale
 import `is`.walt.passes.core.lookupOrSelf
 import `is`.walt.passes.core.resolveLocalizedStrings
+import `is`.walt.passes.ui.internal.FieldValueContext
+import `is`.walt.passes.ui.internal.LocalFieldValueContext
 import `is`.walt.passes.ui.internal.LocalLocalizedStrings
+import java.util.TimeZone
 
 /**
  * Renders the back of a pass: the list of [Pass.backFields], with detected URLs,
@@ -39,7 +42,11 @@ import `is`.walt.passes.ui.internal.LocalLocalizedStrings
  * The three callbacks are NOT defaulted to no-op — see ADR 0003 D5. A host that
  * forgets to wire one of them is a compile error, not a runtime swallow.
  *
- * @param locale Drives `pass.strings` substitution via [Pass.resolveLocalizedStrings].
+ * Values print as [formatFieldValue] gives them for [locale], the device's zone and the time
+ * the back was first composed; a value its style formatted is not scanned for links.
+ *
+ * @param locale Drives `pass.strings` substitution via [Pass.resolveLocalizedStrings]
+ *   and value formatting.
  *   The default `PassLocale("en")` is a *fallback for tests and previews*; production
  *   callers (walt-android) MUST thread the device locale through, or the user sees
  *   English labels regardless of system language.
@@ -58,14 +65,13 @@ public fun PassBack(
     // Narrow the remember key to the locales map; Pass.equals walks every image's
     // contentEquals which is wasted work for a function that only consults locales.
     val strings = remember(pass.locales, locale) { pass.resolveLocalizedStrings(locale) }
-    // wpass-38y: substitute organizationName here (not just inside BackFieldRow) so
-    // the security confirmation sheets — which read SourceField.organizationName —
-    // see the same display string the front of the pass shows. Without this the
-    // front would render "Tixly" while a tap on a back-field URL would surface
-    // "#ORGNAME#" in the confirm copy.
+    // Substituted here too, so the confirmation sheets show the name the front shows.
     val displayOrganizationName = strings.lookupOrSelf(pass.organizationName)
+    // Read once while the back is composed, so a relative date does not flip as it recomposes.
+    val now = remember { System.currentTimeMillis() }
+    val fieldValues = FieldValueContext(locale, TimeZone.getDefault().id, now)
 
-    CompositionLocalProvider(LocalLocalizedStrings provides strings) {
+    CompositionLocalProvider(LocalLocalizedStrings provides strings, LocalFieldValueContext provides fieldValues) {
         Surface(
             modifier = modifier.fillMaxWidth(),
             color = MaterialTheme.colorScheme.surface,
@@ -97,14 +103,10 @@ private fun BackFieldRow(
     onPhoneIntent: (PhoneIntent) -> Unit,
     onEmailIntent: (EmailIntent) -> Unit,
 ) {
-    // wpass-38y: field label and value pass through the resolved strings table so
-    // PKPASS placeholder labels (e.g. "#LABELTICKETNUMBER#") render as their
-    // localized text. A miss falls through to the raw string, which is the right
-    // behavior for dynamic values (ticket numbers, codes) that never appear as keys.
-    // organizationName has already been substituted at the PassBack boundary.
+    // The label goes through pass.strings; organizationName already has, at the PassBack boundary.
     val strings = LocalLocalizedStrings.current
+    val fieldValues = LocalFieldValueContext.current
     val displayLabel = strings.lookupOrSelf(field.label)
-    val displayValue = strings.lookupOrSelf(field.value)
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         displayLabel?.takeIf { it.isNotBlank() }?.let { label ->
@@ -120,8 +122,18 @@ private fun BackFieldRow(
             fieldLabel = displayLabel,
             organizationName = organizationName,
         )
-        val spans = remember(displayValue, source) { FieldLinkScanner.scan(displayValue, source) }
-        val annotated = remember(displayValue, spans) { buildAnnotatedFieldValue(displayValue, spans) }
+        val value = remember(field, strings, fieldValues, source) {
+            FieldLinkScanner.scanFieldValue(
+                field,
+                strings,
+                fieldValues.locale,
+                fieldValues.timeZoneId,
+                fieldValues.nowEpochMillis,
+                source,
+            )
+        }
+        val spans = value.links
+        val annotated = remember(value) { buildAnnotatedFieldValue(value.text, spans) }
 
         @Suppress("DEPRECATION")
         ClickableText(

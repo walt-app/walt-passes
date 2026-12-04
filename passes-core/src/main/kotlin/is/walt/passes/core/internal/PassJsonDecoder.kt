@@ -60,7 +60,7 @@ private fun resolveAndAssemble(root: JsonObject): PassJsonDecodeResult =
         is StyleResolution.Unknown -> PassJsonDecodeResult.Failed(PassJsonFailure.UnknownPassStyle(style.raw))
         is StyleResolution.Found ->
             assemblePass(root, style)
-                ?.let { PassJsonDecodeResult.Ok(it) }
+                ?.let { PassJsonDecodeResult.Ok(it.withBoundedCurrencyCodes()) }
                 ?: PassJsonDecodeResult.Failed(PassJsonFailure.InvalidShape)
     }
 
@@ -205,6 +205,7 @@ private fun parseFieldList(node: JsonElement?): List<PassField> {
                     obj.stringFieldOrNull(FIELD_TEXT_ALIGNMENT)
                         ?.let(TEXT_ALIGNMENT_MAP::get)
                         ?: TextAlignment.Natural,
+                valueStyle = parseValueStyle(obj),
             )
         }
     }
@@ -234,7 +235,7 @@ private fun parseBarcodeNode(node: JsonObject): Barcode? {
     )
 }
 
-private fun JsonObject.stringFieldOrNull(name: String): String? {
+internal fun JsonObject.stringFieldOrNull(name: String): String? {
     val v = this[name] as? JsonPrimitive ?: return null
     return if (v.isString) v.content else null
 }

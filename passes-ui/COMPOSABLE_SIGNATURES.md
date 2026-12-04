@@ -10,7 +10,9 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import is.walt.passes.core.Barcode
 import is.walt.passes.core.ImageBytes
+import is.walt.passes.core.LocalizedStrings
 import is.walt.passes.core.Pass
+import is.walt.passes.core.PassField
 import is.walt.passes.core.PassInstant
 import is.walt.passes.core.PassLocale
 import is.walt.passes.core.SignatureStatus
@@ -58,7 +60,8 @@ fails fast.
  *   special prominence.
  *
  * Every style ends in the barcode, when the pass has one. No style draws pass images
- * yet; ADR 0003's face amendment sets how the face will draw them.
+ * yet; ADR 0003's face amendment sets how the face will draw them. Field values print
+ * as `formatFieldValue` gives them for `locale`, the device's zone and `nowEpochMillis`.
  *
  * The pass's own [Pass.colors] override the host's MaterialTheme.colorScheme for the
  * pass surface only; chrome around the pass (the bottom sheet, the wallet list
@@ -106,6 +109,38 @@ public fun PassBack(
 )
 ```
 
+## Field values
+
+Not a composable: the one text a field's value prints as. `PassFront` and `PassBack`
+draw it, and a host that lists a pass's fields in its own rows calls it with the same
+locale, the device's zone and the current time, so its rows print what the face prints.
+It applies the field's `FieldValueStyle` on Android's ICU and never throws:
+
+- Date keys apply to an ISO 8601 date-time with an offset, such as
+  `2026-12-04T19:30-05:00`. It shows in `timeZoneId`, an IANA id such as
+  `java.util.TimeZone.getDefault().id`, or as its own wall time when the field ignores
+  time zones or the id is unknown; a long or full time then names no zone. A relative
+  date counts days from `nowEpochMillis`.
+- Number keys apply to a value written as a JSON number, quoted or not, with at most
+  34 digits each side of the point. `currencyCode` wins over `numberStyle`.
+- Any other value, and one that cannot be formatted, is looked up in `strings`
+  (`Pass.resolveLocalizedStrings`). A formatted value is not.
+
+On the back, a value its style formatted is not scanned for links: a host that links
+values takes text and links together from `FieldLinkScanner.scanFieldValue`. Each
+calling thread keeps up to 64 ICU formatters, so a host calls both from the main thread
+or a small fixed pool.
+
+```kotlin
+public fun formatFieldValue(
+    field: PassField,
+    strings: LocalizedStrings,
+    locale: PassLocale,
+    timeZoneId: String,
+    nowEpochMillis: Long,
+): String
+```
+
 ## Back-field link scanner
 
 Public so consumers that render their own back-field layouts (no kernel `Surface`
@@ -122,10 +157,29 @@ entirely inside [FieldLinkScanner.scan], and `LinkSpan`'s constructor is
 `start` / `endExclusive` are UTF-16 char offsets into the field string passed to
 `scan`, the same units `Regex`, `String.substring`, and `AnnotatedString` use.
 
+`scanFieldValue` is the same for a whole field: the text `formatFieldValue` gives, and
+its links, none when the field's style formatted the value. `PassBack` draws it, and a
+host's own back-field rows call it with the same arguments so they link what the kernel
+links.
+
 ```kotlin
 public object FieldLinkScanner {
     public fun scan(fieldValue: String, source: SourceField): List<LinkSpan>
+
+    public fun scanFieldValue(
+        field: PassField,
+        strings: LocalizedStrings,
+        locale: PassLocale,
+        timeZoneId: String,
+        nowEpochMillis: Long,
+        source: SourceField,
+    ): ScannedFieldValue
 }
+
+public data class ScannedFieldValue internal constructor(
+    public val text: String,
+    public val links: List<LinkSpan>,
+)
 
 public data class LinkSpan internal constructor(
     public val start: Int,

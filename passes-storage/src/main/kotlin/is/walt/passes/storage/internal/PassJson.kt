@@ -3,7 +3,10 @@ package `is`.walt.passes.storage.internal
 import `is`.walt.passes.core.Barcode
 import `is`.walt.passes.core.BarcodeFormat
 import `is`.walt.passes.core.ColorValue
+import `is`.walt.passes.core.DateStyle
+import `is`.walt.passes.core.FieldValueStyle
 import `is`.walt.passes.core.LocalizedStrings
+import `is`.walt.passes.core.NumberStyle
 import `is`.walt.passes.core.Pass
 import `is`.walt.passes.core.PassColors
 import `is`.walt.passes.core.PassField
@@ -12,6 +15,8 @@ import `is`.walt.passes.core.PassInstant
 import `is`.walt.passes.core.PassType
 import `is`.walt.passes.core.TextAlignment
 import `is`.walt.passes.core.TransitType
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -87,12 +92,25 @@ internal object PassJsonCodec {
         val auxiliary: List<PassFieldSurrogate>,
     )
 
+    @OptIn(ExperimentalSerializationApi::class)
     @Serializable
     internal data class PassFieldSurrogate(
         val key: String,
         val label: String?,
         val value: String,
         val textAlignment: TextAlignment,
+        // Absent for an unstyled field, so it encodes as before; a row from before styles reads as unstyled.
+        @EncodeDefault(EncodeDefault.Mode.NEVER) val valueStyle: FieldValueStyleSurrogate? = null,
+    )
+
+    @Serializable
+    internal data class FieldValueStyleSurrogate(
+        val dateStyle: DateStyle,
+        val timeStyle: DateStyle,
+        val isRelative: Boolean,
+        val ignoresTimeZone: Boolean,
+        val numberStyle: NumberStyle?,
+        val currencyCode: String?,
     )
 
     @Serializable
@@ -138,7 +156,22 @@ internal object PassJsonCodec {
     )
 
     private fun PassField.toSurrogate(): PassFieldSurrogate =
-        PassFieldSurrogate(key = key, label = label, value = value, textAlignment = textAlignment)
+        PassFieldSurrogate(
+            key = key,
+            label = label,
+            value = value,
+            textAlignment = textAlignment,
+            valueStyle = valueStyle.takeUnless { it == FieldValueStyle.None }?.let {
+                FieldValueStyleSurrogate(
+                    dateStyle = it.dateStyle,
+                    timeStyle = it.timeStyle,
+                    isRelative = it.isRelative,
+                    ignoresTimeZone = it.ignoresTimeZone,
+                    numberStyle = it.numberStyle,
+                    currencyCode = it.currencyCode,
+                )
+            },
+        )
 
     private fun PassSurrogate.toPass(): Pass = Pass(
         type = type,
@@ -176,5 +209,20 @@ internal object PassJsonCodec {
     )
 
     private fun PassFieldSurrogate.toField(): PassField =
-        PassField(key = key, label = label, value = value, textAlignment = textAlignment)
+        PassField(
+            key = key,
+            label = label,
+            value = value,
+            textAlignment = textAlignment,
+            valueStyle = valueStyle?.let {
+                FieldValueStyle(
+                    dateStyle = it.dateStyle,
+                    timeStyle = it.timeStyle,
+                    isRelative = it.isRelative,
+                    ignoresTimeZone = it.ignoresTimeZone,
+                    numberStyle = it.numberStyle,
+                    currencyCode = it.currencyCode,
+                )
+            } ?: FieldValueStyle.None,
+        )
 }

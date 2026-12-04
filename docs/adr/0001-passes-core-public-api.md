@@ -197,6 +197,17 @@ The pick reads no image bytes and decides nothing about trust: which image draws
 
 Consumers: every `Pass(...)` call site gains three arguments. A pass stored before this change holds none of the three (ADR 0002, "Addendum: `logoText`, `transitType` and localized images at rest").
 
+## Addendum: a field's formatting keys
+
+`PassField` gains `valueStyle: FieldValueStyle`, defaulted to `FieldValueStyle.None`, so a caller that builds a field positionally still compiles. It holds the six keys PassKit gives a field for printing its value: `dateStyle` and `timeStyle` (`DateStyle`: none, short, medium, long, full, from the `PKDateStyle*` names both keys share), `isRelative`, `ignoresTimeZone`, `numberStyle` (`NumberStyle`: decimal, percent, scientific, spell-out) and `currencyCode`. The value itself is unchanged: a JSON number's value is its JSON text, as before.
+
+- A key that is missing, not of its JSON type or a name this kernel does not know reads as absent, as `textAlignment` does. A flag must be a JSON boolean; the string `"true"` reads as false.
+- `currencyCode` is kept only as three ASCII letters, upper-cased, so it adds no issuer text and needs no cap of its own. Anything else, a non-ASCII letter that upper-cases to ASCII included, reads as absent.
+- A pass keeps its first four distinct currency codes, in field order (header, primary, secondary, auxiliary, back); a field naming a fifth reads as having none. Each code builds a formatter when the pass is drawn, about 4 ms on an emulator, so without the cap a pass naming a new code on every field would make every field pay that (ADR 0003, "Field values print through one formatter"). Real passes name one.
+- `PassEncoder` writes the keys the parser keeps, a currency code only in that shape and within that count, so a re-parse reads back the same style.
+
+`passes-core` applies none of them. Formatting needs locale data the JVM does not have, the words for "today" and spelled-out numbers among them, so `passes-ui`'s `formatFieldValue` applies them on Android's ICU, and D4 is unchanged (ADR 0003, "Field values print through one formatter").
+
 ## Tests
 
-`PassBundleReaderTest`, `PassBundleReaderSourceTest` and `PassBundleSurfaceTest` (D5 nested caps, D7); `SafeArchiveExtractorTest` and `PassParserTest` (inflated cap, locale drop, image drop); `PngHeaderTest` (the header read); `PngDecoderTest` and `PngColorSpaceTest` (the decode, held to `javax.imageio`, and the colour space); `PassEncoderTest` (D8); `StringsParserTest` (grammar); `PassContentBoundsTest` (caps on what a pass keeps, barcode encodings, the never-throw boundary); `PassImagePickTest` (the image pick); `PassParserFaceTest` (`logoText`, `transitType`, localized images and the ASCII name fold), with `PassEncoderTest` covering their encoding.
+`PassBundleReaderTest`, `PassBundleReaderSourceTest` and `PassBundleSurfaceTest` (D5 nested caps, D7); `SafeArchiveExtractorTest` and `PassParserTest` (inflated cap, locale drop, image drop); `PngHeaderTest` (the header read); `PngDecoderTest` and `PngColorSpaceTest` (the decode, held to `javax.imageio`, and the colour space); `PassEncoderTest` (D8); `StringsParserTest` (grammar); `PassContentBoundsTest` (caps on what a pass keeps, barcode encodings, the never-throw boundary); `PassImagePickTest` (the image pick); `PassParserFaceTest` (`logoText`, `transitType`, localized images and the ASCII name fold), with `PassEncoderTest` covering their encoding; `FieldValueStyleDecodeTest` (the formatting keys), with `PassEncoderTest` covering their encoding.

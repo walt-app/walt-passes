@@ -81,12 +81,50 @@ public data class PassFields(
     public val auxiliary: List<PassField> = emptyList(),
 )
 
+/** One field as the file states it. A JSON number's [value] is its text as written: `12.50` stays `12.50`. */
 public data class PassField(
     public val key: String,
     public val label: String?,
     public val value: String,
     public val textAlignment: TextAlignment = TextAlignment.Natural,
+    public val valueStyle: FieldValueStyle = FieldValueStyle.None,
 )
+
+/**
+ * A field's formatting keys: the date keys for an ISO 8601 date-time with an offset, the number keys for a number.
+ * Kept as the file states them, the value unchanged; `passes-ui`'s `formatFieldValue` applies them.
+ */
+public data class FieldValueStyle(
+    public val dateStyle: DateStyle = DateStyle.None,
+    public val timeStyle: DateStyle = DateStyle.None,
+    public val isRelative: Boolean = false,
+    public val ignoresTimeZone: Boolean = false,
+    public val numberStyle: NumberStyle? = null,
+    /** Three ASCII letters in upper case; the parser reads any other `currencyCode` as absent. */
+    public val currencyCode: String? = null,
+) {
+    public companion object {
+        /** No formatting key, or none the kernel reads. */
+        public val None: FieldValueStyle = FieldValueStyle()
+    }
+}
+
+/** `PKDateStyle*`, the names `dateStyle` and `timeStyle` share. An absent or unknown name reads as [None]. */
+public enum class DateStyle {
+    None,
+    Short,
+    Medium,
+    Long,
+    Full,
+}
+
+/** `PKNumberStyle*`. */
+public enum class NumberStyle {
+    Decimal,
+    Percent,
+    Scientific,
+    SpellOut,
+}
 
 public enum class TextAlignment {
     Left,
