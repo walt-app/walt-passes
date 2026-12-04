@@ -19,8 +19,8 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 /**
- * The archive behind [`is`.walt.passes.core.PassEncoder]. Names come from the parser's own tables, and every
- * parser limit is checked in the parser's units and guards, so a refusal here is exactly a rejection there.
+ * The archive behind [`is`.walt.passes.core.PassEncoder]. Names come from the parser's own tables, and every parser
+ * limit is checked in its units, through its own guards where possible, so a refusal here is a rejection there.
  */
 internal fun writePassArchive(
     pass: Pass,

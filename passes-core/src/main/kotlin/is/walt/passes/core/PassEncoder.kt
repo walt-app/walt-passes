@@ -4,7 +4,7 @@ import `is`.walt.passes.core.internal.writePassArchive
 
 /**
  * Encodes a [Pass] as an UNSIGNED `.pkpass` holding only what [Pass] keeps, checked against [config] first.
- * No `signature` is written, so it re-imports as [SignatureStatus.Unsigned]; members and rationale: ADR 0001 D8.
+ * No `signature` is written, so by default it re-imports as [SignatureStatus.Unsigned]; members and why: ADR 0001 D8.
  */
 public object PassEncoder {
     public fun encode(

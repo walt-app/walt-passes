@@ -88,13 +88,8 @@ public object Schema {
     )
 
     /**
-     * v3 -> v4 migration. Drops the `color_argb` column from the scannable_cards table.
-     * Implemented as a table-rewrite (RENAME / CREATE / INSERT...SELECT / DROP) rather
-     * than `ALTER TABLE DROP COLUMN` so the migration works on every SQLCipher version
-     * the project ships on without depending on SQLite 3.35+ semantics. Row identity is
-     * preserved by re-using each row's explicit `id` in the INSERT; SQLite's
-     * AUTOINCREMENT bookkeeping in `sqlite_sequence` updates to max(id) on insert, so
-     * subsequent inserts do not collide with surviving rows.
+     * v3 -> v4: drops `scannable_cards.color_argb`, dormant user-private data once nothing read it. A table rewrite
+     * keeping each row's `id`, not `DROP COLUMN`, which needs SQLite 3.35; AUTOINCREMENT then resumes past max(id).
      */
     private val V3_TO_V4_DROP_COLOR_COLUMN: List<String> = listOf(
         "ALTER TABLE scannable_cards RENAME TO scannable_cards_v3",
@@ -275,8 +270,8 @@ public object Schema {
         V6_TO_V7_ADD_BARCODE + V7_TO_V8_ADD_PASS_ARCHIVES + V8_TO_V9_ADD_PASS_LOCALIZED_IMAGES
 
     /**
-     * Forward-only migrations keyed by `fromVersion`, each run in one transaction with the version bump, so no
-     * upgrade is partial. Each hop's statements carry their reason above; ADR 0002 records the decisions.
+     * Forward-only hops keyed by `fromVersion`, run from the on-disk version in one transaction with the bump to
+     * [VERSION], so no upgrade is partial. Each hop's constant says why; ADRs 0002, 0005 and 0007 record the decisions.
      */
     public val MIGRATIONS: Map<Int, List<String>> = mapOf(
         1 to V2_DOCUMENT_TABLES,

@@ -25,7 +25,7 @@ import java.time.OffsetDateTime
 
 /**
  * `pass.json` as a [Pass] without images or locales: limits before kotlinx sees the bytes, a strict parse, then text
- * caps. `nfc`, `webServiceURL` and the tokens are read and dropped, with no field to hold them (ADR 0001, SECURITY.md).
+ * caps. The keys `SECURITY.md` lists as parsed and ignored have no field on [Pass] to hold them.
  */
 internal fun decodePassJson(
     entries: Map<String, ByteArray>,

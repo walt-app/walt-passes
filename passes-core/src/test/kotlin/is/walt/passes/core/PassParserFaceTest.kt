@@ -112,7 +112,8 @@ class PassParserFaceTest {
         val atCap = parser.parse(PassSource.Bytes(SyntheticPkpass.unsigned(passJson, twoLocales)))
         assertThat(atCap).isInstanceOf(ParseResult.Success::class.java)
 
-        val over = twoLocales + ("fr.lproj/icon.png" to png)
+        // Not a PNG: the cap counts entries under an image name before any PNG test.
+        val over = twoLocales + ("fr.lproj/icon.png" to ByteArray(0))
         assertThat(parser.parse(PassSource.Bytes(SyntheticPkpass.unsigned(passJson, over))))
             .isEqualTo(ParseResult.Malformed(MalformedReason.ResourceLimitExceeded(ResourceLimit.LocaleCount)))
     }
@@ -136,6 +137,7 @@ class PassParserFaceTest {
         val json = SyntheticPkpass.minimalPassJson("generic")
         assertThat(parsed(json.replaceFirst("{", "{ \"logoText\": \"Example Air\",")).logoText).isEqualTo("Example Air")
         assertThat(parsed(json).logoText).isNull()
+        assertThat(parsed(json.replaceFirst("{", "{ \"logoText\": 7,")).logoText).isNull()
     }
 
     @Test

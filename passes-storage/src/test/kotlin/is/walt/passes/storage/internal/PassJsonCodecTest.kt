@@ -44,7 +44,9 @@ class PassJsonCodecTest {
     @Test
     fun aTransitTypeOffABoardingPassIsNotKept() {
         val generic = pass(type = PassType.Generic, logoText = null, transitType = TransitType.Air)
-        assertThat(PassJsonCodec.decode(PassJsonCodec.encode(generic)).transitType).isNull()
+        val blob = PassJsonCodec.encode(generic)
+        assertThat(blob.decodeToString()).doesNotContain("Air")
+        assertThat(PassJsonCodec.decode(blob).transitType).isNull()
     }
 
     @Test

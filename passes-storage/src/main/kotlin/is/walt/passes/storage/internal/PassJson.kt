@@ -134,7 +134,7 @@ internal object PassJsonCodec {
             )
         },
         logoText = logoText,
-        transitType = transitType,
+        transitType = transitType.takeIf { type == PassType.BoardingPass },
     )
 
     private fun PassField.toSurrogate(): PassFieldSurrogate =

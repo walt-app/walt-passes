@@ -127,9 +127,10 @@ class LocalizedStringsTest {
 
     @Test
     fun resolveLocalizedStringsSkipsAnEmptyLanguagePart() {
+        // `-US` has no language, so the chain goes on to `en`, not to a locale tagged "".
         val pass =
             sampleLocalizedPass(
-                PassLocale("de") to LocalizedStrings(mapOf("k" to "german")),
+                PassLocale("") to LocalizedStrings(mapOf("k" to "blank")),
                 PassLocale("en") to LocalizedStrings(mapOf("k" to "english")),
             )
         assertThat(pass.resolveLocalizedStrings(PassLocale("-US")).entries["k"]).isEqualTo("english")
