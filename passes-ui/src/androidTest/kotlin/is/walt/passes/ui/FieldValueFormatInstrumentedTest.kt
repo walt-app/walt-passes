@@ -58,7 +58,7 @@ class FieldValueFormatInstrumentedTest {
             repeat(WARM_UP) { format(field) }
             logCost(name) { format(field) }
         }
-        // A pass can name a new currency on every field; each one builds a format.
+        // Each new currency code builds a format; the parser lets a pass name four.
         val codes = ('A'..'Z').flatMap { a -> ('A'..'Z').map { b -> "Q$a$b" } }.take(TIMED)
         logCost("currencyCode, a new code each call") { i ->
             format(PassField("k", null, "1234.5", valueStyle = FieldValueStyle(currencyCode = codes[i])))

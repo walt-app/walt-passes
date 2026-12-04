@@ -65,11 +65,7 @@ public fun PassBack(
     // Narrow the remember key to the locales map; Pass.equals walks every image's
     // contentEquals which is wasted work for a function that only consults locales.
     val strings = remember(pass.locales, locale) { pass.resolveLocalizedStrings(locale) }
-    // wpass-38y: substitute organizationName here (not just inside BackFieldRow) so
-    // the security confirmation sheets — which read SourceField.organizationName —
-    // see the same display string the front of the pass shows. Without this the
-    // front would render "Tixly" while a tap on a back-field URL would surface
-    // "#ORGNAME#" in the confirm copy.
+    // Substituted here too, so the confirmation sheets show the name the front shows.
     val displayOrganizationName = strings.lookupOrSelf(pass.organizationName)
     // Read once while the back is composed, so a relative date does not flip as it recomposes.
     val now = remember { System.currentTimeMillis() }

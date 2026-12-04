@@ -98,7 +98,7 @@ class FieldValueStyleDecodeTest {
                 JsonPrimitive("€UR"),
                 JsonPrimitive(" EUR"),
                 // U+0131 dotless i upper-cases to an ASCII I; it is not an ASCII letter.
-                JsonPrimitive("ıQD"),
+                JsonPrimitive("\u0131QD"),
                 JsonPrimitive(""),
                 JsonPrimitive(978),
                 JsonPrimitive("A".repeat(10_000)),

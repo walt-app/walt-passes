@@ -88,7 +88,7 @@ class FieldValueFormatTest {
         assertThat(formatterBuildsOnThisThread()).isEqualTo(before)
     }
 
-    /** Every style one locale can ask for fits in the cache, so a pass's styles alone cannot evict a format. */
+    /** Every style one locale can ask for, with a pass's four currency codes, fits in the cache. */
     @Test
     fun everyStyleOfOneLocaleStaysCached() {
         val values = listOf(EVENING_IN_NEW_YORK, "1234.5")
@@ -98,7 +98,8 @@ class FieldValueFormatTest {
                     listOf(false, true).map { style(date, time, relative, ignoresTimeZone = it) }
                 }
             }
-        } + NumberStyle.entries.map { FieldValueStyle(numberStyle = it) } + FieldValueStyle(currencyCode = "EUR")
+        } + NumberStyle.entries.map { FieldValueStyle(numberStyle = it) } +
+            listOf("EUR", "USD", "NOK", "JPY").map { FieldValueStyle(currencyCode = it) }
         repeat(2) { round ->
             val before = formatterBuildsOnThisThread()
             for (style in styles) for (value in values) format(value, style, "de-DE")

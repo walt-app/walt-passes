@@ -2,6 +2,9 @@ package `is`.walt.passes.ui
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -71,6 +74,29 @@ class FieldValueOnPassTest {
             assertThat(expected).isNotEqualTo(field.value)
             composeRule.onNodeWithText(expected).assertExists()
         }
+    }
+
+    /** A relative date follows the host's now, which the face reads through a dynamic local. */
+    @Test
+    fun aRelativeDateOnTheFaceFollowsTheHostsNow() {
+        var now by mutableStateOf(NOW)
+        composeRule.setContent {
+            ThemedHost {
+                PassFront(
+                    pass = pass(front = PassFields(primary = listOf(departs))),
+                    signatureStatus = SignatureStatus.Unsigned,
+                    telemetry = QuietGuard,
+                    locale = GERMAN,
+                    nowEpochMillis = now,
+                )
+            }
+        }
+        val before = hostText(departs, NOW)
+        composeRule.onNodeWithText(before).assertExists()
+        now = NOW + DAY_MILLIS
+        val after = hostText(departs, NOW + DAY_MILLIS)
+        assertThat(after).isNotEqualTo(before)
+        composeRule.onNodeWithText(after).assertExists()
     }
 
     @Test
@@ -189,6 +215,7 @@ class FieldValueOnPassTest {
 
     private companion object {
         val GERMAN = PassLocale("de-DE")
+        const val DAY_MILLIS = 24 * 60 * 60 * 1000L
         val SOURCE = SourceField(fieldKey = "k", fieldLabel = "L", organizationName = "Acme")
         val NOW: Long = OffsetDateTime.parse("2026-12-04T12:00:00+01:00").toInstant().toEpochMilli()
     }
