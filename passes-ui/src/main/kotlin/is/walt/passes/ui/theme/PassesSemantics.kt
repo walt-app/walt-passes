@@ -11,10 +11,10 @@ public data class PassesSemantics(
 )
 
 /**
- * Color slots for the trust badge that appears on every rendered pass. The four slots
- * mirror `passes-core`'s `SignatureStatusKind`; adding an arm to `SignatureStatusKind`
- * forces a corresponding addition here, making "what color does the new trust band
- * wear?" a deliberate design choice rather than an unspecified default.
+ * Color slots for the trust badge `PassFront` draws unless the host turns it off. The
+ * four slots mirror `passes-core`'s `SignatureStatusKind`; adding an arm to
+ * `SignatureStatusKind` forces a corresponding addition here, making "what color does
+ * the new trust band wear?" a deliberate design choice rather than an unspecified default.
  *
  * `appleVerified` is the only slot that should read as positive / trusted; the others
  * read as informational, cautionary, or warning depending on the host's palette.

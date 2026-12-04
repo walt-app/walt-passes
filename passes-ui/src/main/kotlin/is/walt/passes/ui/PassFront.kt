@@ -47,15 +47,12 @@ import `is`.walt.passes.ui.theme.toComposeColor
  *   secondary / auxiliary in a vertical stack.
  *
  * The pass's own [Pass.colors] override the host's MaterialTheme on the pass surface
- * only — the trust badge and expired overlay above this composable still read from
+ * only; the trust badge and expired overlay above this composable still read from
  * `LocalPassesSemantics`. See ADR 0003 D4.
  *
- * The signature trust badge and (when applicable) the expired overlay default to
- * always-on, preserving the original ADR 0003 D5 posture. The two bounded opt-ins
- * ([showSignatureBadge], [showExpiredOverlay]) exist because hosts that have already
- * disclosed the equivalent signal in their own chrome would otherwise double-label
- * the user; see ADR 0003 D5 and the wpass-hy2 epic for the rationale and the
- * non-suppressible surfaces that remain.
+ * The signature trust badge and (when applicable) the expired overlay default to on.
+ * A host that states either signal in its own chrome may turn the kernel's off
+ * ([showSignatureBadge], [showExpiredOverlay]); ADR 0003 D5 sets the bounds.
  *
  * @param locale Drives `pass.strings` substitution via [Pass.resolveLocalizedStrings].
  *   The default `PassLocale("en")` is a *fallback for tests and previews*; production
@@ -68,10 +65,10 @@ import `is`.walt.passes.ui.theme.toComposeColor
  *   pass.strings substitution (case-insensitive ASCII compare), the eyebrow renders
  *   the signed name alone. Callers wire this from `StoredPass.userLabel`.
  * @param showSignatureBadge When `false`, the in-card `SignatureTrustBadge` pill is
- *   not rendered. Defaults to `true`. `onPassRendered` telemetry fires regardless —
- *   the band must still be derivable and recorded. Hosts that opt out MUST disclose
- *   the band in their own surrounding chrome (e.g. walt-android's import-confirm
- *   `TrustChip`).
+ *   not rendered. Defaults to `true`. `onPassRendered` telemetry fires regardless:
+ *   the band must still be derivable and recorded. A host that opts out states the
+ *   band in words on the same screen, and on a stored pass's detail surface never opts
+ *   out by status (ADR 0003 D5).
  * @param showExpiredOverlay When `false`, the black expired/voided scrim and pill
  *   are not rendered even if [ExpiredOverlayState.from] would otherwise produce a
  *   non-`None` state. Defaults to `true`. Hosts that opt out MUST present the

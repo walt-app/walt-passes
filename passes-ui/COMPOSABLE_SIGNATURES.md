@@ -64,10 +64,9 @@ fails fast.
  * pass surface only; chrome around the pass (the bottom sheet, the wallet list
  * background) keeps using the host theme.
  *
- * The signature trust badge and expired overlay default to always-on. The two
- * opt-in booleans below let a host suppress the kernel
- * chrome only when it has disclosed the equivalent signal in its own surrounding
- * UI; see ADR 0003 D5 for the bounded-opt-in rules.
+ * The signature trust badge and expired overlay default to on. A host that states
+ * either signal in its own chrome may turn the kernel's off with the booleans below;
+ * ADR 0003 D5 sets the bounds.
  */
 @Composable
 public fun PassFront(
@@ -313,9 +312,9 @@ security-policy edit, not a refactor:
    single bounded host opt-out (ADR 0003 D5, TRUST_CLAIMS section 5), and the state
    assumes the current time as `nowEpochMillis` (`SECURITY.md`, the app's controls).
 3. The signature badge has no suppress parameter other than
-   `PassFront.showSignatureBadge`, the single bounded host opt-out;
-   `onPassRendered(type, band)` fires either way and the color comes from
-   `PassesSemantics.signatureBadge`.
+   `PassFront.showSignatureBadge`, the single bounded host opt-out, after which the
+   host states the band in words (ADR 0003 D5); `onPassRendered(type, band)` fires
+   either way and the color comes from `PassesSemantics.signatureBadge`.
 4. `BoundedImage` has no nullable `bounds` and no parameter that reaches the source
    ceiling. `bounds` sets only the size of the bitmap produced: a larger
    `ImageRenderBounds(...)` yields a larger bitmap, never one larger than its source.

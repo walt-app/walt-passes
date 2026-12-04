@@ -3,11 +3,11 @@
 For the ScannableCard feature, the repository's trust claim ("every
 security-and-privacy-critical behavior Walt makes about pass handling lives in code you
 can read") decomposes into a per-threat enumeration plus six load-bearing controls. One
-of them, C2, and the list concessions under it are held by the consumer, as is running
-C4's gate on every path that saves a card: the kernel documents them and cannot enforce
-them. Each threat lists what it is, the mitigating control, and for accepted risks the
-rationale for accepting the residual exposure. This document records why each piece of
-the feature has to exist.
+of them, C2, and the list and detail concessions under it are held by the consumer, as
+is running C4's gate on every path that saves a card: the kernel documents them and
+cannot enforce them. Each threat lists what it is, the mitigating control, and for
+accepted risks the rationale for accepting the residual exposure. This document
+records why each piece of the feature has to exist.
 
 The structural posture is **new artifact class, not new subtype of `Pass`**. PKPASS
 handling guarantees that every `Pass` carries a signature status computed against the
@@ -151,8 +151,9 @@ consumer's list is permitted strictly when all five hold:
    surface carrying the host's "Pass type" row (below; ADR 0005 D5.T for documents), the
    provenance signal this bound relies on past the class label: no kernel surface for a
    card or document, the full-screen document view included, states provenance. A pkpass
-   item opens the pkpass detail surface, which states its signature status in words, not
-   behind a foldout, tap or other disclosure.
+   item opens the pkpass detail surface, which states its signature status in words: on
+   `PassFront`'s badge, or in a host row under the signature status concession below,
+   which once the kernel's words ship may sit in a collapsed Details section.
 
 The *C1 list-level distinction* is conditions 1 to 4, and the rest of this document
 cites it in that sense. It carries almost all of the load. No kernel card or document
@@ -194,10 +195,11 @@ things, a whole pass included. None of it is the host's voice, and it is bounded
 - Posing as verified, or as a known issuer, through issuer text or pass tile artwork is
   bounded by conditions 1 and 5. The host draws no verified mark at list scale for
   artwork to copy, a signed pass and an unsigned one render the same item, and the
-  pkpass detail surface states signature status in host words that issuer text and
-  artwork cannot suppress, restyle or fold away. The list does not tell an unsigned
-  pass in a known brand's logo and colour from the signed original; only the detail
-  surface does.
+  pkpass detail surface states signature status in words, where issuer text and
+  artwork cannot suppress, restyle or move them. The list does not tell an
+  unsigned pass in a known brand's logo and colour from the signed original; only the
+  detail surface does, and only once Details is opened where the host folds the status
+  there (signature status concession below).
 - Posing as a pass, or as verified, through a document tile (a screenshot of a pass,
   this app's own included, or a page drawn like a ticket) is bounded by conditions 2,
   3 and 5. The item carries its class label and no pass mark, and it opens a document
@@ -306,9 +308,10 @@ colour is exclusive to a signed pass.
    surface the only status-keyed colour is the `PassFront` pill's, which renders on a
    pkpass alone and comes from the status (ADR 0003 D2), never from an item colour. It
    stays on the pill.
-2. **Signature status is stated in words, on the detail surface only.** "Verified -
-   signed by issuer" / "Unverified - unsigned by issuer" / "User provided pass, issuer
-   cannot be verified". Text, not chrome, so a colour choice cannot imitate it.
+2. **Signature status is stated in words, off the list.** On `PassFront`'s badge, on an
+   import confirm, or in the host's row on the detail surface (signature status
+   concession below), which may sit folded once the kernel's words ship. Text, not chrome,
+   so a colour choice cannot imitate it, and no colour stands in for it while folded.
 3. **No item colour attests a provenance.** A class colour is a default the user can
    override, so a recoloured PDF is a preference, not a spoof. An issuer colour may
    suggest an issuer, but any pass file can declare it, so an unsigned pass can wear the
@@ -403,6 +406,179 @@ and amends this document. The kernel cannot verify any of this at runtime, so th
 obligation is the consumer's, pinned consumer-side by a test that the details section
 renders a "Pass type" row and by one that no such direct entry exists. Dropping the
 row or the C1 list-level distinction amends this document.
+
+### C1 / C2 concession: a pkpass's signature status in the host's Details section
+
+A pkpass detail surface states the pass's signature status in words (condition 5 of the
+consumer list concession). `PassFront`'s badge states it on the face. A detail surface
+that shows no badge, because the host turns it off (ADR 0003 D5's bounded opt-in) or
+draws a face of its own, states it in a "Signature" row of its own. Where the surface
+draws `PassFront` with the badge off, and once the kernel's words ship, the row may sit
+in the host's Details section, collapsed. What that gains is a face with no kernel pill
+over the issuer's design. The row's words are the kernel's, one string per status:
+
+| `SignatureStatus`     | Words                                   |
+|-----------------------|-----------------------------------------|
+| `AppleVerified`       | "Verified, Apple-issued certificate"    |
+| `SelfSigned`          | "Unverified, self-signed"               |
+| `CertChainIncomplete` | "Unverified, certificate not confirmed" |
+| `Unsigned`            | "Unverified, no signature"              |
+
+Each leads with whether the signature chains to a bundled Apple root, which sets
+`AppleVerified` apart, then says why the other three fall short; a self-signed or
+unconfirmed pass's signature is itself valid. None names who signed: `AppleVerified`
+means a certificate that chains to a bundled Apple root signed the pass, not that the
+organisation the pass names did (`SECURITY.md`, Known residuals), so the row never
+reads "signed by issuer". The badge and `PassImportConfirm`'s caption keep their own
+words on their own surfaces.
+
+The kernel will publish these words through a public function or composable that takes
+the status and the locale. It owns every translation, falls back to the words above for
+a locale it does not cover, and keeps the four distinct in each. Once it ships, the host
+draws what it returns and never maps a status to words of its own. Until then, a host
+states each status in view, never folded, in the interim words: distinct words of its
+own in which `AppleVerified` alone reads as verified, each other status says it is not,
+and none says who signed, held to bounds (a) to (e) below with its words in place of the
+kernel's.
+
+**What the placement gives up.** With the badge off and Details collapsed, a user who
+never opens Details meets no signature status on the detail surface, and the list
+carries none either (condition 1). The control that opens Details may sit a scroll below
+the face. The face is issuer content and, once `PassFront` draws pass images (ADR 0003,
+face amendment), carries the issuer's full artwork. An unsigned pass can then depict a
+seal, a pill reading "Verified" or verified wording at detail scale while its status
+sits folded away: nothing in view tells it from a signed original. Supplied text can
+print the row's exact words in host type as well: inside Details, in rows whose label
+the pass supplies and in rows the host labels but the pass fills, such as the
+organisation's name; and in view, in ADR 0007's Name row, whose user label a wallet
+file's sender can set, framed there as the user's own name, in any other host row the
+pass fills, and on a face the host draws itself. A pass added through a confirm that
+shows no face, singly or in bulk (a bundle, or a wallet file whose content is a
+sender's), or with no confirm at all, need never show its status in view. A replacement
+is quieter still: an import can replace a stored pass and its status (`SECURITY.md`,
+Known residuals), and the replaced item keeps its place in the list and its user label,
+so an unsigned file that copies an `AppleVerified` pass's face changes nothing in view,
+and a user who checked the original once has no reason to look again. Bound (g) below
+tells the user, but after the save, when the original, its archive and its images are
+already gone, and not at all for a replacement at the same status, such as one
+`AppleVerified` file over another (`AppleVerified` carries no identity).
+
+**Why it is bounded.**
+
+- Once the words are the kernel's, bound (b) below keeps a host from softening a status,
+  merging two or adding one. The status they state is the one the host stored for the
+  pass, a host obligation (`passes-ui/TRUST_CLAIMS.md` section 1).
+- Held to (c), nothing else on the surface varies with the status. `PassFront` draws one
+  pass file's face the same at every status (ADR 0003, face amendment), so with Details
+  closed a signed pass and an unsigned copy of it show and speak the same surface, and
+  no host verified mark exists there for artwork to copy.
+- The row is the host's. It sits in host chrome, and `PassFront` clips every issuer
+  pixel to its own shape, so issuer text and artwork cannot suppress, restyle, cover or
+  move the row. Supplied text can print its words lower in Details; held to (e) and (f),
+  none of it sits above the row within Details, and rows whose label the pass supplies
+  sit apart under a host heading.
+- It is in one labelled place: the same row in the same section on every pkpass detail
+  surface, reached by scrolling the surface and one tap. A user who has looked once
+  knows where to look. The bounds keep the row's words and place true once Details is
+  opened; they do nothing for a user who never opens it.
+
+Opening Details, or adding a note in view, for some statuses only was weighed and left
+out: the surface would then carry a status without words, by its layout, and words are
+the one signal this document grants a status. A host that wants the status in view
+shows the row in view at every status.
+
+**Accepted residual risk.** A user who never opens Details meets no status on the detail
+surface. They can take an unsigned pass's depicted seal, verified wording in its text,
+or a sender's user label in the Name row for the app's statement, and a TalkBack user
+hears that text and no status. With the status folded, nothing in view tells a
+counterfeit from the original on the detail surface, and a replacement at another status
+is told only once the original is gone. This is user deception, accepted on its own
+terms. The signature status is shown for display and gates nothing: unsigned passes
+import and draw the same face by design (`SECURITY.md`). A link, phone number or email
+the user taps in the pass opens only through a confirmation sheet that shows the target
+verbatim (the host's control, `passes-ui/TRUST_CLAIMS.md` sections 2 to 4); nothing
+bounds what its code, fields or printed instructions lead a user to do. The row's place
+and words are fixed, so a user who checks finds the status.
+
+**Bound of this row.** The concession covers the detail surface of a stored pass. On
+such a surface that shows no `PassFront` badge, the host holds (a) to (e), whether the
+row shows in view or folded:
+
+(a) it renders the row on every such surface, in view or inside a labelled Details
+    section that sits in the same place on each and opens from a control reached by at
+    most scrolling the surface, never from a sheet, menu or other screen;
+(b) it draws the words the kernel returns for the pass's stored status whole, as one
+    string, not truncated, reworded, joined to other text or replaced by a glyph, beside
+    no tick, shield, seal or other mark of approval, and spoken as one node that only
+    the row's label shares;
+(c) it keys nothing else to the status: whether a badge shows, which surface shows the
+    pass, whether Details starts open, the row's style, icon and position, and every
+    content description, state description and announcement apart from the row's words
+    are the same at every status, and only the user opens or closes Details;
+(d) nothing it writes itself in its chrome outside the row reads as verified, at any
+    status: no tick, shield, seal, chip or word of approval, and it draws no pass image
+    on the surface outside the face. Supplied text it shows is the residual above, and
+    the notice in (g) is not part of the detail surface;
+(e) every row outside the face whose label the pass supplies (its fields and back
+    fields) sits apart under a host heading, in Details or in view, and never above the
+    row.
+
+It folds the row into Details only where the surface draws `PassFront` with the badge
+off and the kernel's words have shipped, and then it also holds (f) and (g):
+
+(f) within Details, the row comes first, or straight after a "Pass type" row where the
+    host shows one, ahead of every row that carries text the pass or a user supplied;
+(g) when a save replaces a stored pass at another status, on every path that saves a
+    pass (a single file, a bundle and a wallet-file restore included), it says so in
+    words without interaction, in a notice that stays until the user dismisses it, one
+    listing for a bundle or a restore. The notice names the pass by the name the host
+    showed for the original, resolved through its `pass.strings` before the save deletes
+    them, and its user label, both bidi-isolated; it gives both statuses in the kernel's
+    words, drawn as (b) requires, outside any sentence that holds supplied text. The id
+    the save returns decides whether the notice shows: the save returns the id of the
+    stored pass it replaced, so the host reads the stored passes just before each save,
+    with no other save between, finds the returned id among them and takes the earlier
+    status from there (ids are never reused). A host may also warn before the save from
+    a match of its own, but that warning never stands in for the notice. Once the kernel
+    reports a replacement before the save writes, the notice comes first and the save
+    waits for the user's confirmation.
+
+An import surface, a confirm that shows the face of a pass about to be saved, is not
+covered. One that shows no badge states the status in words on the same screen, without
+interaction, under ADR 0003 D5: the words in the table above once the kernel ships them,
+and until then the interim words. A host never routes a pass, by its status, to a save
+path that does not state the status in words without interaction.
+
+Dropping a bound amends this document. The kernel cannot see the host's chrome, so the
+host is expected to pin the bounds with its own tests:
+
+- for each `SignatureStatus`, the row shows its words, whole, as one spoken node, with
+  no mark of approval in or beside it;
+- until the kernel's words ship, the row shows in view at every status, in four distinct
+  strings, only `AppleVerified`'s reading as verified, each other's saying it is not,
+  and none naming a signer;
+- a detail surface that draws a face of its own shows the row in view at every status;
+- every pkpass detail surface renders the row in the same place, for every pass style,
+  current, expired and voided, and a folded row's control sits on the surface;
+- one pass file renders the same initial surface and the same semantics at every status,
+  apart from the row's words where it shows in view, and nothing but the user's action
+  opens or closes Details;
+- with Details open, one pass file at any two statuses differs only in the row's words;
+- a pass whose field labels, field values, description and organisation name, and a user
+  label, carry each of the four strings leaves the host's row where (e) and (f) put it,
+  with the pass's own rows under the host heading wherever they show and never above the
+  row, at every status;
+- each path that saves a pass, a restore included, shows a replacement at another status
+  without interaction, in a notice kept until dismissed, one listing per bundle or
+  restore, naming the pass by the original's shown name and user label, bidi-isolated,
+  with both statuses in the kernel's words outside any sentence holding supplied text,
+  decided by the id the save returns against stored passes read just before it;
+- nothing the host writes in its chrome on the surface outside the row carries a
+  verified mark or verified wording, and no pass image draws there outside the face;
+- an import surface that shows no badge states the status in words without interaction:
+  the kernel's once they ship, the interim words until then;
+- for each status, an import reaches the same save path, or one that states the status
+  in words without interaction.
 
 **C3. Input hygiene at the create boundary.** `passes-core` validates
 `ScannableCardCreateInput` for per-format length caps (Code128 ~80 chars, EAN-13 / UPC-A
@@ -524,8 +700,11 @@ tagged `Unsigned`.
 The kernel draws no list and no provenance caption. At list scale the distinction is
 the consumer list concession, where pass tiles admit issuer artwork and colour and
 document tiles a document's stored thumbnail; on the
-detail surface it is the host's "Pass type" row, which may sit collapsed. The load
-sits almost entirely on C1's list-level distinction, which is accepted deliberately.
+detail surface it is the host's "Pass type" row, which may sit collapsed. A pkpass's
+signature status may sit collapsed there too once the kernel's words ship (signature
+status concession), so a phishing pass's `Unsigned` can sit folded on the surface.
+Between classes, the load sits almost entirely on C1's list-level distinction, which is
+accepted deliberately.
 
 **Status.** Mitigated structurally in the data model, and by the consumer on its
 surfaces. The C1 list-level distinction carries the load: a class
@@ -860,7 +1039,7 @@ v2"; each is deliberately absent because it re-opens a threat row above.
 | Control | Pinned by |
 |---------|-----------|
 | C1      | `ScannableCardSurfaceTest.scannableCardDoesNotShareSupertypeWithPass`; storage `PublicApiSurfaceTest` `SCANNABLE_CARDS` assertion (separate table). Consumer list concession: expected consumer-side tests, listed at the end of that concession |
-| C2      | Consumer-side: a test that the details section renders a "Pass type" row, a test that no deep link, shortcut, widget or exported intent opens a detail or scan surface directly, and the list tests of the consumer list concession. Kernel: `scannableCardScreenHasExactlyFourUserVisibleParameters` (the surface's parameter shape). Colour row: `ScannableCardTrustSurfaceTest.faceTintDoesNotSuppressLabelOrPayload` (and its dark-tint twin), `codePanelIsLiterallyWhiteNotAThemeTokenOrTheFaceTint`, `inkOnClearsWcagAaAgainstEveryTintIncludingTheWorstCase`, `DocumentFaceTintTest.faceTintLeavesThePageRenderRequestUnchanged`; the shared tint gate by `passes-ui-core`'s `FaceTintTest` |
+| C2      | Consumer-side: a test that the details section renders a "Pass type" row, a test that no deep link, shortcut, widget or exported intent opens a detail or scan surface directly, the list tests of the consumer list concession, and the signature row tests of the signature status concession. Kernel: `scannableCardScreenHasExactlyFourUserVisibleParameters` (the surface's parameter shape). Colour row: `ScannableCardTrustSurfaceTest.faceTintDoesNotSuppressLabelOrPayload` (and its dark-tint twin), `codePanelIsLiterallyWhiteNotAThemeTokenOrTheFaceTint`, `inkOnClearsWcagAaAgainstEveryTintIncludingTheWorstCase`, `DocumentFaceTintTest.faceTintLeavesThePageRenderRequestUnchanged`; the shared tint gate by `passes-ui-core`'s `FaceTintTest` |
 | C3      | Length-cap, charset and Cf/Cc rejection unit tests; `theTwoDimensionalFormatsEncodeAtTheirValidatorCap`, `theTwoDimensionalFormatsRoundTripAtTheirValidatorCap`, `BarcodeEncoderRoundTripTest.nonAsciiPayloadsSurviveOnTheCharsetPinnedFormats`, `BarcodeEncoderCharsetTest`; `noFormatIsDecodeOnly` and `isCreatableAgreesWithWhatTheValidatorAccepts`; byte-capable charset rules in `ScannableFormatConstraintsTest` |
 | C4      | `QrPayloadClassifierTest`, `BarcodeCreateConfirmSheetTest`; consumer-side (expected), tests that a card code `requiresCreateConfirmation` flags is not saved unconfirmed on restore or on a format change, and that a composite's code from the user's own import is shown before it is saved, with the C4 sheet for a flagged one |
 | C5      | Encoder integration test; decode confinement by the isolated-decode tests (`BarcodeDecodeServiceInstrumentedTest`, `YPlaneFrameDecodeTest`); the stored list thumbnail by `ImageThumbnailInstrumentedTest` (fits the 600 x 800 box), `PdfImporterTest` (page 0 requested at 600 x 800) and `BoundedImageDecodeInstrumentedTest.aStoredDocumentThumbnailDecodesAtTileBounds` (PNGs encoded as the importers encode them decode at tile bounds); and, consumer-side, an instrumented composite-import test (no host-process decode of source bytes) and a guard test that no CameraX `ImageCapture` appears in the consumer's `src/main` |
@@ -871,5 +1050,6 @@ v2"; each is deliberately absent because it re-opens a threat row above.
 - The consumer-side form, picker and intent surface.
 - The wallet's payment / HCE surface, unchanged by this feature.
 - The PKPASS / PDF artifact classes, documented in `SECURITY.md` and
-  `docs/PDF_THREAT_MODEL.md`.
+  `docs/PDF_THREAT_MODEL.md`, apart from the concessions under C2 on how a pkpass
+  shares a consumer's list and where its detail surface states its signature status.
 - Encoder performance tuning, which is not a security control.
