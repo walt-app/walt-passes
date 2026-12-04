@@ -24,7 +24,7 @@ expressed as a `PassesSemantics` data class and threaded through composition via
 a single `LocalPassesSemantics` provided at `PassesTheme(...)` scope:
 
 - `signatureBadge`: per-`SignatureStatusKind` foreground / background pair for
-  the trust badge that sits on every rendered pass.
+  the trust badge `PassFront` draws unless the host turns it off (D5).
 - `expiredBadge`: pill foreground / background and scrim alpha for the
   non-suppressible expired / voided overlay.
 - `securitySheet`: emphasis, body, confirm, cancel slots for the URL / phone /
@@ -85,9 +85,9 @@ deliberately omit the parameters that would let a caller suppress them:
 
 #### Bounded opt-ins for cross-chrome disclosure
 
-Two cases admit a single opt-in boolean each: the host has already disclosed the same signal in its own chrome and the kernel chrome would double-label the user. Both are explicit, non-default, and pinned in `ComposableSurfaceLockTest` so they cannot grow without review:
+Two cases admit a single opt-in boolean each: the host discloses the same signal in its own chrome and the kernel chrome would double-label the user. Both are explicit, non-default, and pinned in `ComposableSurfaceLockTest` so they cannot grow without review:
 
-- `PassFront.showSignatureBadge: Boolean = true`. `false` suppresses the pill but not the `onPassRendered(type, band)` telemetry; the band is still derived and recorded. For surfaces where a sibling host chip already shows the band. A host that opts out without rendering an equivalent disclosure breaches the contract; review at the call site.
+- `PassFront.showSignatureBadge: Boolean = true`. `false` suppresses the pill but not the `onPassRendered(type, band)` telemetry; the band is still derived and recorded. For a surface whose host states the band itself, in words on the same screen: pass artwork can depict a chip or mark, so neither alone discloses it. The words are the kernel's once it publishes them, never a host mapping of the status. On a stored pass's detail surface they may sit in a collapsed Details section under the bounds of `SCANNABLE_CARD_THREAT_MODEL.md`'s signature status concession; on any other surface they show without interaction. A host never sets the boolean by signature status. A host that opts out without that statement breaches the contract; review at the call site.
 - `PassFront.showExpiredOverlay: Boolean = true`. `false` suppresses the scrim composition only; the underlying `Pass.expirationDate` / `voided` data is unchanged, the `ExpiredOverlay` composable stays non-suppressible if a host calls it directly, and no API *displays* an arbitrary expiry state. For surfaces where a sibling host eyebrow and pill already present the same status.
 
 `B3UrlConfirmSheet`, `PhoneConfirmSheet` and `EmailConfirmSheet` take `emphasisStyle: B3EmphasisStyle = Container`, a pure layout switch, not a suppression. `Container` and `DomainHero` both render the verbatim target on-screen, fire the same telemetry on the same gestures and block dispatch on an explicit confirm tap. The split exists so the verbatim target does not visually equate with the issuer Verified band on hosts that surface both.
@@ -197,7 +197,7 @@ Trade-offs. Image bytes and decoded pixels stay in memory while cached, also aft
 
 ## Amendment to D1, D2, D4 and D5: `PassFront` draws the issuer's face
 
-`PassFront` has drawn a pass's colours and text with no images, one layout shared by coupon, store card and generic, and a black scrim over an expired or voided pass. A host detail screen that shows a pass as its issuer laid it out needs the images, a layout per style, the code on a white panel and an expired state that leaves the face readable. This amendment sets the policy ahead of the code. Each part lands with its own change, and until it does, `TRUST_CLAIMS.md`, `COMPOSABLE_SIGNATURES.md` and `SECURITY.md` describe what ships. The change that brings the images also rewrites what those, `BoundedImage`'s documentation and D6's `onImageDecodeRejected` text say about the one path from image bytes to pixels, and adds the badge-off duties under "Residual risk" and "Consequences" below to `SECURITY.md`'s list of the app's controls. For a face that draws images, those duties govern D5's `showSignatureBadge` opt-in until that opt-in's own text is rewritten: a sibling chip discloses the band only when it states it in words.
+`PassFront` has drawn a pass's colours and text with no images, one layout shared by coupon, store card and generic, and a black scrim over an expired or voided pass. A host detail screen that shows a pass as its issuer laid it out needs the images, a layout per style, the code on a white panel and an expired state that leaves the face readable. This amendment sets the policy ahead of the code. Each part lands with its own change, and until it does, `TRUST_CLAIMS.md`, `COMPOSABLE_SIGNATURES.md` and `SECURITY.md` describe what ships. The change that brings the images also rewrites what those, `BoundedImage`'s documentation and D6's `onImageDecodeRejected` text say about the one path from image bytes to pixels. The badge-off duties under "Residual risk" and "Consequences" below are D5's `showSignatureBadge` text and an app-held control in `SECURITY.md`.
 
 Out of scope: `attributedValue` markup (a field value stays plain text, and its links go through `FieldLinkScanner` and the confirmation sheets), and any change to the source ceiling or the decoder.
 
@@ -237,7 +237,7 @@ Each has a slot of its own that no image shares, and no issuer text displaces or
 Residual risk.
 
 - Issuer artwork can depict any of the four elsewhere on the face: a logo beside the real badge can show a second pill reading "Verified", a strip a stamp reading "valid", a thumbnail a code. Issuer text can do the same in words, `altText` inside the white panel included. What bounds it is position, as on a pass tile (`SCANNABLE_CARD_THREAT_MODEL.md`, consumer list concession): the real ones sit where the kernel puts them, and the pkpass detail surface states the signature status in words.
-- When the host turns the badge off (D5's bounded opt-in), nothing on the face contradicts artwork that copies it, or copies a host chip. The bound is then the host's own statement of the band outside the face, on the same screen, and only words make one: artwork can depict a chip.
+- When the host turns the badge off (D5's bounded opt-in), nothing on the face contradicts artwork that copies it, or copies a host chip. The bound is then the host's statement of the band in words outside the face, on the same screen; artwork can depict a chip, so only words make one. On a stored pass's detail surface the statement may sit in a collapsed Details section (`SCANNABLE_CARD_THREAT_MODEL.md`, signature status concession), and until the user opens it nothing on the screen contradicts the artwork.
 - The name line is in the issuer's colours, so an issuer can make its own name hard to read. That gains it nothing: `organizationName` is whatever the pass file says (`SECURITY.md`, Known residuals), and an issuer that wants to mislead can write a misleading name in plain sight.
 
 ### The signed name on the face (ADR 0007)
@@ -275,7 +275,7 @@ The host's display face has limited glyph coverage, and `MaterialTheme.typograph
 
 ### Consequences
 
-- `PassImportConfirm` draws `PassFront`, so once the images land it shows a file's artwork before the user accepts it, an unsigned file's included, and that artwork can depict a verified affordance. On `PassImportConfirm` the caption in words bounds it. A host import surface that draws `PassFront` with the badge off must state the band in words on the same screen (residual risk above), and passes no list cache, so a declined file's bytes and pixels are not kept.
+- `PassImportConfirm` draws `PassFront`, so once the images land it shows a file's artwork before the user accepts it, an unsigned file's included, and that artwork can depict a verified affordance. On `PassImportConfirm` the caption in words bounds it. A host import surface that draws `PassFront` with the badge off must state the band in words on the same screen, visible without interaction (residual risk above; the Details fold is for a stored pass's detail surface only), and passes no list cache, so a declined file's bytes and pixels are not kept.
 - What runs before acceptance that did not is the decode above, with the platform's zlib inflating the image data and any kept colour profile, as it already inflates every archive entry at import (`SECURITY.md`, Known residuals).
 - A face draws at most three images, one of them the background at small bounds, and a refused logo adds the icon's decode. At most two decode at once.
 
@@ -290,3 +290,9 @@ Tests each part brings:
 - the wash's pixels, and its label for expired, voided and an expiry equal to now, with only `showExpiredOverlay` removing them; `ExpiredBadgeStyle` refusing a wash pair under 4.5:1;
 - the display face for covered, uncovered, mixed and right-to-left strings, and never on the name line, the badge, the expired label or `altText`;
 - `ComposableSurfaceLockTest` at ten for `PassFront`, and a lock on `PassesTheme`'s parameters.
+
+## Amendment to D5: a host's statement of the band may sit in its Details section
+
+D5's `showSignatureBadge` opt-in first asked for "an equivalent disclosure" from "a sibling host chip". Once the face draws images, artwork can depict any chip, so only words disclose the band, and a host's own mapping of the status to words could soften or merge bands with nothing in the kernel to stop it. The opt-in now asks for the band in words, the kernel's once it publishes them, and allows one placement that was refused before: on a stored pass's detail surface, a "Signature" row in the host's Details section, which may sit collapsed. The words, what the placement gives up, the host's bounds and its tests are in `SCANNABLE_CARD_THREAT_MODEL.md`, signature status concession; no host folds the status before the kernel's words ship.
+
+What this gives up. With the badge off and Details closed, the detail surface states no status, and an unsigned pass's artwork can depict a verified one's with nothing on the screen to contradict it until Details is opened. It is bounded by the row's fixed place, the kernel's words and a surface that varies with nothing else; import surfaces keep the band in view.

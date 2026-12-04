@@ -8,8 +8,8 @@ the host must do.
 
 ## 1. Signature trust badge
 
-**What the user sees.** A small pill on every rendered `PassFront`, color-coded by
-`SignatureStatus`:
+**What the user sees.** A small pill on `PassFront`, color-coded by `SignatureStatus`,
+unless the host turns it off and states the status itself (below):
 
 | Status                  | Pill copy           | Meaning                                                                                  |
 |-------------------------|---------------------|------------------------------------------------------------------------------------------|
@@ -24,11 +24,15 @@ the host must do.
 enforce.
 
 `PassFront.showSignatureBadge` (default `true`) is a presentation opt-out for a host
-that has already disclosed the band in its own chrome (e.g. walt-android's
-import-confirm `TrustChip`), so the user is not shown two different "verified"
-affordances. The band itself remains non-suppressible: `onPassRendered(type, band)`
-fires regardless of the boolean, and the band is derived from the status the host passes.
-A host that opts out without disclosing the band elsewhere breaks the contract.
+that states the band itself, so the user is not shown it twice. The band itself remains
+non-suppressible: `onPassRendered(type, band)` fires regardless of the boolean, and the
+band is derived from the status the host passes. The host states it in words on the
+same screen, since pass artwork can depict a chip or mark: the kernel's words once the
+kernel publishes them, never the host's own mapping of the status. On a stored pass's
+detail surface the words may sit in a collapsed Details section, under the bounds of
+`docs/SCANNABLE_CARD_THREAT_MODEL.md`'s signature status concession, which also lists
+them; on any other surface they show without interaction. A host never sets the
+boolean by status. A host that opts out without stating the band breaks the contract.
 `ComposableSurfaceLockTest.passFrontHasExactlyNineUserVisibleParameters` forces a
 reviewer conversation if anyone adds a further suppression parameter.
 
@@ -39,6 +43,8 @@ reviewer conversation if anyone adds a further suppression parameter.
   `PassesSemantics.signatureBadge.<bandBackground>`, and none can pin that a caller
   displays the stored `SignatureStatus` while `PassFront` takes the status as a
   parameter.
+- None can pin that a host which turns the badge off states the band; the host's
+  expected tests are listed in the signature status concession.
 
 ## 2. URL confirmation (B3 sheet family)
 
