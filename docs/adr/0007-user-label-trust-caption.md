@@ -74,3 +74,12 @@ Enforcement: `PublicApiSurfaceTest` in `passes-ui` asserts `PassIdentityBlock` e
 ## Open questions
 
 - Whether `description` should drive a TalkBack `contentDescription` on `PassIdentityBlock`; the trust rule does not depend on it.
+
+## Amendment to D6: a host's own name row beside `PassFront`
+
+D6 has pkpass chrome render `userLabel` only through `PassIdentityBlock`. A pkpass detail surface may instead show the label in a row of its own when both of these hold:
+
+- `PassFront` is on the same surface: one screen on which each is reached by at most scrolling it, neither behind a tap, foldout, sheet or navigation. The face always carries the signed `organizationName` on a line of its own (ADR 0003, face amendment). The host passes it `userLabel = null`, so the label shows once.
+- Wherever the surface shows the label, it is host chrome in host typography and colours, labelled in host words as the user's own name for the pass (a "Name" row, for example), so it does not read as the issuer's.
+
+D5 then holds for the surface as a whole: the signed name is on it, in the face. Every other place a label shows, a list item included, still goes through `PassIdentityBlock`. The host's test: on a pkpass detail surface with a label set, the face shows the signed `organizationName`, and the label shows only in host rows that name it as the user's.

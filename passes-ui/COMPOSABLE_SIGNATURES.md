@@ -52,12 +52,13 @@ fails fast.
 /**
  * Renders the front of a pass. Layout switches on `pass.type`:
  *
- * - BoardingPass: header / primary "from / to" prominence / secondary / auxiliary, plus
- *   the barcode at the bottom.
- * - EventTicket: header / primary / secondary, with the strip image (if any) above
- *   primary fields.
+ * - BoardingPass: header / primary "from / to" prominence / secondary / auxiliary.
+ * - EventTicket: header / primary / secondary.
  * - Coupon, StoreCard, Generic: header / primary / secondary / auxiliary with no
  *   special prominence.
+ *
+ * Every style ends in the barcode, when the pass has one. No style draws pass images
+ * yet; ADR 0003's face amendment sets how the face will draw them.
  *
  * The pass's own [Pass.colors] override the host's MaterialTheme.colorScheme for the
  * pass surface only; chrome around the pass (the bottom sheet, the wallet list

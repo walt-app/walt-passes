@@ -189,13 +189,15 @@ code review.
 ## 6. Bounded image rendering
 
 **What the user sees.** Pass images (logo, icon, strip, background, thumbnail,
-footer, plus their @2x and @3x variants) are decoded and displayed at the size the
-layout calls for. An image larger than the caller's bounds is scaled down to fit. An
-image the decoder refuses draws nothing. In a list that keeps a cache, an image
-already decoded draws at once when its row comes back into view. A document's row in
-the list shows its stored thumbnail the same way (`SCANNABLE_CARD_THREAT_MODEL.md`,
-consumer list concession, condition 4); everything below holds for it as for a pass
-image. A refusal reaches `onImageDecodeRejected` as a pass image's does.
+footer, plus their @2x and @3x variants) are decoded at the bounds the caller of
+`BoundedImage` passes and drawn there. No kernel surface draws them yet: `PassFront`
+shows none (ADR 0003, face amendment). An image larger than the caller's bounds is
+scaled down to fit. An image the decoder refuses draws nothing. In a list that keeps
+a cache, an image already decoded draws at once when its row comes back into view. A
+document's row in the list shows its stored thumbnail the same way
+(`SCANNABLE_CARD_THREAT_MODEL.md`, consumer list concession, condition 4); everything
+below holds for it as for a pass image. A refusal reaches `onImageDecodeRejected` as a
+pass image's does.
 
 **Trust claim.** Four limits apply to every pass image, whatever configuration its
 bytes were imported or stored under. No parameter loosens the first three.
@@ -379,7 +381,7 @@ corruption. What a decode costs was measured only for the cases named here:
   non-positive dimensions at construction. It pins `PassImageCache` to a budget-only
   constructor and `clear()` with no companion methods, its 32 MiB default, and its
   refusal of a non-positive budget. `ComposableSurfaceLockTest` pins `BoundedImage` to
-  seven parameters and one declared overload.
+  six parameters and one declared overload.
 
 ## Out of scope for `passes-ui`
 
