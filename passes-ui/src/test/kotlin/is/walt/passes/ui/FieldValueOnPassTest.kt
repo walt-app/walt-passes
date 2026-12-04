@@ -18,7 +18,6 @@ import `is`.walt.passes.core.PassFields
 import `is`.walt.passes.core.PassLocale
 import `is`.walt.passes.core.PassType
 import `is`.walt.passes.core.SignatureStatus
-import `is`.walt.passes.ui.internal.FieldValueContext
 import `is`.walt.passes.ui.theme.ArgbColor
 import `is`.walt.passes.ui.theme.ExpiredBadgeStyle
 import `is`.walt.passes.ui.theme.PassesSemantics
@@ -94,21 +93,27 @@ class FieldValueOnPassTest {
             value = "2026-12-05T12:00:00+01:00",
             valueStyle = FieldValueStyle(dateStyle = DateStyle.Short),
         )
-        val context = FieldValueContext(PassLocale("sv-SE"), "Europe/Stockholm", NOW)
-        val formatted = backFieldText(shortDate, LocalizedStrings.Empty, context, SOURCE)
+        fun scanned(field: PassField) = FieldLinkScanner.scanFieldValue(
+            field,
+            LocalizedStrings.Empty,
+            PassLocale("sv-SE"),
+            "Europe/Stockholm",
+            NOW,
+            SOURCE,
+        )
+        val formatted = scanned(shortDate)
         assertThat(formatted.text).isEqualTo("2026-12-05")
         assertThat(formatted.links).isEmpty()
         // The same text as the issuer's own string is linked, so the check above is not vacuous.
-        val unstyled = backFieldText(PassField("raw", "Raw", "2026-12-05"), LocalizedStrings.Empty, context, SOURCE)
+        val unstyled = scanned(PassField("raw", "Raw", "2026-12-05"))
         assertThat(unstyled.links.map { it.intent }).containsExactly(PhoneIntent("2026-12-05", SOURCE))
     }
 
     @Test
-    fun aBackValueIsTheTextAHostIsGiven() {
-        val context = FieldValueContext(GERMAN, "Europe/Berlin", NOW)
+    fun aScannedValueIsTheTextFormatFieldValueGives() {
+        val strings = LocalizedStrings(mapOf("#KEY#" to "Schlüssel"))
         for (field in listOf(departs, fare, PassField("plain", null, "#KEY#"))) {
-            val strings = LocalizedStrings(mapOf("#KEY#" to "Schlüssel"))
-            assertThat(backFieldText(field, strings, context, SOURCE).text)
+            assertThat(FieldLinkScanner.scanFieldValue(field, strings, GERMAN, "Europe/Berlin", NOW, SOURCE).text)
                 .isEqualTo(formatFieldValue(field, strings, GERMAN, "Europe/Berlin", NOW))
         }
     }

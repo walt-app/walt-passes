@@ -15,12 +15,12 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import `is`.walt.passes.core.DateStyle
 import `is`.walt.passes.core.FieldValueStyle
 import `is`.walt.passes.core.NumberStyle
-import `is`.walt.passes.core.PassField
 import `is`.walt.passes.core.PassLocale
 import java.math.BigDecimal
 import java.text.MessageFormat
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
+import java.util.Date
 import java.util.Locale
 
 /**
@@ -51,26 +51,35 @@ private fun formatDate(
     val dated = style.dateStyle != DateStyle.None || style.timeStyle != DateStyle.None
     // An offset is required, as PassKit requires a time zone; a date alone or a naked local time stays raw.
     val parsed = (if (dated) runCatching { OffsetDateTime.parse(value) }.getOrNull() else null) ?: return null
-    val calendar = Calendar.getInstance(displayZone(style.ignoresTimeZone, timeZoneId, parsed.offset), locale)
-    calendar.timeInMillis = parsed.toInstant().toEpochMilli()
+    val zone = displayZone(style.ignoresTimeZone, timeZoneId, parsed.offset)
+    val time = Date(parsed.toInstant().toEpochMilli())
     val relativeDay = if (style.isRelative && style.dateStyle != DateStyle.None) {
-        relativeDayName(calendar, nowEpochMillis, locale)
+        relativeDayName(time, zone, nowEpochMillis, locale)
     } else {
         null
     }
-    val time = calendar.time
     return when {
-        relativeDay == null ->
-            DateFormat.getDateTimeInstance(calendar, style.dateStyle.icu, style.timeStyle.icu, locale).format(time)
+        relativeDay == null -> dateFormat(locale, style.dateStyle, style.timeStyle, zone).format(time)
         style.timeStyle == DateStyle.None -> relativeDay
         else -> {
-            val timeText = DateFormat.getTimeInstance(calendar, style.timeStyle.icu, locale).format(time)
-            // CLDR's date-time glue, e.g. "{1}, {0}", quoted as a date pattern is: 'at' is literal text.
-            val glue = DateTimePatternGenerator.getInstance(locale).dateTimeFormat
-            MessageFormat(glue, Locale.ROOT).format(arrayOf(timeText, relativeDay))
+            val timeText = dateFormat(locale, DateStyle.None, style.timeStyle, zone).format(time)
+            cached(FormatterKey.Glue(locale)) {
+                // CLDR's date-time glue, e.g. "{1}, {0}", quoted as a date pattern is: 'at' is literal text.
+                MessageFormat(DateTimePatternGenerator.getInstance(locale).dateTimeFormat, Locale.ROOT)
+            }.format(arrayOf(timeText, relativeDay))
         }
     }
 }
+
+private fun dateFormat(
+    locale: ULocale,
+    dateStyle: DateStyle,
+    timeStyle: DateStyle,
+    zone: TimeZone,
+): DateFormat =
+    cached(FormatterKey.DateTime(locale, dateStyle, timeStyle)) {
+        DateFormat.getDateTimeInstance(Calendar.getInstance(locale), dateStyle.icu, timeStyle.icu, locale)
+    }.apply { timeZone = zone }
 
 /** The device's zone, or the value's own offset when the field ignores time zones or the id is unknown. */
 private fun displayZone(
@@ -83,20 +92,26 @@ private fun displayZone(
         ?: TimeZone.getTimeZone(if (offset == ZoneOffset.UTC) "GMT" else "GMT${offset.id}")
 }
 
-/** "Today", "Tomorrow" and the like, counted in [target]'s zone and calendar; null past the locale's words. */
+/** "Today", "Tomorrow" and the like, counted in [zone] and the locale's calendar; null past the locale's words. */
 private fun relativeDayName(
-    target: Calendar,
+    time: Date,
+    zone: TimeZone,
     nowEpochMillis: Long,
     locale: ULocale,
 ): String? {
-    val today = (target.clone() as Calendar).apply { timeInMillis = nowEpochMillis }
-    val direction = RELATIVE_DAYS[target.get(Calendar.JULIAN_DAY) - today.get(Calendar.JULIAN_DAY)] ?: return null
-    val formatter = RelativeDateTimeFormatter.getInstance(
-        locale,
-        null,
-        RelativeDateTimeFormatter.Style.LONG,
-        DisplayContext.CAPITALIZATION_FOR_BEGINNING_OF_SENTENCE,
-    )
+    val calendar = Calendar.getInstance(zone, locale)
+    calendar.time = time
+    val day = calendar.get(Calendar.JULIAN_DAY)
+    calendar.timeInMillis = nowEpochMillis
+    val direction = RELATIVE_DAYS[day - calendar.get(Calendar.JULIAN_DAY)] ?: return null
+    val formatter = cached(FormatterKey.Relative(locale)) {
+        RelativeDateTimeFormatter.getInstance(
+            locale,
+            null,
+            RelativeDateTimeFormatter.Style.LONG,
+            DisplayContext.CAPITALIZATION_FOR_BEGINNING_OF_SENTENCE,
+        )
+    }
     return formatter.format(direction, RelativeDateTimeFormatter.AbsoluteUnit.DAY)?.takeIf { it.isNotEmpty() }
 }
 
@@ -108,29 +123,62 @@ private fun formatNumber(
 ): String? {
     val currencyCode = style.currencyCode
     val numberStyle = style.numberStyle
-    val format: (BigDecimal) -> String = when {
-        currencyCode != null -> {
-            val currency = NumberFormat.getInstance(locale, NumberFormat.CURRENCYSTYLE)
-            currency.currency = Currency.getInstance(currencyCode)
-            currency::format
-        }
-        numberStyle != null -> numberFormat(numberStyle, locale)
-        else -> return null
+    val styled = currencyCode != null || numberStyle != null
+    val number = (if (styled) boundedNumber(value) else null) ?: return null
+    return when {
+        currencyCode != null ->
+            cached(FormatterKey.CurrencyFormat(locale, currencyCode)) {
+                NumberFormat.getInstance(locale, NumberFormat.CURRENCYSTYLE).apply {
+                    currency = Currency.getInstance(currencyCode)
+                }
+            }.format(number)
+        numberStyle == NumberStyle.SpellOut ->
+            // Android does not publish ICU's rule-based format; the spellout argument type is that format.
+            cached(FormatterKey.SpellOut(locale)) { IcuMessageFormat("{0,spellout}", locale) }.format(arrayOf(number))
+        else ->
+            cached(FormatterKey.NumberStyleFormat(locale, numberStyle)) { numberFormat(numberStyle, locale) }
+                .format(number)
     }
-    return boundedNumber(value)?.let(format)
 }
 
 private fun numberFormat(
-    style: NumberStyle,
+    style: NumberStyle?,
     locale: ULocale,
-): (BigDecimal) -> String =
+): NumberFormat =
     when (style) {
-        NumberStyle.Decimal -> NumberFormat.getInstance(locale, NumberFormat.NUMBERSTYLE)::format
-        NumberStyle.Percent -> NumberFormat.getInstance(locale, NumberFormat.PERCENTSTYLE)::format
-        NumberStyle.Scientific -> NumberFormat.getInstance(locale, NumberFormat.SCIENTIFICSTYLE)::format
-        // Android does not publish ICU's rule-based format; the spellout argument type is that format.
-        NumberStyle.SpellOut -> { number -> IcuMessageFormat("{0,spellout}", locale).format(arrayOf(number)) }
+        NumberStyle.Percent -> NumberFormat.getInstance(locale, NumberFormat.PERCENTSTYLE)
+        NumberStyle.Scientific -> NumberFormat.getInstance(locale, NumberFormat.SCIENTIFICSTYLE)
+        else -> NumberFormat.getInstance(locale, NumberFormat.NUMBERSTYLE)
     }
+
+/** ICU formatters take milliseconds to build and are not thread-safe, so each thread keeps its last few. */
+private val FORMATTERS: ThreadLocal<MutableMap<FormatterKey, Any>> =
+    ThreadLocal.withInitial {
+        object : LinkedHashMap<FormatterKey, Any>(MAX_CACHED_FORMATTERS, LOAD_FACTOR, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<FormatterKey, Any>) =
+                size > MAX_CACHED_FORMATTERS
+        }
+    }
+
+@Suppress("UNCHECKED_CAST")
+private fun <T : Any> cached(
+    key: FormatterKey,
+    build: () -> T,
+): T = FORMATTERS.get().getOrPut(key, build) as T
+
+private sealed interface FormatterKey {
+    data class DateTime(val locale: ULocale, val dateStyle: DateStyle, val timeStyle: DateStyle) : FormatterKey
+
+    data class Glue(val locale: ULocale) : FormatterKey
+
+    data class Relative(val locale: ULocale) : FormatterKey
+
+    data class NumberStyleFormat(val locale: ULocale, val style: NumberStyle?) : FormatterKey
+
+    data class SpellOut(val locale: ULocale) : FormatterKey
+
+    data class CurrencyFormat(val locale: ULocale, val code: String) : FormatterKey
+}
 
 /**
  * A JSON number with at most [MAX_NUMBER_DIGITS] digits each side of the point. Twelve characters such as
@@ -166,16 +214,15 @@ private val JSON_NUMBER = Regex("""-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)
 /** Longer than any ISO 8601 date-time or bounded number; a longer value stays raw. */
 internal const val MAX_STYLED_VALUE_CHARS = 64
 private const val MAX_NUMBER_DIGITS = 34
+private const val MAX_CACHED_FORMATTERS = 32
+private const val LOAD_FACTOR = 0.75f
 
 /** What `PassFront` and `PassBack` format field values with: the arguments a host passes to `formatFieldValue`. */
 internal data class FieldValueContext(
     val locale: PassLocale,
     val timeZoneId: String,
     val nowEpochMillis: Long,
-) {
-    fun styled(field: PassField): String? =
-        formatStyledValue(field.value, field.valueStyle, locale, timeZoneId, nowEpochMillis)
-}
+)
 
 /** Provided by `PassFront` and `PassBack`; read by their field rows. */
 internal val LocalFieldValueContext: ProvidableCompositionLocal<FieldValueContext> =

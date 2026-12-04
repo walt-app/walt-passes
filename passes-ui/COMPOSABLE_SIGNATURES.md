@@ -116,8 +116,9 @@ draw it, and a host that lists a pass's fields in its own rows calls it with the
 locale, the device's zone and the current time, so its rows print what the face prints.
 It applies the field's `FieldValueStyle` (date, time, relative date, time zone, number
 and currency keys) on Android's ICU, and otherwise looks the value up in the pass's
-strings. A value it cannot format prints as the file states it; it never throws. On the
-back, a value its style formatted is not scanned for links.
+strings. A value it cannot format is looked up like an unstyled one; it never throws. On
+the back, a value its style formatted is not scanned for links: a host that links values
+takes text and links together from `FieldLinkScanner.scanFieldValue`.
 
 ```kotlin
 public fun formatFieldValue(
@@ -145,10 +146,29 @@ entirely inside [FieldLinkScanner.scan], and `LinkSpan`'s constructor is
 `start` / `endExclusive` are UTF-16 char offsets into the field string passed to
 `scan`, the same units `Regex`, `String.substring`, and `AnnotatedString` use.
 
+`scanFieldValue` is the same for a whole field: the text `formatFieldValue` gives, and
+its links, none when the field's style formatted the value. `PassBack` draws it, and a
+host's own back-field rows call it with the same arguments so they link what the kernel
+links.
+
 ```kotlin
 public object FieldLinkScanner {
     public fun scan(fieldValue: String, source: SourceField): List<LinkSpan>
+
+    public fun scanFieldValue(
+        field: PassField,
+        strings: LocalizedStrings,
+        locale: PassLocale,
+        timeZoneId: String,
+        nowEpochMillis: Long,
+        source: SourceField,
+    ): ScannedFieldValue
 }
+
+public data class ScannedFieldValue internal constructor(
+    public val text: String,
+    public val links: List<LinkSpan>,
+)
 
 public data class LinkSpan internal constructor(
     public val start: Int,

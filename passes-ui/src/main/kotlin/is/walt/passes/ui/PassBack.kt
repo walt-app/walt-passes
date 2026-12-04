@@ -20,7 +20,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.text.ClickableText
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
-import `is`.walt.passes.core.LocalizedStrings
 import `is`.walt.passes.core.Pass
 import `is`.walt.passes.core.PassField
 import `is`.walt.passes.core.PassLocale
@@ -72,8 +71,8 @@ public fun PassBack(
     // front would render "Tixly" while a tap on a back-field URL would surface
     // "#ORGNAME#" in the confirm copy.
     val displayOrganizationName = strings.lookupOrSelf(pass.organizationName)
-    // Read once per pass, so a relative date does not flip mid-composition.
-    val now = remember(pass) { System.currentTimeMillis() }
+    // Read once, so a relative date does not flip as the back recomposes.
+    val now = remember { System.currentTimeMillis() }
     val fieldValues = FieldValueContext(locale, TimeZone.getDefault().id, now)
 
     CompositionLocalProvider(LocalLocalizedStrings provides strings, LocalFieldValueContext provides fieldValues) {
@@ -127,7 +126,16 @@ private fun BackFieldRow(
             fieldLabel = displayLabel,
             organizationName = organizationName,
         )
-        val value = remember(field, strings, fieldValues, source) { backFieldText(field, strings, fieldValues, source) }
+        val value = remember(field, strings, fieldValues, source) {
+            FieldLinkScanner.scanFieldValue(
+                field,
+                strings,
+                fieldValues.locale,
+                fieldValues.timeZoneId,
+                fieldValues.nowEpochMillis,
+                source,
+            )
+        }
         val spans = value.links
         val annotated = remember(value) { buildAnnotatedFieldValue(value.text, spans) }
 
@@ -146,21 +154,6 @@ private fun BackFieldRow(
             },
         )
     }
-}
-
-/** A back field's text, as `formatFieldValue` gives it, and the links in it. */
-internal data class BackFieldText(val text: String, val links: List<LinkSpan>)
-
-/** A value its style formatted is a date or a number, so it is not scanned: `2026-12-05` is no phone number. */
-internal fun backFieldText(
-    field: PassField,
-    strings: LocalizedStrings,
-    fieldValues: FieldValueContext,
-    source: SourceField,
-): BackFieldText {
-    val styled = fieldValues.styled(field)
-    val text = styled ?: strings.lookupOrSelf(field.value)
-    return BackFieldText(text, if (styled != null) emptyList() else FieldLinkScanner.scan(text, source))
 }
 
 private fun buildAnnotatedFieldValue(text: String, spans: List<LinkSpan>): AnnotatedString =

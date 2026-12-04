@@ -18,7 +18,8 @@ import `is`.walt.passes.ui.internal.formatStyledValue
  * - A value no key formats is looked up in [strings], as [lookupOrSelf] does. A formatted value is not.
  *
  * Formatting is Android's ICU, the library behind PassKit's own formatters, so the words follow [locale] and the
- * device's ICU version. Never throws: a value that cannot be formatted prints as the second rule gives it.
+ * device's ICU version. Never throws: a value that cannot be formatted is looked up like an unstyled one. A host that
+ * also links back-field values takes the text from [FieldLinkScanner.scanFieldValue] instead.
  *
  * @param strings the pass's strings for [locale], from `Pass.resolveLocalizedStrings`.
  * @param locale the device locale, as passed to [PassFront].

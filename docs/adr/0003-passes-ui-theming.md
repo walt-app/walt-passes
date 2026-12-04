@@ -219,7 +219,9 @@ When this amendment was written, `Pass` carried no `logoText`, no `transitType`,
 - Number keys apply to a value written as a JSON number, quoted or not, of at most 34 digits each side of the point; `currencyCode` wins over `numberStyle`, so an amount never loses its currency.
 - Anything else, a date alone, a time with no offset, a number past the bound, a value over 64 characters, prints as `pass.strings` gives it. The formatter never throws.
 
-What reaches the screen from a formatted value is ICU's text for a number or an instant the kernel parsed, so no issuer character passes through it. On the back such a value is therefore not scanned for links: a short Swedish date reads `2026-12-05`, which the scanner would otherwise offer to dial. Stated values, ISO dates included, are scanned as before.
+What reaches the screen from a formatted value is ICU's text for a number or an instant the kernel parsed; the only issuer characters in it are a currency code's three ASCII letters. On the back such a value is therefore not scanned for links: a short Swedish date reads `2026-12-05`, which the scanner would otherwise offer to dial. Stated values, ISO dates included, are scanned as before. `FieldLinkScanner.scanFieldValue` returns the text and its links together, so a host that lists back fields in its own rows applies the same rule without deciding it.
+
+ICU formatters take milliseconds to build, so each thread keeps its last 32. Measured under Robolectric on a laptop JVM, one call costs about 0.1 ms for spell-out or currency and 0.2 to 0.3 ms for a date once cached, against 2 ms and 0.7 ms for spell-out and currency uncached. A pass can still hold thousands of styled back fields, and `PassBack` formats every one it composes; that adds to the cost ADR 0001 already notes for a detail view that composes every field.
 
 ### Images
 

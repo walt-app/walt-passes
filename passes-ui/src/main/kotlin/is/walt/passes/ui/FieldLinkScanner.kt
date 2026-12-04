@@ -1,5 +1,11 @@
 package `is`.walt.passes.ui
 
+import `is`.walt.passes.core.LocalizedStrings
+import `is`.walt.passes.core.PassField
+import `is`.walt.passes.core.PassLocale
+import `is`.walt.passes.core.lookupOrSelf
+import `is`.walt.passes.ui.internal.formatStyledValue
+
 /**
  * Detects URLs, phone numbers, and email addresses in pass back-field values. Returns
  * a list of [LinkSpan] entries with their indexes into the original string so the
@@ -82,6 +88,25 @@ public object FieldLinkScanner {
     // The only whitespace admitted is U+0020, U+00A0, U+2007, U+2009 and U+202F.
     private val phoneRegex =
         Regex("""(?<!\p{Nd})(\+?[0-9][0-9 \u00A0\u2007\u2009\u202F\-()]{6,}[0-9])(?!\p{Nd})""")
+
+    /**
+     * [field]'s value as [formatFieldValue] prints it, and the links in that text. A value its style formatted is
+     * a date or a number ICU printed, so it holds none: a short Swedish date, `2026-12-05`, is no phone number.
+     * [PassBack] draws this; a host that lists back fields in its own rows calls it with the same arguments.
+     */
+    @Suppress("LongParameterList")
+    public fun scanFieldValue(
+        field: PassField,
+        strings: LocalizedStrings,
+        locale: PassLocale,
+        timeZoneId: String,
+        nowEpochMillis: Long,
+        source: SourceField,
+    ): ScannedFieldValue {
+        val formatted = formatStyledValue(field.value, field.valueStyle, locale, timeZoneId, nowEpochMillis)
+        val text = formatted ?: strings.lookupOrSelf(field.value)
+        return ScannedFieldValue(text, if (formatted != null) emptyList() else scan(text, source))
+    }
 
     public fun scan(fieldValue: String, source: SourceField): List<LinkSpan> {
         if (containsFieldHazard(fieldValue)) return emptyList()
@@ -289,6 +314,12 @@ public object FieldLinkScanner {
  * [FieldLinkScanner.scan], which guarantees the intent target survived the
  * scanner's validation rules.
  */
+/** A field value's text and the links in it, from [FieldLinkScanner.scanFieldValue]; link offsets index [text]. */
+public data class ScannedFieldValue internal constructor(
+    public val text: String,
+    public val links: List<LinkSpan>,
+)
+
 public data class LinkSpan internal constructor(
     public val start: Int,
     public val endExclusive: Int,
