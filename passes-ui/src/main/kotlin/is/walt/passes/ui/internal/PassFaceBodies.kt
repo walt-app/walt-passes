@@ -98,12 +98,25 @@ private fun BoardingRoute(fields: List<PassField>, transit: TransitType, colors:
         content = {
             // Keyed: a text node whose own text has not changed keeps the size it was laid out at.
             key(oneSize) {
-                PassFieldCell(origin, colors, type.style, TextAlign.Start, valueAutoSize = oneSize, value = originValue)
+                PassFieldCell(
+                    field = origin,
+                    colors = colors,
+                    valueStyle = type.style,
+                    align = TextAlign.Start,
+                    valueAutoSize = oneSize,
+                    value = originValue,
+                )
             }
             RouteLine(transit, colors.label)
             key(oneSize) {
-                val end = TextAlign.End
-                PassFieldCell(destination, colors, type.style, end, valueAutoSize = oneSize, value = destinationValue)
+                PassFieldCell(
+                    field = destination,
+                    colors = colors,
+                    valueStyle = type.style,
+                    align = TextAlign.End,
+                    valueAutoSize = oneSize,
+                    value = destinationValue,
+                )
             }
         },
         modifier = Modifier.fillMaxWidth(),
@@ -268,7 +281,7 @@ private val ROUTE_RULE_MIN_LENGTH = 12.dp
 internal val FOOTER_WIDTH = 286.dp
 internal val FOOTER_HEIGHT = 15.dp
 
-// The largest slot, a portrait box: an image of another shape gets a smaller slot inside it.
+// The largest slot, a portrait box where PassKit's is 90 x 90 points; other shapes get a smaller slot inside it.
 internal val THUMBNAIL_WIDTH = 80.dp
 internal val THUMBNAIL_HEIGHT = 100.dp
 private val THUMBNAIL_RADIUS = 8.dp

@@ -13,9 +13,11 @@ import com.google.common.truth.Truth.assertWithMessage
 import `is`.walt.passes.core.Barcode
 import `is`.walt.passes.core.ImageBytes
 import `is`.walt.passes.core.ImageRole
+import `is`.walt.passes.core.LocalizedStrings
 import `is`.walt.passes.core.Pass
 import `is`.walt.passes.core.PassField
 import `is`.walt.passes.core.PassFields
+import `is`.walt.passes.core.PassLocale
 import `is`.walt.passes.core.PassType
 import `is`.walt.passes.core.TextAlignment
 import `is`.walt.passes.core.TransitType
@@ -133,6 +135,21 @@ class PassFaceBodiesTest : PassFaceTestBase() {
             assertThat(part.top).isAtLeast(badge.bottom)
         }
         assertThat(boundsOf(PassFaceTags.ROUTE_LINE).top).isAtLeast(badge.bottom)
+    }
+
+    /** The route hands each cell its value: the text `pass.strings` gives, which is also the text it is sized from. */
+    @Test
+    fun theRouteDrawsAndSizesEachValueAsPassStringsGivesIt() {
+        val keys = route("THE_ORIGIN_OF_THIS_JOURNEY", "THE_DESTINATION_OF_THIS_JOURNEY")
+        val strings = mapOf("THE_ORIGIN_OF_THIS_JOURNEY" to "LIS", "THE_DESTINATION_OF_THIS_JOURNEY" to "OPO")
+
+        show(boarding(keys).copy(locales = mapOf(PassLocale("en") to LocalizedStrings(strings))))
+
+        for (key in strings.keys) composeRule.onNodeWithText(isolated(key)).assertDoesNotExist()
+        for (value in strings.values) {
+            assertWithMessage(value).that(layoutOfText(value).lineCount).isEqualTo(1)
+            assertWithMessage(value).that(lineHeightOf(value)).isAtLeast(px(DISPLAY_LARGE))
+        }
     }
 
     /** The shared size is measured apart from the two texts, so it must follow the font scale as they do. */

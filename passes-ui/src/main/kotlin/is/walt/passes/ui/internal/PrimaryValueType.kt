@@ -73,10 +73,10 @@ private fun TextLayoutResult.sitsOnOneLine(): Boolean = lineCount <= 1 && !didOv
  * The largest of [sizes] at which the text sits on one line, or the smallest, where it wraps, when it does at none.
  * The smallest is asked first: a value that wraps there, however long, is laid out that once and no further.
  */
-internal fun largestOnOneLine(sizes: List<TextUnit>, sitsOnOneLine: (TextUnit) -> Boolean): TextUnit {
+internal fun largestOnOneLine(sizes: List<TextUnit>, fits: (TextUnit) -> Boolean): TextUnit {
     val smallest = sizes.last()
-    if (!sitsOnOneLine(smallest)) return smallest
-    return sizes.first { it == smallest || sitsOnOneLine(it) }
+    if (!fits(smallest)) return smallest
+    return sizes.first { it == smallest || fits(it) }
 }
 
 /** A line height in sp stays as tall when the size steps down, so it is restated as a share of the size. */

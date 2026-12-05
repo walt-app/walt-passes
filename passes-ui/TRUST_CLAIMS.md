@@ -496,20 +496,20 @@ corruption. What a decode costs was measured only for the cases named here:
   thumbnail at the end of the first primary field; neither overlaps the name line, the
   badge or the code panel; a refused one leaves its slot empty and moves nothing, and
   one declaring more than the ceiling is refused with the face still inside its shape;
-  both are silent to TalkBack and the same at every signature status. `PassFaceImageBoundsTest` pins the face's bounds at twice the
-  slot and never over the default, at any density, and the thumbnail's slot between 2:3
-  and 3:2 whatever its header declares. `LetterTileTest` pins the tile's
-  letter: a letter or a digit, never an emoji. `PassFaceInstrumentedTest` reads pixels
-  on a device: the logo's own pixels inside its slot, the tile in the face's colours at
-  any name, one that opens with an emoji included, the face cut to its rounded shape,
-  the code panel white with black ink under pass colours, the footer fitted on the
-  face's ground with the panel under it still white, a thumbnail wider than its slot
-  cropped to its rounded shape and not stretched, the route line in the pass's label
-  colour with a pictogram of its own for each transit type, and no ink added by eighty
-  marks stacked on one letter: to the badge or the name line from the text around them,
-  display type included, to the code from its `altText`, or to the signed name from a
-  user label. A control in
-  the same tests holds that the device stacks those marks further than the cut allows.
+  both are silent to TalkBack and the same at every signature status.
+  `PassFaceImageBoundsTest` pins the face's bounds at twice the slot and never over the
+  default, at any density, and the thumbnail's slot between 2:3 and 3:2 whatever its
+  header declares. `LetterTileTest` pins the tile's letter: a letter or a digit, never
+  an emoji. `PassFaceInstrumentedTest` reads pixels on a device: the logo's own pixels
+  inside its slot, the tile in the face's colours at any name, one that opens with an
+  emoji included, the face cut to its rounded shape, the code panel white with black ink
+  under pass colours, the footer fitted on the face's ground with the panel under it
+  still white, a thumbnail wider than its slot cropped to its rounded shape and not
+  stretched, the route line in the pass's label colour with a pictogram of its own for
+  each transit type, and no ink added by eighty marks stacked on one letter: to the
+  badge or the name line from the text around them, display type included, to the code
+  from its `altText`, or to the signed name from a user label. A control in the same
+  tests holds that the device stacks those marks further than the cut allows.
   `OnlyBoundedImageTakesImageBytesTest` reads the sources: `BoundedImage` is the only
   public function, constructor or property in `passes-ui` whose signature names
   `ImageBytes`.
