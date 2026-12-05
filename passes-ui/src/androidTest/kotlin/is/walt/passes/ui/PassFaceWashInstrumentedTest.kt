@@ -2,6 +2,7 @@ package `is`.walt.passes.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -12,6 +13,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
@@ -288,7 +290,8 @@ class PassFaceWashHostThemeInstrumentedTest {
             MaterialTheme(colorScheme = lightColorScheme(surface = WASH_GROUND, surfaceTint = Color.Red)) {
                 PassesTheme(PassFaceFixtures.semantics) {
                     Surface(tonalElevation = 12.dp, modifier = Modifier.testTag(AROUND)) {
-                        Box(Modifier.padding(24.dp).width(300.dp)) { WashedFace() }
+                        // Taller than its content, with no code: the ground must reach the foot the host added.
+                        Box(Modifier.padding(24.dp).width(300.dp)) { WashedFace(Modifier.height(TALL)) }
                     }
                 }
             }
@@ -296,10 +299,20 @@ class PassFaceWashHostThemeInstrumentedTest {
 
         val around = captured(composeRule.onNodeWithTag(AROUND))
         val face = captured(composeRule.onNodeWithTag(FACE))
+        val inACorner = with(composeRule.density) { 8.dp.roundToPx() }
 
         // The control: this host's own surface does take the tint.
         assertThat(around.at(2, 2)).isNotEqualTo(WASH_GROUND.toArgb())
-        assertThat(face.at(face.width / 2, 2)).isEqualTo(WASH_GROUND.toArgb())
+        assertThat(face.height).isEqualTo(with(composeRule.density) { TALL.roundToPx() })
+        val inside =
+            listOf(
+                face.width / 2 to 2,
+                inACorner to inACorner,
+                face.width - 1 - inACorner to face.height - 1 - inACorner,
+                face.width / 2 to face.height - 3,
+                2 to face.height / 2,
+            )
+        for ((x, y) in inside) assertWithMessage("$x, $y").that(face.at(x, y)).isEqualTo(WASH_GROUND.toArgb())
     }
 
     @Test
@@ -311,11 +324,13 @@ class PassFaceWashHostThemeInstrumentedTest {
                 textDecoration = TextDecoration.LineThrough,
                 drawStyle = Stroke(width = 1f),
             )
+        // One a plain colour as a brush, one a shader: a style can carry either.
+        val shader = Brush.linearGradient(listOf(Color.Red, Color.Red))
         val type =
             Typography().run {
                 copy(
                     labelSmall = labelSmall.merge(loud).copy(brush = SolidColor(Color.Red)),
-                    titleMedium = titleMedium.merge(loud).copy(brush = SolidColor(Color.Red)),
+                    titleMedium = titleMedium.merge(loud).copy(brush = shader),
                 )
             }
         composeRule.setContent {
@@ -332,12 +347,12 @@ class PassFaceWashHostThemeInstrumentedTest {
     }
 
     @Composable
-    private fun WashedFace() {
+    private fun WashedFace(modifier: Modifier = Modifier) {
         PassFront(
             pass = pass(fields = PassFields(header = listOf(field("gate"))), expirationDate = PassInstant(0L)),
             signatureStatus = SignatureStatus.Unsigned,
             telemetry = NoopUiTelemetryGuard,
-            modifier = Modifier.testTag(FACE),
+            modifier = modifier.testTag(FACE),
             nowEpochMillis = 0L,
         )
     }
@@ -345,6 +360,7 @@ class PassFaceWashHostThemeInstrumentedTest {
     private companion object {
         const val FACE = "face"
         const val AROUND = "around"
+        val TALL = 420.dp
 
         // More than the hairline of an outlined date would hold at the whole ink.
         const val SOLID_INK_PIXELS = 60

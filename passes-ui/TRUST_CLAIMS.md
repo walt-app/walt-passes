@@ -281,7 +281,8 @@ over keeps its colours, and so does an emoji in a code's `altText`, as on a curr
 face. The standalone `ExpiredOverlay` has no `enabled` parameter, but it draws whatever
 state its caller passes, and its pill colours and scrim strength are the host's and are
 not checked: a host can theme its own overlay faint. Neither reaches the wash on
-`PassFront`.
+`PassFront`. The label takes the host's type, so its size and spacing are the host's:
+a type scale that draws its text too small to read does the same to the label.
 
 **How tested.**
 
@@ -319,9 +320,10 @@ not checked: a host can theme its own overlay faint. Neither reaches the wash on
   a footer in greys alone, each in its slot; an event ticket's background gone and its
   thumbnail grey; the code panel white with black ink and the badge in its colours.
   `PassFaceWashHostThemeInstrumentedTest` reads, under a host theme that would paint
-  over the wash: a wash ground in the scheme's surface colour untinted on an elevated
-  surface that does take the tint, and a label with nothing of a host style's
-  background, shadow, brush, decoration or outline. `ExpiredOverlayInstrumentedTest`
+  over the wash: a wash ground in the scheme's surface colour untinted, from its corners
+  to the foot of a face taller than its content, on an elevated surface that does take
+  the tint, and a label with nothing of a host style's background, shadow, brush,
+  shader or solid, decoration or outline. `ExpiredOverlayInstrumentedTest`
   reads the standalone overlay's scrim as black at the host's strength, with the pill
   in the host's pill colour.
 
