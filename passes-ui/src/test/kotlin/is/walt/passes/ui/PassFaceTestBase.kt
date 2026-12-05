@@ -38,6 +38,7 @@ import `is`.walt.passes.core.SignatureStatus
 import `is`.walt.passes.ui.PassFaceFixtures.pass
 import `is`.walt.passes.ui.core.isolated
 import `is`.walt.passes.ui.internal.PassFaceTags
+import `is`.walt.passes.ui.theme.DisplayFace
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
@@ -62,6 +63,9 @@ abstract class PassFaceTestBase {
     /** The cache a face is shown with unless [show] is given another. */
     protected open val cache: PassImageCache? = null
 
+    /** The host's display face a face is shown in unless [show] is given another: none. */
+    protected open val displayFace: DisplayFace? = null
+
     // Robolectric's native graphics abort the JVM when two threads race to be their first user, as two images of one
     // face decoding at once can be. One decode on the test's thread is that first use.
     @Before
@@ -82,6 +86,7 @@ abstract class PassFaceTestBase {
         now: Long = 0L,
         showBadge: Boolean = true,
         showExpired: Boolean = true,
+        displayFace: DisplayFace? = this.displayFace,
     ) {
         shown = pass
         shows++
@@ -90,7 +95,7 @@ abstract class PassFaceTestBase {
                 LocalDensity provides Density(LocalDensity.current.density, fontScale),
                 LocalLayoutDirection provides direction,
             ) {
-                PassFaceHost {
+                PassFaceHost(displayFace) {
                     // An unspecified height leaves the face as tall as it asks to be.
                     Box(Modifier.width(width).height(height)) {
                         PassFront(

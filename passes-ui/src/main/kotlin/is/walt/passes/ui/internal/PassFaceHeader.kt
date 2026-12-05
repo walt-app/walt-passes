@@ -53,7 +53,7 @@ internal fun PassFaceHeader(pass: Pass, logoText: String?, face: PassFaceContext
         if (logoText != null) {
             IssuerText(
                 text = logoText,
-                style = MaterialTheme.typography.titleSmall,
+                style = displayFaceOr(MaterialTheme.typography.titleSmall, logoText),
                 color = face.colors.ink,
                 washed = face.colors.washed,
                 modifier = Modifier.weight(1f).padding(start = LOGO_GAP),

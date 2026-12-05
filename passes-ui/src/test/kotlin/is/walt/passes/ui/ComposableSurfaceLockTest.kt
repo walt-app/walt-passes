@@ -2,8 +2,10 @@ package `is`.walt.passes.ui
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import `is`.walt.passes.ui.theme.DisplayFace
 import org.junit.Test
 import java.lang.reflect.Method
+import java.lang.reflect.Modifier
 
 /**
  * Pins the parameter-shape discipline of the trust-claim-bearing composables (ADR
@@ -69,6 +71,26 @@ class ComposableSurfaceLockTest {
 
         assertThat(typeNames).contains("PassImageCache")
         assertThat(typeNames).containsNoneOf("Bitmap", "ImageBitmap", "Painter", "ImageBytes")
+    }
+
+    @Test
+    fun passesThemeTakesTheSemanticsADisplayFaceAndTheContent() {
+        // The display face reaches the pass face this way alone, so it adds no PassFront parameter (ADR 0003).
+        val theme = findComposable("theme.PassesThemeKt", "PassesTheme")
+        val typeNames = theme.parameterTypes.map { it.simpleName }.takeWhile { it != "Composer" }
+
+        assertThat(typeNames).containsExactly("PassesSemantics", "DisplayFace", "Function2").inOrder()
+    }
+
+    @Test
+    fun aDisplayFaceHoldsAStyleAndAPredicateAndNothingElse() {
+        // A third property would be one more thing a host's face hands the pass face.
+        val face = DisplayFace::class.java
+        // Compose adds a static stability marker to the class; what an instance holds is its own fields.
+        val held = face.declaredFields.filterNot { Modifier.isStatic(it.modifiers) }.map { it.type.simpleName }
+
+        assertThat(held).containsExactly("TextStyle", "Function1")
+        assertThat(face.constructors.filterNot { it.isSynthetic }).hasSize(1)
     }
 
     @Test
@@ -197,6 +219,7 @@ class ComposableSurfaceLockTest {
             // An overload adding chrome would dilute the mechanism-only shape.
             "CompactCodeViewKt" to "CompactCodeView",
             "BoundedImageKt" to "BoundedImage",
+            "theme.PassesThemeKt" to "PassesTheme",
         ).forEach { (file, name) ->
             val klass = Class.forName("is.walt.passes.ui.$file")
             val matches = klass.declaredComposableOverloads(name)

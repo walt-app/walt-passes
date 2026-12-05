@@ -5,6 +5,10 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.em
 import `is`.walt.passes.core.Barcode
 import `is`.walt.passes.core.BarcodeFormat
 import `is`.walt.passes.core.ColorValue
@@ -21,6 +25,7 @@ import `is`.walt.passes.core.PassType
 import `is`.walt.passes.core.SignatureStatus
 import `is`.walt.passes.core.TransitType
 import `is`.walt.passes.ui.theme.ArgbColor
+import `is`.walt.passes.ui.theme.DisplayFace
 import `is`.walt.passes.ui.theme.ExpiredBadgeStyle
 import `is`.walt.passes.ui.theme.PassesSemantics
 import `is`.walt.passes.ui.theme.PassesTheme
@@ -44,6 +49,14 @@ internal object PassFaceFixtures {
     // The host's wash: neither is a grey, so an image without its colours is told from the ground it sits on.
     val WASH_GROUND = Color(0xFFDDE6EE)
     val WASH_INK = Color(0xFF1E2A4A)
+
+    // A family no Material default uses. It draws printable Basic Latin alone: no accent, no isolate, no other script.
+    val DISPLAY_FAMILY = FontFamily.Serif
+    val DISPLAY_FACE =
+        DisplayFace(
+            style = TextStyle(fontFamily = DISPLAY_FAMILY, fontWeight = FontWeight.Black, letterSpacing = 0.05.em),
+            draws = { it in 0x20..0x7E },
+        )
 
     fun field(
         key: String,
@@ -190,11 +203,11 @@ internal object PassFaceFixtures {
     private const val PNG_HEADER_BYTES = 33
 }
 
-/** The host theme the face is drawn in, with a surface no pass fixture uses. */
+/** The host theme the face is drawn in, with a surface no pass fixture uses and [displayFace] when one is given. */
 @Composable
-internal fun PassFaceHost(content: @Composable () -> Unit) {
+internal fun PassFaceHost(displayFace: DisplayFace? = null, content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = lightColorScheme(surface = PassFaceFixtures.HOST_SURFACE)) {
-        PassesTheme(semantics = PassFaceFixtures.semantics, content = content)
+        PassesTheme(semantics = PassFaceFixtures.semantics, displayFace = displayFace, content = content)
     }
 }
 
