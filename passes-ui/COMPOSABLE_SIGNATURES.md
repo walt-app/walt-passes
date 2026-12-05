@@ -86,8 +86,9 @@ type scale. With one (ADR 0003, display face):
   it, and a code point it accepts that the font does not draw comes from a fallback
   face inside the word. The font has no colour glyphs: one that does keeps its colours
   on a washed face. `draws` is called during composition, once for each code point, so
-  keep it cheap, and keep one `DisplayFace` across recompositions: a new one has every
-  such string judged again.
+  keep it cheap, and keep one `DisplayFace` across recompositions: one that is not
+  equal to the last, as one with a newly built predicate is not, has every such string
+  judged again.
 
 ## Pass front
 
