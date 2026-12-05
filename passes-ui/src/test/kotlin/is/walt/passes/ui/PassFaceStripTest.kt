@@ -24,7 +24,6 @@ import `is`.walt.passes.ui.internal.EVENT_STRIP_HEIGHT
 import `is`.walt.passes.ui.internal.FACE_ROW_GAP
 import `is`.walt.passes.ui.internal.PassFaceTags
 import `is`.walt.passes.ui.internal.STRIP_HEIGHT
-import `is`.walt.passes.ui.internal.STRIP_TEXT_INSET
 import `is`.walt.passes.ui.internal.STRIP_WIDTH
 import `is`.walt.passes.ui.internal.THUMBNAIL_HEIGHT
 import `is`.walt.passes.ui.internal.THUMBNAIL_WIDTH
@@ -79,7 +78,7 @@ class PassFaceStripTest : PassFaceTestBase() {
             val value = boundsOfText("20% off")
 
             assertWithMessage(type.name).that(value.left).isWithin(1f).of(content.left)
-            assertWithMessage(type.name).that(strip.bottom - value.bottom).isWithin(1f).of(px(STRIP_TEXT_INSET))
+            assertWithMessage(type.name).that(strip.bottom - value.bottom).isWithin(1f).of(px(TEXT_INSET))
             assertWithMessage(type.name).that(boundsOfText("Deal").bottom).isAtMost(value.top)
             assertWithMessage(type.name).that(boundsOfText("Deal").top).isAtLeast(strip.top)
             assertWithMessage(type.name).that(lineHeightOf("20% off")).isWithin(1f).of(px(DISPLAY_SMALL_LINE))
@@ -150,8 +149,8 @@ class PassFaceStripTest : PassFaceTestBase() {
             assertWithMessage(type.name).that(strip.height).isGreaterThan(px(height))
             assertWithMessage(type.name)
                 .that(boundsOfText("Deal").top - strip.top)
-                .isWithin(1f).of(px(STRIP_TEXT_INSET))
-            assertWithMessage(type.name).that(strip.bottom - value.bottom).isWithin(1f).of(px(STRIP_TEXT_INSET))
+                .isWithin(1f).of(px(TEXT_INSET))
+            assertWithMessage(type.name).that(strip.bottom - value.bottom).isWithin(1f).of(px(TEXT_INSET))
             assertWithMessage(type.name).that(strip.top).isAtLeast(boundsOf(PassFaceTags.BADGE).bottom)
             assertNothingLeavesTheFace()
         }
@@ -450,6 +449,9 @@ class PassFaceStripTest : PassFaceTestBase() {
         // Line heights of the default Material scale, which PassFaceHost leaves as it is.
         val DISPLAY_SMALL_LINE = 44.dp
         val HEADLINE_SMALL_LINE = 32.dp
+
+        // More than the 8 dp past its bounds at which issuer text is cut, so the cut stays inside the strip.
+        val TEXT_INSET = 10.dp
 
         val STRIP_STYLES =
             listOf(
