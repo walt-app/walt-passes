@@ -82,8 +82,8 @@ fails fast.
  * Of a pass's images the face draws the logo or the icon, a boarding pass's footer and
  * a generic pass's thumbnail, and no strip or background yet (ADR 0003, face
  * amendment). They decode as `BoundedImage`'s do, at bounds the slot sets, and a
- * refusal reports to `onImageDecodeRejected`. They carry no content description, and
- * neither does the route's rule and pictogram, which the kernel draws itself.
+ * refusal reports to `onImageDecodeRejected`. They carry no content description, nor
+ * do the route's rule and pictogram, which the kernel draws itself.
  * Every issuer string is drawn inside bidi isolates and cut near its own bounds, so
  * it reorders nothing beside it and is drawn over no other slot. Field values print as
  * `formatFieldValue` gives them for `locale`, the device's zone and `nowEpochMillis`.

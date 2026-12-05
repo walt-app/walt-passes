@@ -494,9 +494,9 @@ corruption. What a decode costs was measured only for the cases named here:
   boarding pass keeps a slot for a footer and only a generic pass for a thumbnail, and
   each is decoded there; the footer sits under the fields and above the code panel, the
   thumbnail at the end of the first primary field; neither overlaps the name line, the
-  badge or the code panel; a refused one, one declaring more than the ceiling included,
-  leaves its slot empty and moves nothing; both are silent to TalkBack and the same at
-  every signature status. `PassFaceImageBoundsTest` pins the face's bounds at twice the
+  badge or the code panel; a refused one leaves its slot empty and moves nothing, and
+  one declaring more than the ceiling is refused with the face still inside its shape;
+  both are silent to TalkBack and the same at every signature status. `PassFaceImageBoundsTest` pins the face's bounds at twice the
   slot and never over the default, at any density, and the thumbnail's slot between 2:3
   and 3:2 whatever its header declares. `LetterTileTest` pins the tile's
   letter: a letter or a digit, never an emoji. `PassFaceInstrumentedTest` reads pixels

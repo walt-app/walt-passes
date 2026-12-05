@@ -7,6 +7,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Constraints
@@ -44,9 +45,7 @@ internal fun primaryValueType(display: TextStyle, typography: Typography): Prima
 /** Draws the text at [largestOnOneLine] of [sizes], which run from the largest down. */
 internal data class LargestOnOneLine(val sizes: List<TextUnit>) : TextAutoSize {
     override fun TextAutoSizeLayoutScope.getFontSize(constraints: Constraints, text: AnnotatedString): TextUnit =
-        largestOnOneLine(sizes) { size ->
-            performLayout(constraints, text, size).let { it.lineCount <= 1 && !it.didOverflowWidth }
-        }
+        largestOnOneLine(sizes) { size -> performLayout(constraints, text, size).sitsOnOneLine() }
 }
 
 /**
@@ -63,10 +62,12 @@ internal data class LargestOnOneLineEach(
         val width = Constraints(maxWidth = constraints.maxWidth)
         return largestOnOneLine(sizes) { size ->
             val sized = style.copy(fontSize = size)
-            texts.all { measurer.measure(it, sized, constraints = width, density = this).lineCount <= 1 }
+            texts.all { measurer.measure(it, sized, constraints = width, density = this).sitsOnOneLine() }
         }
     }
 }
+
+private fun TextLayoutResult.sitsOnOneLine(): Boolean = lineCount <= 1 && !didOverflowWidth
 
 /**
  * The largest of [sizes] at which the text sits on one line, or the smallest, where it wraps, when it does at none.

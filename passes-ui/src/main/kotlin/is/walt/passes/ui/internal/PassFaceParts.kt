@@ -97,8 +97,8 @@ internal fun Modifier.clipToOwnSlot(above: Dp = SLOT_RISE, below: Dp = SLOT_RISE
     }
 
 /**
- * A field's label over its value, as `formatFieldValue` prints it, read by TalkBack as one item. [valueAutoSize], when
- * given, picks the value's size.
+ * A field's label over [value], which is as `formatFieldValue` prints it, read by TalkBack as one item.
+ * [valueAutoSize], when given, picks the value's size.
  */
 @Suppress("LongParameterList")
 @Composable
@@ -110,9 +110,9 @@ internal fun PassFieldCell(
     modifier: Modifier = Modifier,
     maxLines: Int = Int.MAX_VALUE,
     valueAutoSize: TextAutoSize? = null,
+    value: String = fieldValueText(field),
 ) {
     val label = LocalLocalizedStrings.current.lookupOrSelf(field.label)
-    val value = fieldValueText(field)
     Column(
         modifier = modifier.semantics(mergeDescendants = true) {},
         horizontalAlignment = align.toHorizontal(),

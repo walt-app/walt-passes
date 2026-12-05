@@ -35,9 +35,9 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import `is`.walt.passes.core.ImageBytes
 import `is`.walt.passes.core.ImageKind
@@ -86,7 +86,9 @@ private fun BoardingRoute(fields: List<PassField>, transit: TransitType, colors:
         return
     }
     // Both values are sized from both texts, as drawn, so the two come out at one size.
-    val texts = listOf(isolated(fieldValueText(origin)), isolated(fieldValueText(destination)))
+    val originValue = fieldValueText(origin)
+    val destinationValue = fieldValueText(destination)
+    val texts = listOf(isolated(originValue), isolated(destinationValue))
     val measurer = rememberTextMeasurer(cacheSize = ROUTE_SIZES_CACHED)
     val oneSize =
         remember(type, texts, measurer) {
@@ -95,9 +97,14 @@ private fun BoardingRoute(fields: List<PassField>, transit: TransitType, colors:
     Layout(
         content = {
             // Keyed: a text node whose own text has not changed keeps the size it was laid out at.
-            key(oneSize) { PassFieldCell(origin, colors, type.style, TextAlign.Start, valueAutoSize = oneSize) }
+            key(oneSize) {
+                PassFieldCell(origin, colors, type.style, TextAlign.Start, valueAutoSize = oneSize, value = originValue)
+            }
             RouteLine(transit, colors.label)
-            key(oneSize) { PassFieldCell(destination, colors, type.style, TextAlign.End, valueAutoSize = oneSize) }
+            key(oneSize) {
+                val end = TextAlign.End
+                PassFieldCell(destination, colors, type.style, end, valueAutoSize = oneSize, value = destinationValue)
+            }
         },
         modifier = Modifier.fillMaxWidth(),
         measurePolicy = RouteMeasurePolicy,
@@ -105,8 +112,8 @@ private fun BoardingRoute(fields: List<PassField>, transit: TransitType, colors:
 }
 
 /**
- * Each end takes at most half the row less the line's least width, and the line what they leave. The two values stand
- * on the baseline of their last lines, and the line sits on it.
+ * Each end takes at most half of what the row leaves after the line's least width, and the line the rest. The two
+ * values stand on the baseline of their last lines, and the line stands on it.
  */
 private val RouteMeasurePolicy =
     MeasurePolicy { (originCell, lineBox, destinationCell), constraints ->
@@ -231,9 +238,13 @@ internal fun thumbnailSlotSize(bytes: ImageBytes): DpSize {
     }
 }
 
-/** A boarding pass's footer image, fitted in a strip as high as PassKit's footer box, under the fields. */
+/**
+ * A boarding pass's footer image, fitted in a strip as high as PassKit's footer box, under the fields. No other style
+ * draws one, so none decodes one.
+ */
 @Composable
 internal fun PassFooter(pass: Pass, face: PassFaceContext) {
+    if (pass.type != PassType.BoardingPass) return
     val density = LocalDensity.current
     val bytes = pass.pickImage(ImageKind.Footer, face.locale, density.density)?.bytes ?: return
     val bounds = remember(density) { faceImageBounds(FOOTER_WIDTH, FOOTER_HEIGHT, density) }
@@ -257,7 +268,7 @@ private val ROUTE_RULE_MIN_LENGTH = 12.dp
 internal val FOOTER_WIDTH = 286.dp
 internal val FOOTER_HEIGHT = 15.dp
 
-// A portrait box; PassKit's thumbnail box is 90 x 90 points.
+// The largest slot, a portrait box: an image of another shape gets a smaller slot inside it.
 internal val THUMBNAIL_WIDTH = 80.dp
 internal val THUMBNAIL_HEIGHT = 100.dp
 private val THUMBNAIL_RADIUS = 8.dp

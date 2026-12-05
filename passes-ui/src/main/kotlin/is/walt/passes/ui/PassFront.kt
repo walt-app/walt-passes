@@ -23,7 +23,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import `is`.walt.passes.core.Pass
 import `is`.walt.passes.core.PassLocale
-import `is`.walt.passes.core.PassType
 import `is`.walt.passes.core.SignatureStatus
 import `is`.walt.passes.core.lookupOrSelf
 import `is`.walt.passes.core.resolveLocalizedStrings
@@ -130,7 +129,7 @@ private fun PassFace(
             PassPrimaryFields(pass, face)
             PassFieldRows(pass.frontFields.secondary, face.colors)
             PassFieldRows(pass.frontFields.auxiliary, face.colors)
-            if (pass.type == PassType.BoardingPass) PassFooter(pass, face)
+            PassFooter(pass, face)
         }
         val barcode = pass.barcode
         if (barcode != null) {

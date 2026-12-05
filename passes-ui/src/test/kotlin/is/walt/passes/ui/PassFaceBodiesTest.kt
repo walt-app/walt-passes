@@ -1,8 +1,5 @@
 package `is`.walt.passes.ui
 
-import androidx.compose.foundation.layout.width
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -136,6 +133,17 @@ class PassFaceBodiesTest : PassFaceTestBase() {
             assertThat(part.top).isAtLeast(badge.bottom)
         }
         assertThat(boundsOf(PassFaceTags.ROUTE_LINE).top).isAtLeast(badge.bottom)
+    }
+
+    /** The shared size is measured apart from the two texts, so it must follow the font scale as they do. */
+    @Test
+    fun atTwiceTheFontScaleOriginAndDestinationStillShareOneSizeUncut() {
+        show(boarding(route(origin = "Lisboa"), barcode = qr()), width = 320.dp, fontScale = 2f)
+
+        assertThat(lineHeightOf("OPO")).isWithin(2f).of(lineHeightOf("Lisboa"))
+        assertThat(layoutOfText("OPO").lineCount).isEqualTo(1)
+        for (value in listOf("Lisboa", "OPO")) assertWithMessage(value).that(layoutOfText(value).isCut()).isFalse()
+        assertNothingLeavesTheFace()
     }
 
     @Test
