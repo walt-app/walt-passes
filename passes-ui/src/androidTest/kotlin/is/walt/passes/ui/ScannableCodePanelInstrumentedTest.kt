@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -16,7 +18,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -51,6 +56,8 @@ class ScannableCodePanelInstrumentedTest {
     private var shown by mutableStateOf(card())
     private var readback by mutableStateOf(true)
     private var control by mutableStateOf(false)
+    private var hostWidth by mutableStateOf(361.dp)
+    private var fontScale by mutableStateOf(1f)
 
     @Test
     fun thePanelIsWhiteWithBlackInkWhateverTheThemeAndTheFaceAroundIt() {
@@ -78,7 +85,7 @@ class ScannableCodePanelInstrumentedTest {
     /** A payload may hold combining marks, which stack past their line: the readback is cut near its own bounds. */
     @Test
     fun marksStackedOnTheReadbackReachNeitherTheCodeNorTheFaceAroundThePanel() {
-        show(card(payload = "A${ABOVE}B$BELOW"), showReadback = false)
+        show(card(payload = "A${MARKS_ABOVE}B$MARKS_BELOW"), showReadback = false)
         assertMarksLeaveALineNothingCuts()
         val codeAlone = captured(code())
 
@@ -93,10 +100,11 @@ class ScannableCodePanelInstrumentedTest {
 
     @Test
     fun atTwiceTheFontScaleOnANarrowFaceTheLastLineOfTheReadbackIsInked() {
-        show(card(ScannableFormat.Code128, payload = LONG_LINEAR_PAYLOAD), width = 280.dp, fontScale = 2f)
+        show(card(ScannableFormat.Code128, payload = LONG_LINEAR_PAYLOAD), width = 280.dp, scale = 2f)
 
         val text = captured(composeRule.onNodeWithText(isolated(shown.payload), useUnmergedTree = true))
-        val lastLine = (text.height * 3 / 4 until text.height).flatMap { y -> (0 until text.width).map { text.at(it, y) } }
+        val lastLine =
+            (text.height * 3 / 4 until text.height).flatMap { y -> (0 until text.width).map { text.at(it, y) } }
         val inked = lastLine.any { it.isNear(Color.Black.toArgb()) }
 
         assertWithMessage("ink in the readback's last line").that(inked).isTrue()
@@ -106,37 +114,52 @@ class ScannableCodePanelInstrumentedTest {
 
     private var composed = false
 
-    private fun show(card: ScannableCard, showReadback: Boolean = true, width: Dp = 361.dp, fontScale: Float = 1f) {
+    private fun show(card: ScannableCard, showReadback: Boolean = true, width: Dp = 361.dp, scale: Float = 1f) {
         shown = card
         readback = showReadback
+        hostWidth = width
+        fontScale = scale
         if (!composed) {
             composed = true
-            composeRule.setContent {
-                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
-                    // A theme with no white, black or grey in it, so paint taken from it shows.
-                    MaterialTheme(colorScheme = darkColorScheme(surface = FACE, onSurface = THEME_INK)) {
-                        Column(Modifier.background(FACE).padding(12.dp).width(width)) {
-                            if (control) {
-                                // The marks under test, in the readback's type, on a line nothing cuts.
-                                Box(Modifier.testTag(CONTROL).padding(CONTROL_MARGIN)) {
-                                    Text("A${ABOVE}B$BELOW", color = Color.White, style = readbackStyle())
-                                }
-                            } else {
-                                // Unpainted, so anything the panel draws past its own edge shows on them.
-                                Box(Modifier.testTag(OVER_PANEL).fillMaxWidth().height(STRIP))
-                                ScannableCodePanel(shown, Modifier.testTag(PANEL), showReadback = readback)
-                                Box(Modifier.testTag(UNDER_PANEL).fillMaxWidth().height(STRIP))
-                            }
-                        }
-                    }
-                }
-            }
+            composeRule.setContent { Host() }
         }
         composeRule.waitForIdle()
     }
 
+    /** A dark face in a theme whose colours, content colour and type all paint in [THEME_INK], so any of it shows. */
     @Composable
-    private fun readbackStyle() = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace)
+    private fun Host() {
+        CompositionLocalProvider(
+            LocalDensity provides Density(LocalDensity.current.density, fontScale),
+            LocalContentColor provides THEME_INK,
+        ) {
+            MaterialTheme(darkColorScheme(surface = FACE, onSurface = THEME_INK), typography = PAINTED_TYPE) {
+                Column(Modifier.background(FACE).padding(12.dp).width(hostWidth)) {
+                    if (control) {
+                        // The marks under test, in the readback's type, on a line nothing cuts.
+                        Box(Modifier.testTag(CONTROL).padding(CONTROL_MARGIN)) {
+                            Text("A${MARKS_ABOVE}B$MARKS_BELOW", style = controlStyle())
+                        }
+                    } else {
+                        // Unpainted, so anything the panel draws past its own edge shows on them.
+                        Box(Modifier.testTag(OVER_PANEL).fillMaxWidth().height(STRIP))
+                        ScannableCodePanel(shown, Modifier.testTag(PANEL), showReadback = readback)
+                        Box(Modifier.testTag(UNDER_PANEL).fillMaxWidth().height(STRIP))
+                    }
+                }
+            }
+        }
+    }
+
+    /** The readback's type in plain white, so that only the marks ink the control's margin. */
+    @Composable
+    private fun controlStyle() =
+        MaterialTheme.typography.titleMedium.copy(
+            color = Color.White,
+            background = Color.Unspecified,
+            shadow = null,
+            fontFamily = FontFamily.Monospace,
+        )
 
     private fun code() = composeRule.onNodeWithContentDescription("QR code", useUnmergedTree = true)
 
@@ -170,14 +193,23 @@ class ScannableCodePanelInstrumentedTest {
 
         // The readback's line ends this far above the panel's lower edge, and less far below the code.
         val PANEL_FOOT = 10.dp
-        const val STACKED_MARKS = 80
-
-        // Acute accents stack upward from a letter, grave accents below stack downward.
-        val ABOVE = "́".repeat(STACKED_MARKS)
-        val BELOW = "̖".repeat(STACKED_MARKS)
 
         // In no Material default, and neither white, black nor grey.
         val FACE = Color(0xFF3B2E57)
         val THEME_INK = Color(0xFFE08A3C)
+
+        // The role the readback takes its type from, carrying every paint a text style can. The brush is a
+        // gradient: a text style keeps one over a colour set later, where a solid brush is only a colour.
+        val PAINTED_TYPE =
+            Typography().run {
+                copy(
+                    titleMedium =
+                        titleMedium.copy(
+                            brush = Brush.linearGradient(listOf(THEME_INK, FACE)),
+                            background = THEME_INK,
+                            shadow = Shadow(THEME_INK, Offset(4f, 4f), blurRadius = 4f),
+                        ),
+                )
+            }
     }
 }

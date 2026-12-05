@@ -27,7 +27,7 @@ import `is`.walt.passes.ui.core.isolated
 
 /**
  * A code on a literally white panel as wide as it is given, with [text] under it in [CODE_PANEL_INK]. [code] draws
- * in a slot of [codeSizeDp], narrower only where the panel is; no pass, theme or host colour reaches the panel.
+ * in a slot of [codeSizeDp], narrower only where the panel is; no pass colour and no theme paint reaches the panel.
  */
 @Composable
 internal fun CodePanel(
@@ -54,8 +54,8 @@ internal fun CodePanel(
         if (text != null) {
             Text(
                 text = isolated(text),
-                style = textStyle,
-                color = CODE_PANEL_INK,
+                // The host's type in the panel's ink: a style's own brush, background and shadow would paint here.
+                style = textStyle.copy(color = CODE_PANEL_INK, background = Color.Unspecified, shadow = null),
                 textAlign = TextAlign.Center,
                 // Cut short of the code above it: a mark stacked on this text must not add ink to the symbol.
                 modifier = Modifier.padding(horizontal = TEXT_INSET).clipToOwnSlot(above = TEXT_RISE),

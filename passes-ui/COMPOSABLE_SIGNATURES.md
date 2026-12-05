@@ -251,11 +251,15 @@ code and nothing around it: no card, no margin, no label, no provenance.
  *   as it needs, unless `showReadback` is false. It is cut short of the code above it
  *   and at the panel's edge.
  *
- * The panel is as wide as it is given and as tall as what it holds, so the host sets
- * its width and never its height. TalkBack reads it as one item: what the code is
- * ("QR code", "Aztec code", "Barcode"), then the payload when it shows. The card's
- * label is neither drawn nor spoken; the host draws the name beside the panel. A code
- * that cannot be encoded leaves a described blank of the same size.
+ * The panel is as wide as it is given and as tall as what it holds. The host gives it
+ * a bounded width and no height: a height bound shrinks the code and cuts the readback
+ * at the panel's edge, so the panel belongs in a vertical scroll. The text takes the
+ * host's type and no paint from it, and it is not selectable.
+ *
+ * TalkBack reads the panel as one item: what the code is ("QR code", "Aztec code",
+ * "Barcode"), then the payload when it shows. The card's label is neither drawn nor
+ * spoken; the host draws the name beside the panel. A code that cannot be encoded
+ * leaves a described blank of the same size.
  */
 @Composable
 public fun ScannableCodePanel(
@@ -267,10 +271,12 @@ public fun ScannableCodePanel(
 
 For a composite document's code the host builds the card from the stored payload and
 format through `ScannableCardInputValidator.validate`, as it does for
-`ScannableCardView`; a payload the validator refuses gets no panel. A host that shows
-the panel holds the bounds of `docs/SCANNABLE_CARD_THREAT_MODEL.md`, C2 (a card) or
-ADR 0005 D5.T (a composite), and draws no payload text of its own on that surface
-(Threat 4 there).
+`ScannableCardView`, under a fixed label of its own: the panel draws no label, and the
+card's label rule can refuse a document's display label. A payload the validator
+refuses gets no panel. The validator trims the payload, so a decoded value with
+surrounding whitespace is drawn without it. A host that shows the panel holds the
+bounds of `docs/SCANNABLE_CARD_THREAT_MODEL.md`, C2 (a card) or ADR 0005 D5.T (a
+composite), and draws no payload text of its own on that surface (Threat 4 there).
 
 ## Security confirmation sheets
 
@@ -451,7 +457,10 @@ security-policy edit, not a refactor:
    that short-circuits the gate, and that branch lives in the composable, not
    in a caller-visible parameter.
 7. `ScannableCodePanel` takes a `ScannableCard` and never a raw payload, so its
-   readback draws only what the validator passed. It has no colour parameter: the
-   panel is white and its ink black. `showReadback` hides the payload text and
-   nothing else, a layout switch and not a suppression
-   (`docs/SCANNABLE_CARD_THREAT_MODEL.md`, Threat 4); no parameter hides the code.
+   readback draws only what the validator passed. It has no colour parameter, and its
+   text takes the host's type but no paint from it: the panel is white and its ink
+   black. `showReadback` hides the payload text and nothing else; the readback states
+   no claim, so turning it off suppresses none
+   (`docs/SCANNABLE_CARD_THREAT_MODEL.md`, Threat 4). No parameter hides the code.
+   What a host's own `modifier` draws over or says about the panel is outside this, as
+   on every composable here.

@@ -40,3 +40,9 @@ internal fun Int.isGrey(): Boolean =
 
 internal const val GLYPH_TOLERANCE = 8
 private const val RESAMPLING = 8
+
+private const val STACKED_MARKS = 80
+
+/** Acute accents, which stack upward from a letter, and grave accents below, which stack downward. */
+internal val MARKS_ABOVE = "\u0301".repeat(STACKED_MARKS)
+internal val MARKS_BELOW = "\u0316".repeat(STACKED_MARKS)

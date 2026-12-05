@@ -17,10 +17,7 @@ import kotlin.math.max
 import kotlin.math.min
 import `is`.walt.passes.core.PassInstant
 import `is`.walt.passes.core.ScannableCard
-import `is`.walt.passes.core.ScannableCardCreateInput
-import `is`.walt.passes.core.ScannableCardCreateResult
 import `is`.walt.passes.core.ScannableCardId
-import `is`.walt.passes.core.ScannableCardInputValidator
 import `is`.walt.passes.core.ScannableFormat
 import kotlin.reflect.full.primaryConstructor
 import kotlin.reflect.jvm.isAccessible
@@ -265,34 +262,9 @@ class ScannableCardTrustSurfaceTest {
         MaterialTheme { PassesTheme(semantics = semantics, content = content) }
     }
 
-    private fun qrFixture(label: String = "Membership"): ScannableCard = card(
-        format = ScannableFormat.Qr,
-        payload = "WALT-MEMBER-12345",
-        label = label,
-    )
+    private fun qrFixture(label: String = "Membership"): ScannableCard = ScannableFixtures.card(label = label)
 
-    private fun code128Fixture(): ScannableCard = card(
-        format = ScannableFormat.Code128,
-        payload = "ABCDE12345",
-        label = "Gym",
-    )
-
-    private fun card(
-        format: ScannableFormat,
-        payload: String,
-        label: String,
-    ): ScannableCard {
-        val result = ScannableCardInputValidator.validate(
-            input = ScannableCardCreateInput(
-                payload = payload,
-                format = format,
-                label = label,
-            ),
-            id = ScannableCardId("test"),
-            createdAt = PassInstant(0L),
-        )
-        return (result as ScannableCardCreateResult.Success).card
-    }
+    private fun code128Fixture(): ScannableCard = ScannableFixtures.card(ScannableFormat.Code128, label = "Gym")
 
     /** WCAG 2.x relative-luminance contrast ratio, ordered lighter-over-darker. */
     private fun contrastRatio(a: Color, b: Color): Float {

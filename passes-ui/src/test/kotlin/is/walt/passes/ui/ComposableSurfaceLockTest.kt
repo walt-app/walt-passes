@@ -166,18 +166,19 @@ class ComposableSurfaceLockTest {
 
     @Test
     fun scannableCodePanelHasExactlyThreeUserVisibleParameters() {
-        // (card, modifier, showReadback). showReadback gates the payload text only: a parameter that hid the
+        // (card, modifier, showReadback). showReadback hides the payload text only: a parameter that hid the
         // code, tinted the panel or took a payload no validator built is a breach.
         assertUserVisibleParamCount("ScannableCodePanelKt", "ScannableCodePanel", expected = 3)
     }
 
     @Test
     fun scannableCodePanelTakesAValidatedCardAndNoColour() {
-        // A Color compiles to a long and a raw payload to a String, so neither can replace one of the three.
+        // Every parameter ahead of the Composer: a Color compiles to a long, a raw payload to a String, and a
+        // line cap to an int, which the count above would take for one of Compose's own.
         val panel = findComposable("ScannableCodePanelKt", "ScannableCodePanel")
-        val typeNames = panel.parameterTypes.map { it.simpleName }
+        val typeNames = panel.parameterTypes.map { it.simpleName }.takeWhile { it != "Composer" }
 
-        assertThat(typeNames.take(3)).containsExactly("ScannableCard", "Modifier", "boolean").inOrder()
+        assertThat(typeNames).containsExactly("ScannableCard", "Modifier", "boolean").inOrder()
     }
 
     @Test

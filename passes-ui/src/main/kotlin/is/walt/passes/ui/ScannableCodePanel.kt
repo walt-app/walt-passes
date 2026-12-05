@@ -10,8 +10,8 @@ import `is`.walt.passes.ui.internal.CodePanel
 import `is`.walt.passes.ui.internal.spokenName
 
 /**
- * [card]'s code on a literally white panel with its payload read back under it, for a face the host draws: no card,
- * margin or label. [showReadback] hides the payload text only; the code keeps [ScannableCardView]'s minimum sizes.
+ * [card]'s code on a literally white panel, its payload read back under it unless [showReadback] is off: no card,
+ * margin or label. The code is drawn at [ScannableCardView]'s minimum sizes, narrower only where the panel is.
  */
 @Composable
 public fun ScannableCodePanel(

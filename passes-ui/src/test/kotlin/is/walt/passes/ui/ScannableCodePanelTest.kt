@@ -54,6 +54,8 @@ class ScannableCodePanelTest {
 
     private var shown by mutableStateOf(card())
     private var readback by mutableStateOf(true)
+    private var hostWidth by mutableStateOf(HOST_WIDTH)
+    private var fontScale by mutableStateOf(1f)
 
     // -- What it draws and says ----------------------------------------------------------------
 
@@ -69,11 +71,18 @@ class ScannableCodePanelTest {
     }
 
     @Test
+    fun theReadbackShowsUnlessTheHostTurnsItOff() {
+        composeRule.setContent { MaterialTheme { ScannableCodePanel(card(payload = "WALT-MEMBER-12345")) } }
+
+        composeRule.onNodeWithText(isolated("WALT-MEMBER-12345"), useUnmergedTree = true).assertExists()
+    }
+
+    @Test
     fun withTheReadbackOffTheCodeStillDrawsAndIsStillDescribed() {
         show(card(payload = "WALT-MEMBER-12345"), showReadback = false)
 
         composeRule.onNodeWithText(isolated("WALT-MEMBER-12345"), useUnmergedTree = true).assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("QR code", useUnmergedTree = true).assertExists()
+        assertThat(boundsOfCode("QR code").size()).isEqualTo(sizeOf(ScannableFormat.Qr))
         assertThat(panel().texts()).isEmpty()
     }
 
@@ -91,7 +100,7 @@ class ScannableCodePanelTest {
     }
 
     @Test
-    fun talkBackReadsThePanelAsOneItemTheCodeThenThePayload() {
+    fun talkBackReadsThePanelAsOneItemHoldingTheCodesNameAndThePayload() {
         show(card(payload = "WALT-MEMBER-12345"))
 
         val panel = panel()
@@ -157,6 +166,7 @@ class ScannableCodePanelTest {
         assertThat(panel.left).isWithin(1f).of(0f)
         assertThat(panel.width).isWithin(1f).of(px(HOST_WIDTH))
         assertThat(code.top - panel.top).isWithin(1f).of(px(PANEL_INSET))
+        assertThat(text.top - code.bottom).isWithin(1f).of(px(CODE_TO_TEXT))
         assertThat(panel.bottom - text.bottom).isWithin(1f).of(px(TEXT_FOOT))
 
         readback = false
@@ -168,7 +178,7 @@ class ScannableCodePanelTest {
 
     @Test
     fun atTwiceTheFontScaleOnANarrowFaceTheReadbackIsWholeAndInsideThePanel() {
-        show(card(ScannableFormat.Code128, payload = LONG_LINEAR_PAYLOAD), width = 280.dp, fontScale = 2f)
+        show(card(ScannableFormat.Code128, payload = LONG_LINEAR_PAYLOAD), width = 280.dp, scale = 2f)
 
         assertReadbackWhole()
     }
@@ -184,15 +194,17 @@ class ScannableCodePanelTest {
 
     private var composed = false
 
-    private fun show(card: ScannableCard, showReadback: Boolean = true, width: Dp = HOST_WIDTH, fontScale: Float = 1f) {
+    private fun show(card: ScannableCard, showReadback: Boolean = true, width: Dp = HOST_WIDTH, scale: Float = 1f) {
         shown = card
         readback = showReadback
+        hostWidth = width
+        fontScale = scale
         if (!composed) {
             composed = true
             composeRule.setContent {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
                     MaterialTheme {
-                        Box(Modifier.width(width)) {
+                        Box(Modifier.width(hostWidth)) {
                             ScannableCodePanel(shown, Modifier.testTag(PANEL), showReadback = readback)
                         }
                     }
@@ -252,6 +264,7 @@ class ScannableCodePanelTest {
         const val LONG_LINEAR_PAYLOAD = "LIBRARY-CARD-2900-1234-5678-9012"
         val HOST_WIDTH = 361.dp
         val PANEL_INSET = 14.dp
+        val CODE_TO_TEXT = 6.dp
         val TEXT_FOOT = 10.dp
 
         // Stated here and not read from the code under test: ScannableCardView's minimums, per format.
