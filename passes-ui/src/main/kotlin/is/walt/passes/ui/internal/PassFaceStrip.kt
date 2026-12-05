@@ -86,7 +86,7 @@ internal val STRIP_WIDTH = 375.dp
 internal val STRIP_HEIGHT = 144.dp
 internal val EVENT_STRIP_HEIGHT = 98.dp
 
-// Above and below a primary field over a strip: more than the cut around its text, so the cut stays in the strip.
+// Above and below a primary field over a strip: more than the cut around its text, so no mark rises out of the strip.
 internal val STRIP_TEXT_INSET: Dp = 10.dp
 
 /**

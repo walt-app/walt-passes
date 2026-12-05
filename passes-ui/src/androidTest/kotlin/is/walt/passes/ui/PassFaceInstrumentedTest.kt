@@ -372,7 +372,7 @@ class PassFaceInstrumentedTest : PassFaceDeviceTestBase() {
         Capture(width, height, IntArray(pixels.size) { pixels[it - it % width + (width - 1 - it % width)] })
 
     private companion object {
-        const val SCRIM_ALPHA = 96
+        val SCRIM_ALPHA = PassFaceFixtures.semantics.expiredBadge.scrimAlpha
 
         // In no fixture colour and no Material default.
         val LOGO_RED = Color(0xFFD8102A)

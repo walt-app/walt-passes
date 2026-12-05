@@ -347,8 +347,11 @@ cropped to the slot, never stretched. A strip's slot is as wide as the card and 
 as PassKit's strip box for the style, whatever the image's header says and however much
 text stands over it. The image is cropped to it, never stretched, the field over it
 keeps the pass's colours, and a value too long for the slot runs on under it over the
-face's ground. So the largest picture a pass can put on its face is that box, a row's
-gap under the badge. The background is cropped to the card and blurred by its decode
+face's ground. So the largest picture a pass can put on its face sharp is that box, a
+row's gap under the badge, or with the badge off where the badge would stand. No image
+takes its size from its decoded pixels: each is measured at the size its slot fixed, so
+in a host that gives the face no width bound a strip or a footer, whose width is the
+face's, is not drawn. The background is cropped to the card and blurred by its decode
 alone: decoded inside 18 x 22 pixels and drawn scaled up with filtering, with no render
 effect and no other reader of its bytes. That box bounds the bitmap, not the decode's
 time: every row of the file is still read, so a background at the source ceiling costs
@@ -524,37 +527,38 @@ memory corruption. What a decode costs was measured only for the cases named her
   with the first primary field over its foot inside the face's insets, at the strip's
   right in a right-to-left layout; a long value running on under the strip, uncut, with
   the strip at its own height; a refused strip, or one whose header declares another
-  shape, moving nothing; the strip staying under the badge in a face of capped height; a
-  background across the whole face; beside a strip, drawn or refused, an event ticket's
-  background and thumbnail never decoded; a refused background or thumbnail moving
-  nothing, and a strip or a background over the ceiling refused with the face in its
-  shape; the strip and the thumbnail overlapping neither the name line, the badge nor
-  the code panel; all of them silent to TalkBack and laid out the same at every
-  signature status. `PassFaceImageBoundsTest` pins the face's bounds at twice the slot
-  and never over the default, at any density, the thumbnail's slot between 2:3 and 3:2
-  whatever its header declares, and the background's fixed box. `LetterTileTest` pins
-  the tile's letter: a letter or a digit, never an emoji.
-  `PassFaceStripInstrumentedTest` reads pixels on a device: a strip's own pixels from
-  edge to edge of the face with the primary field over it in the pass's colours and
-  nothing between; a strip wider than its slot cropped and not stretched, and not
-  mirrored in a right-to-left layout; a refused strip or background leaving the face's
-  ground; no ink added to the strip's top edge, the badge or the name line by marks
-  stacked on a field that fills its strip; a background's hard edge drawn as a ramp at
-  least half as wide as one of its decoded pixels is drawn, inside the card's rounded
-  shape; over a background, the badge in its own colours, the code panel white and the
-  name line in the pass's label colour; an event ticket's thumbnail over its background;
-  no background pixel on an event ticket that has a strip; a strip and a background
-  painted the same at every signature status; and the expired overlay dimming both.
-  `PassFaceInstrumentedTest` reads pixels on a device: the logo's own pixels inside its
-  slot, the tile in the face's colours at any name, one that opens with an emoji
-  included, the face cut to its rounded shape, the code panel white with black ink under
-  pass colours, the footer fitted on the face's ground with the panel under it still
-  white, a thumbnail wider than its slot cropped to its rounded shape and not stretched,
-  the route line in the pass's label colour with a pictogram of its own for each transit
-  type, and no ink added by eighty marks stacked on one letter: to the badge or the name
-  line from the text around them, display type included, to the code from its `altText`,
-  or to the signed name from a user label. A control in the same tests holds that the
-  device stacks those marks further than the cut allows.
+  shape, moving nothing; the strip staying under the badge in a face of capped height;
+  in a host with no width bound, a strip one pixel high laying the face out as a refused
+  one does, with no width of its own; a background across the whole face; beside a
+  strip, drawn or refused, an event ticket's background and thumbnail never decoded; a
+  refused background or thumbnail moving nothing, and a strip or a background over the
+  ceiling refused with the face in its shape; the strip and the thumbnail overlapping
+  neither the name line, the badge nor the code panel; all of them silent to TalkBack
+  and laid out the same at every signature status. `PassFaceImageBoundsTest` pins the
+  face's bounds at twice the slot and never over the default, at any density, the
+  thumbnail's slot between 2:3 and 3:2 whatever its header declares, and the
+  background's fixed box. `LetterTileTest` pins the tile's letter: a letter or a digit,
+  never an emoji. `PassFaceStripInstrumentedTest` reads pixels on a device: a strip's
+  own pixels from edge to edge of the face with the primary field over it in the pass's
+  colours and nothing between; a strip wider than its slot cropped and not stretched,
+  and not mirrored in a right-to-left layout; a refused strip or background leaving the
+  face's ground; no ink added to the strip's top edge, the badge or the name line by
+  marks stacked on a field that fills its strip; a background's hard edge drawn as a
+  ramp at least half as wide as one of its decoded pixels is drawn, inside the card's
+  rounded shape; over a background, the badge in its own colours, the code panel white
+  and the name line in the pass's label colour; an event ticket's thumbnail over its
+  background; no background pixel on an event ticket that has a strip; a strip and a
+  background painted the same at every signature status; and the expired overlay dimming
+  both. `PassFaceInstrumentedTest` reads pixels on a device: the logo's own pixels
+  inside its slot, the tile in the face's colours at any name, one that opens with an
+  emoji included, the face cut to its rounded shape, the code panel white with black ink
+  under pass colours, the footer fitted on the face's ground with the panel under it
+  still white, a thumbnail wider than its slot cropped to its rounded shape and not
+  stretched, the route line in the pass's label colour with a pictogram of its own for
+  each transit type, and no ink added by eighty marks stacked on one letter: to the
+  badge or the name line from the text around them, display type included, to the code
+  from its `altText`, or to the signed name from a user label. A control in the same
+  tests holds that the device stacks those marks further than the cut allows.
   `OnlyBoundedImageTakesImageBytesTest` reads the sources: `BoundedImage` is the only
   public function, constructor or property in `passes-ui` whose signature names
   `ImageBytes`.

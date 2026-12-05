@@ -75,9 +75,9 @@ fails fast.
  *   over its foot in the pass's colours; a value too long for the slot runs on under
  *   it, and the strip keeps its height. With no strip the field is drawn alone, with
  *   the thumbnail at the row's end on a generic pass and an event ticket. A display
- *   value too wide for its slot steps down the host's type scale until it sits on one
- *   line, and wraps at `headlineSmall`'s size; a boarding pass's two are drawn at one
- *   size.
+ *   value too wide for its slot steps down the host's type scale until it sits on
+ *   one line, and wraps at `headlineSmall`'s size; a boarding pass's two are drawn
+ *   at one size.
  * - Secondary and auxiliary fields for every style, four to a row, each aligned as it
  *   states, then a boarding pass's footer image.
  * - The code on a literally white panel, at `BarcodeView`'s minimum sizes and narrower

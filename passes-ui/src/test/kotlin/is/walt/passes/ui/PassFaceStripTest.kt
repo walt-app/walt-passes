@@ -1,6 +1,14 @@
 package `is`.walt.passes.ui
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -200,6 +208,29 @@ class PassFaceStripTest : PassFaceTestBase() {
         for (part in listOf(boundsOf(PassFaceTags.STRIP), boundsOfText("Deal"), boundsOfText(long))) {
             assertThat(part.top).isAtLeast(badge.bottom)
         }
+    }
+
+    /** A sliver one pixel high, cropped to the slot's height, would ask for a width no layout can hold. */
+    @Test
+    fun inAHostThatGivesNoWidthBoundAStripTakesNoSizeFromItsPicture() {
+        val sliver = PassFaceFixtures.solidPng(1_920, 1, Color.Magenta)
+        var strip by mutableStateOf(PassFaceFixtures.notAPng())
+        composeRule.setContent {
+            PassFaceHost {
+                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    val shown = striped(PassType.StoreCard, strip = strip, barcode = qr())
+                    PassFront(shown, status, telemetry, Modifier.testTag(FACE), nowEpochMillis = 0L, imageCache = cache)
+                }
+            }
+        }
+        awaitRefusals(1)
+        val refused = allNodes().map { it.describe() }
+
+        strip = sliver
+        awaitDecodeOf(sliver, cache, stripBounds(STRIP_HEIGHT))
+
+        assertThat(allNodes().map { it.describe() }).isEqualTo(refused)
+        assertThat(boundsOf(PassFaceTags.STRIP).width).isEqualTo(0f)
     }
 
     @Test

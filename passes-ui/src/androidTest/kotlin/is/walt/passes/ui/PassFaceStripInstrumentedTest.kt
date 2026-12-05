@@ -129,6 +129,12 @@ class PassFaceStripInstrumentedTest : PassFaceDeviceTestBase() {
             show(face(marks = ""))
             awaitDecodeOf(strip, STRIP_WIDTH, height)
             assertMarksLeaveALineNothingCuts()
+            // The label starts at the strip's top inset: nearer the badge than this, no field over a strip stands.
+            val label = composeRule.onNodeWithText(isolated("Deal"), useUnmergedTree = true).fetchSemanticsNode()
+            val slot = composeRule.onNodeWithTag(PassFaceTags.STRIP).fetchSemanticsNode()
+            assertWithMessage(type.name)
+                .that(label.boundsInRoot.top - slot.boundsInRoot.top)
+                .isWithin(1f).of(with(composeRule.density) { 10.dp.toPx() })
             val plainBadge = captured(composeRule.onNodeWithTag(PassFaceTags.BADGE))
             val plainName = captured(composeRule.onNodeWithTag(PassFaceTags.NAME))
             val plainEdge = captured(composeRule.onNodeWithTag(PassFaceTags.STRIP)).rows(topEdge)
@@ -246,7 +252,7 @@ class PassFaceStripInstrumentedTest : PassFaceDeviceTestBase() {
         awaitDecodeOf(strip, STRIP_WIDTH, STRIP_HEIGHT)
         val unsignedStrip = captured(composeRule.onNodeWithTag(PassFaceTags.STRIP))
         assertThat(unsignedStrip.at(unsignedStrip.width / 2, unsignedStrip.height / 8)).isEqualTo(IMAGE_GREEN.toArgb())
-        for (next in STATUSES) {
+        for (next in PassFaceFixtures.STATUSES) {
             status = next
             composeRule.waitForIdle()
             assertNoInkAdded(captured(composeRule.onNodeWithTag(PassFaceTags.STRIP)), unsignedStrip)
@@ -261,7 +267,7 @@ class PassFaceStripInstrumentedTest : PassFaceDeviceTestBase() {
         awaitDecodeOf(background, BACKGROUND_DECODE_BOUNDS)
         val unsignedFace = underTheBadge()
         assertThat(unsignedFace.pixels.any { it.isNear(IMAGE_GREEN.toArgb()) }).isTrue()
-        for (next in STATUSES) {
+        for (next in PassFaceFixtures.STATUSES) {
             status = next
             composeRule.waitForIdle()
             assertNoInkAdded(underTheBadge(), unsignedFace)
@@ -309,19 +315,13 @@ class PassFaceStripInstrumentedTest : PassFaceDeviceTestBase() {
 
         val DEAL = field("deal", "Deal", "20% off")
 
-        // Long enough to wrap until its field fills the strip from the top inset down.
-        const val LONG = "percent off everything in the autumn collection, this week and the next, in every shop"
+        // Long enough to wrap until its field starts at the strip's top inset and runs on under the strip.
+        const val LONG =
+            "percent off everything in the autumn collection, this week and the next, in every shop " +
+                "and at the market stall on Sundays"
 
         val BADGE_GROUND = PassFaceFixtures.semantics.signatureBadge.unsignedBackground.toComposeColor()
         val BADGE_INK = PassFaceFixtures.semantics.signatureBadge.unsignedForeground.toComposeColor()
-
-        val STATUSES =
-            listOf(
-                SignatureStatus.Unsigned,
-                SignatureStatus.SelfSigned,
-                SignatureStatus.CertChainIncomplete,
-                SignatureStatus.AppleVerified,
-            )
-        const val SCRIM_ALPHA = 96
+        val SCRIM_ALPHA = PassFaceFixtures.semantics.expiredBadge.scrimAlpha
     }
 }

@@ -174,7 +174,7 @@ abstract class PassFaceTestBase {
     /** The shown pass draws one face, the badge apart, whichever signature status it is given. */
     protected fun assertOneFaceAtEveryStatus() {
         val faces =
-            STATUSES.map { next ->
+            PassFaceFixtures.STATUSES.map { next ->
                 status = next
                 composeRule.waitForIdle()
                 allNodes().filterNot { it.tag() == PassFaceTags.BADGE }.map { it.describe() }
@@ -187,14 +187,6 @@ abstract class PassFaceTestBase {
         const val FACE = "face"
         const val WAIT_MS = 5_000L
         val FACE_WIDTH = 361.dp
-
-        val STATUSES =
-            listOf(
-                SignatureStatus.Unsigned,
-                SignatureStatus.SelfSigned,
-                SignatureStatus.CertChainIncomplete,
-                SignatureStatus.AppleVerified,
-            )
     }
 }
 

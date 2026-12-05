@@ -11,6 +11,8 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import `is`.walt.passes.core.ImageBytes
@@ -24,7 +26,7 @@ import `is`.walt.passes.ui.PassImage
 
 /**
  * What `rememberPassImage` gave, in the slot [modifier] sizes: fitted, or under [ContentScale.Crop] filling it, clipped
- * to it, with no description. A pending or refused image draws nothing at the same size.
+ * to it, with no description. A pending or refused image draws nothing at the same size, which is never the picture's.
  */
 @Composable
 internal fun PassFaceImage(
@@ -42,11 +44,23 @@ internal fun PassFaceImage(
         // Filtered, stated here because drawing a small decode scaled up with filtering is the background's blur.
         painter = remember(bitmap) { BitmapPainter(bitmap.asImageBitmap(), filterQuality = FilterQuality.Low) },
         contentDescription = null,
-        modifier = modifier.clipToBounds(),
+        modifier = modifier.sizedByItsSlotAlone().clipToBounds(),
         alignment = alignment,
         contentScale = contentScale,
     )
 }
+
+/**
+ * Gives what follows the size the slot's modifiers fixed, and none on an axis they left open, as an empty slot has.
+ * An image left to size itself takes its picture's, which under a crop can be wider than a layout can hold.
+ */
+private fun Modifier.sizedByItsSlotAlone(): Modifier =
+    layout { measurable, constraints ->
+        val width = if (constraints.hasFixedWidth) constraints.maxWidth else 0
+        val height = if (constraints.hasFixedHeight) constraints.maxHeight else 0
+        val placeable = measurable.measure(Constraints.fixed(width, height))
+        layout(width, height) { placeable.place(0, 0) }
+    }
 
 /**
  * The image of [kind] this pass's face draws, or null when it has none or its style draws none: the one table of
