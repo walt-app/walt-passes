@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,8 +31,10 @@ import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -43,6 +46,7 @@ import `is`.walt.passes.core.PassType
 import `is`.walt.passes.core.PngHeader
 import `is`.walt.passes.core.TransitType
 import `is`.walt.passes.core.pickImage
+import `is`.walt.passes.ui.core.isolated
 import `is`.walt.passes.ui.rememberPassImage
 
 /**
@@ -67,8 +71,8 @@ private fun StackedPrimaryField(field: PassField, colors: PassFaceColors) {
 }
 
 /**
- * Origin and destination, the first two primary fields, in display type at the row's ends with the route line
- * between them. A lone field is drawn without the line; fields past the second are not drawn.
+ * Origin and destination, the first two primary fields, in display type of one size at the row's ends with the route
+ * line between them. A lone field is drawn without the line; fields past the second are not drawn.
  */
 @Composable
 private fun BoardingRoute(fields: List<PassField>, transit: TransitType, colors: PassFaceColors) {
@@ -80,11 +84,19 @@ private fun BoardingRoute(fields: List<PassField>, transit: TransitType, colors:
         PassFieldCell(origin, colors, type.style, TextAlign.Start, wholeRow, valueAutoSize = type.autoSize)
         return
     }
+    // Both values are sized from both texts, as drawn, so the two come out at one size.
+    val texts = listOf(isolated(fieldValueText(origin)), isolated(fieldValueText(destination)))
+    val measurer = rememberTextMeasurer(cacheSize = ROUTE_SIZES_CACHED)
+    val oneSize =
+        remember(type, texts, measurer) {
+            type.autoSize?.let { LargestOnOneLineEach(it.sizes, texts, type.style, measurer) }
+        }
     Layout(
         content = {
-            PassFieldCell(origin, colors, type.style, TextAlign.Start, valueAutoSize = type.autoSize)
+            // Keyed: a text node whose own text has not changed keeps the size it was laid out at.
+            key(oneSize) { PassFieldCell(origin, colors, type.style, TextAlign.Start, valueAutoSize = oneSize) }
             RouteLine(transit, colors.label)
-            PassFieldCell(destination, colors, type.style, TextAlign.End, valueAutoSize = type.autoSize)
+            key(oneSize) { PassFieldCell(destination, colors, type.style, TextAlign.End, valueAutoSize = oneSize) }
         },
         modifier = Modifier.fillMaxWidth(),
         measurePolicy = RouteMeasurePolicy,
@@ -93,7 +105,7 @@ private fun BoardingRoute(fields: List<PassField>, transit: TransitType, colors:
 
 /**
  * Each end takes at most half the row less the line's least width, and the line what they leave. The two values stand
- * on the baseline of their last lines, whatever their sizes, and the line sits on it.
+ * on the baseline of their last lines, and the line sits on it.
  */
 private val RouteMeasurePolicy =
     MeasurePolicy { (originCell, lineBox, destinationCell), constraints ->
@@ -123,7 +135,7 @@ private fun Placeable.lastBaseline(): Int = this[LastBaseline].takeUnless { it =
 
 /**
  * A rule from each end towards the transit pictogram at its middle, in the pass's label colour: the kernel's drawing,
- * with nothing for TalkBack to read. Too narrow for the rule, it shows the pictogram alone.
+ * with nothing for TalkBack to read.
  */
 @Composable
 private fun RouteLine(transit: TransitType, color: Color) {
@@ -137,7 +149,7 @@ private fun RouteLine(transit: TransitType, color: Color) {
             .drawBehind {
                 val box = ROUTE_GLYPH_SIZE.toPx()
                 val inset = ROUTE_LINE_INSET.toPx()
-                val rule = Size((size.width - box) / 2 - ROUTE_GLYPH_GAP.toPx() - inset, ROUTE_RULE.toPx())
+                val rule = Size(routeRuleLength(size.width), ROUTE_RULE.toPx())
                 if (rule.width > 0f) {
                     val top = (size.height - rule.height) / 2
                     drawRect(color, Offset(inset, top), rule)
@@ -151,6 +163,12 @@ private fun RouteLine(transit: TransitType, color: Color) {
                 }
             },
     )
+}
+
+/** How long each of the line's two rules is in a line [width] wide: zero where a rule would be a stub. */
+internal fun Density.routeRuleLength(width: Float): Float {
+    val room = (width - ROUTE_GLYPH_SIZE.toPx()) / 2 - ROUTE_GLYPH_GAP.toPx() - ROUTE_LINE_INSET.toPx()
+    return if (room >= ROUTE_RULE_MIN_LENGTH.toPx()) room else 0f
 }
 
 /**
@@ -219,6 +237,9 @@ internal fun PassFooter(pass: Pass, face: PassFaceContext) {
     PassFaceImage(image, Modifier.fillMaxWidth().height(FOOTER_HEIGHT).testTag(PassFaceTags.FOOTER))
 }
 
+// Two texts at each of the six sizes a route's values can take.
+private const val ROUTE_SIZES_CACHED = 12
+
 // The least the line takes: the pictogram between its two insets.
 internal val ROUTE_LINE_MIN_WIDTH = 44.dp
 private val ROUTE_LINE_HEIGHT = 24.dp
@@ -226,6 +247,7 @@ private val ROUTE_LINE_INSET = 12.dp
 private val ROUTE_GLYPH_SIZE = 20.dp
 private val ROUTE_GLYPH_GAP = 4.dp
 private val ROUTE_RULE = 2.dp
+private val ROUTE_RULE_MIN_LENGTH = 12.dp
 
 // PassKit's footer box is 286 x 15 points.
 internal val FOOTER_WIDTH = 286.dp

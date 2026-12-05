@@ -79,14 +79,19 @@ class PassFaceBodiesTest : PassFaceTestBase() {
     }
 
     @Test
-    fun aValueTooWideForItsEndIsDrawnSmallerOnOneLine() {
-        show(boarding(route(origin = "Lisboa")))
+    fun originAndDestinationShareTheLargestSizeThatHoldsBothOnOneLine() {
+        show(boarding())
+        val display = lineHeightOf("LIS")
 
-        val origin = layoutOfText("Lisboa")
+        shown = boarding(route(origin = "Lisboa"))
+        composeRule.waitForIdle()
 
-        assertThat(origin.lineCount).isEqualTo(1)
-        assertThat(origin.isCut()).isFalse()
-        assertThat(lineHeightOf("Lisboa")).isLessThan(lineHeightOf("OPO"))
+        for (value in listOf("Lisboa", "OPO")) {
+            assertWithMessage(value).that(layoutOfText(value).lineCount).isEqualTo(1)
+            assertWithMessage(value).that(layoutOfText(value).isCut()).isFalse()
+        }
+        assertThat(lineHeightOf("Lisboa")).isLessThan(display)
+        assertThat(lineHeightOf("OPO")).isEqualTo(lineHeightOf("Lisboa"))
     }
 
     @Test
@@ -105,14 +110,16 @@ class PassFaceBodiesTest : PassFaceTestBase() {
         assertNothingLeavesTheFace()
     }
 
-    /** The line is the kernel's, so its place follows from the values alone: on the baseline of their last lines. */
+    /** The line's place follows from the values alone: on the baseline their last lines share. */
     @Test
-    fun valuesOfTwoSizesStandOnOneBaselineAndTheLineSitsOnIt() {
+    fun whenOneValueWrapsBothTakeTheSmallestSizeOnOneBaselineAndTheLineSitsOnIt() {
         show(boarding(route(destination = "Vila Nova de Gaia")))
 
         val origin = baselineOf("LIS")
 
         assertThat(layoutOfText("Vila Nova de Gaia").lineCount).isGreaterThan(1)
+        assertThat(lineHeightOf("LIS")).isWithin(2f).of(lineHeightOf("Vila Nova de Gaia"))
+        assertThat(lineHeightOf("LIS")).isWithin(1f).of(px(HEADLINE_SMALL_NATURAL_LINE))
         assertThat(baselineOf("Vila Nova de Gaia")).isWithin(1f).of(origin)
         assertThat(boundsOf(PassFaceTags.ROUTE_LINE).bottom).isWithin(1f).of(origin)
     }
@@ -467,6 +474,9 @@ class PassFaceBodiesTest : PassFaceTestBase() {
         val DISPLAY_LARGE = 57.dp
         val HEADLINE_LARGE = 32.dp
         val HEADLINE_SMALL_LINE = 32.dp
+
+        // A line of the display style drawn at headlineSmall's 24 sp: as tall as the font asks, 28.5 dp.
+        val HEADLINE_SMALL_NATURAL_LINE = 28.5.dp
 
         val FOOTER = PassFaceFixtures.solidPng(286, 15, Color.Magenta)
         val THUMBNAIL = PassFaceFixtures.solidPng(80, 100, Color.Cyan)

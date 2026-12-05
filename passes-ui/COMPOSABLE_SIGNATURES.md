@@ -71,7 +71,8 @@ fails fast.
  *   and those past the second are not drawn. A generic pass's first is in display type
  *   with the thumbnail at the row's end, and later ones are stacked under it. Every
  *   other style's are stacked. A display value too wide for its slot steps down the
- *   host's type scale until it sits on one line, and wraps at `headlineSmall`'s size.
+ *   host's type scale until it sits on one line, and wraps at `headlineSmall`'s size;
+ *   a boarding pass's two are drawn at one size.
  * - Secondary and auxiliary fields for every style, four to a row, each aligned as it
  *   states, then a boarding pass's footer image.
  * - The code on a literally white panel, at `BarcodeView`'s minimum sizes and narrower

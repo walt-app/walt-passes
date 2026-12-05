@@ -7,6 +7,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.TextUnit
@@ -14,7 +15,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.isSpecified
 
 /** The type a primary value is drawn in: [style], at the size [autoSize] picks when it is not null. */
-internal data class PrimaryValueType(val style: TextStyle, val autoSize: TextAutoSize?)
+internal data class PrimaryValueType(val style: TextStyle, val autoSize: LargestOnOneLine?)
 
 /**
  * [display] for a primary value, stepping down through the host scale's own sizes to `headlineSmall`'s when the value
@@ -46,6 +47,25 @@ internal data class LargestOnOneLine(val sizes: List<TextUnit>) : TextAutoSize {
         largestOnOneLine(sizes) { size ->
             performLayout(constraints, text, size).let { it.lineCount <= 1 && !it.didOverflowWidth }
         }
+}
+
+/**
+ * Draws each of [texts] at one size: [largestOnOneLine] of [sizes] at which every one sits on a line of the width on
+ * offer. Laid out with [measurer], since the scope lays out only the text it sizes; equal widths give equal sizes.
+ */
+internal data class LargestOnOneLineEach(
+    val sizes: List<TextUnit>,
+    val texts: List<String>,
+    val style: TextStyle,
+    val measurer: TextMeasurer,
+) : TextAutoSize {
+    override fun TextAutoSizeLayoutScope.getFontSize(constraints: Constraints, text: AnnotatedString): TextUnit {
+        val width = Constraints(maxWidth = constraints.maxWidth)
+        return largestOnOneLine(sizes) { size ->
+            val sized = style.copy(fontSize = size)
+            texts.all { measurer.measure(it, sized, constraints = width, density = this).lineCount <= 1 }
+        }
+    }
 }
 
 /**

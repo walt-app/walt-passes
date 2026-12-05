@@ -111,14 +111,8 @@ internal fun PassFieldCell(
     maxLines: Int = Int.MAX_VALUE,
     valueAutoSize: TextAutoSize? = null,
 ) {
-    val strings = LocalLocalizedStrings.current
-    val fieldValues = LocalFieldValueContext.current
-    val label = strings.lookupOrSelf(field.label)
-    // Only a relative date reads the clock, so only it reformats when the host's now moves.
-    val now = if (field.valueStyle.isRelative) fieldValues.nowEpochMillis else 0L
-    val value = remember(field, strings, fieldValues.locale, fieldValues.timeZoneId, now) {
-        formatFieldValue(field, strings, fieldValues.locale, fieldValues.timeZoneId, now)
-    }
+    val label = LocalLocalizedStrings.current.lookupOrSelf(field.label)
+    val value = fieldValueText(field)
     Column(
         modifier = modifier.semantics(mergeDescendants = true) {},
         horizontalAlignment = align.toHorizontal(),
@@ -127,6 +121,18 @@ internal fun PassFieldCell(
             IssuerText(it, MaterialTheme.typography.labelSmall, colors.label, textAlign = align, maxLines = maxLines)
         }
         IssuerText(value, valueStyle, colors.ink, textAlign = align, maxLines = maxLines, autoSize = valueAutoSize)
+    }
+}
+
+/** The field's value as `formatFieldValue` prints it for the face's locale, zone and clock. */
+@Composable
+internal fun fieldValueText(field: PassField): String {
+    val strings = LocalLocalizedStrings.current
+    val fieldValues = LocalFieldValueContext.current
+    // Only a relative date reads the clock, so only it reformats when the host's now moves.
+    val now = if (field.valueStyle.isRelative) fieldValues.nowEpochMillis else 0L
+    return remember(field, strings, fieldValues.locale, fieldValues.timeZoneId, now) {
+        formatFieldValue(field, strings, fieldValues.locale, fieldValues.timeZoneId, now)
     }
 }
 
