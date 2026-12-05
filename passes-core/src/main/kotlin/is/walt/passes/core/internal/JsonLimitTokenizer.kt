@@ -3,18 +3,8 @@ package `is`.walt.passes.core.internal
 import `is`.walt.passes.core.ParserConfig
 
 /**
- * Defensive ceiling check the kotlinx parser does not natively enforce. Iterates
- * source bytes once, tracking nesting depth and the byte length of in-progress JSON
- * string tokens. ASCII-byte scanning is safe over UTF-8: continuation bytes
- * (`0x80..0xBF`) cannot collide with `{`, `}`, `[`, `]`, `"`, or `\`.
- *
- * String byte-counting uses source bytes (overcount by escape-sequence shrinkage),
- * not decoded character bytes — the guard's intent is to bound JSON-bomb expansion
- * before allocation, and the overcount is conservative (never lets an over-budget
- * string through). Returns `null` on success, or the first arm that tripped. JSON
- * well-formedness is intentionally not verified here — kotlinx.serialization handles
- * that downstream — so an unbalanced bracket pair sails through here and surfaces as
- * [PassJsonFailure.InvalidJson] from the typed parse.
+ * The nesting and per-string byte ceilings kotlinx does not enforce, in one scan of UTF-8 [bytes], whose multi-byte
+ * sequences hold no JSON structural byte. A string counts with its escapes unshrunk; well-formedness is the parser's.
  */
 internal fun enforceJsonLimits(
     bytes: ByteArray,

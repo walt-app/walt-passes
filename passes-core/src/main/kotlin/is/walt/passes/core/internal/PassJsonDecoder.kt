@@ -24,8 +24,8 @@ import kotlinx.serialization.json.intOrNull
 import java.time.OffsetDateTime
 
 /**
- * `pass.json` as a [Pass] without images or locales: limits before kotlinx sees the bytes, a strict parse, then text
- * caps. The keys `SECURITY.md` lists as parsed and ignored have no field on [Pass] to hold them.
+ * `pass.json` as a [Pass] without images or locales: a strict decode, limits before kotlinx sees the text, a strict
+ * parse, then text caps. The keys `SECURITY.md` lists as parsed and ignored have no field on [Pass] to hold them.
  */
 internal fun decodePassJson(
     entries: Map<String, ByteArray>,
@@ -34,14 +34,18 @@ internal fun decodePassJson(
     val bytes =
         entries[PASS_JSON_FILE_NAME]
             ?: return PassJsonDecodeResult.Failed(PassJsonFailure.Missing)
-    val decoded = enforceJsonLimits(bytes, config)?.let { PassJsonDecodeResult.Failed(it) } ?: parseAndMap(bytes)
+    val decoded =
+        decodeText(bytes)?.let { text ->
+            // The limit scan is sound over UTF-8 only, so it reads the text's UTF-8 form whatever the entry's encoding.
+            enforceJsonLimits(text.toByteArray(), config)?.let { PassJsonDecodeResult.Failed(it) } ?: parseAndMap(text)
+        } ?: PassJsonDecodeResult.Failed(PassJsonFailure.InvalidJson)
     val textLimit = (decoded as? PassJsonDecodeResult.Ok)?.let { passTextLimit(it.pass, config) }
     return textLimit?.let { PassJsonDecodeResult.Failed(PassJsonFailure.TextTooLong(it)) } ?: decoded
 }
 
-private fun parseAndMap(bytes: ByteArray): PassJsonDecodeResult {
+private fun parseAndMap(text: String): PassJsonDecodeResult {
     val root =
-        runCatching { PASS_JSON.parseToJsonElement(bytes.decodeToString()) as? JsonObject }
+        runCatching { PASS_JSON.parseToJsonElement(text) as? JsonObject }
             .getOrNull()
             ?: return PassJsonDecodeResult.Failed(PassJsonFailure.InvalidJson)
     val versionFailure = checkVersion(root)

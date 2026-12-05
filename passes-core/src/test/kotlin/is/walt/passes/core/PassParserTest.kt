@@ -2,7 +2,10 @@ package `is`.walt.passes.core
 
 import com.google.common.truth.Truth.assertThat
 import `is`.walt.passes.core.internal.SyntheticPkpass
+import `is`.walt.passes.core.internal.utf16LeWithBom
+import `is`.walt.passes.core.internal.utf8WithBom
 import org.junit.Test
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -95,6 +98,25 @@ class PassParserTest {
         assertThat(result).isInstanceOf(ParseResult.Tampered::class.java)
         assertThat((result as ParseResult.Tampered).reason)
             .isEqualTo(TamperReason.FileHashMismatch)
+    }
+
+    @Test
+    fun passWithUtf8BomOnBothJsonFilesParsesAndItsSignatureVerifies() {
+        assertEncodedPassParses { it.utf8WithBom() }
+    }
+
+    @Test
+    fun passWithUtf16JsonFilesParsesAndItsSignatureVerifies() {
+        assertEncodedPassParses { it.utf16LeWithBom() }
+    }
+
+    @Test
+    fun passJsonWithItsBomStrippedAfterHashingIsTampered() {
+        val shipped = SyntheticPkpass.minimalPassJson("generic")
+        val manifest = "{\"pass.json\":\"${sha1Hex(shipped.utf8WithBom())}\"}".utf8WithBom()
+        val zip = synthesizeArchive(mapOf("pass.json" to shipped.toByteArray(), "manifest.json" to manifest))
+        val result = PassParser.create().parse(PassSource.Bytes(zip))
+        assertThat(result).isEqualTo(ParseResult.Tampered(TamperReason.FileHashMismatch))
     }
 
     @Test
@@ -530,6 +552,20 @@ class PassParserTest {
         val success = result as ParseResult.Success
         assertThat(success.pass.type).isEqualTo(expected)
         assertThat(success.signatureStatus).isEqualTo(SignatureStatus.Unsigned)
+    }
+
+    private fun assertEncodedPassParses(encode: (String) -> ByteArray) {
+        val zip = SyntheticPkpass.signedSelfSignedEncoded(SyntheticPkpass.minimalPassJson("eventTicket"), encode)
+        val success = PassParser.create().parse(PassSource.Bytes(zip)) as ParseResult.Success
+        assertThat(success.pass.type).isEqualTo(PassType.EventTicket)
+        assertThat(success.pass.organizationName).isEqualTo("Test Org")
+        // SelfSigned, not a tamper: the signature was checked over manifest.json as shipped.
+        assertThat(success.signatureStatus).isEqualTo(SignatureStatus.SelfSigned)
+    }
+
+    private fun sha1Hex(bytes: ByteArray): String {
+        val digest = MessageDigest.getInstance("SHA-1").digest(bytes)
+        return digest.joinToString("") { "%02x".format(it) }
     }
 
     private fun synthesizeArchive(members: Map<String, ByteArray>): ByteArray {

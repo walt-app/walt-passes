@@ -2,137 +2,23 @@ package `is`.walt.passes.core.internal
 
 import `is`.walt.passes.core.LocalizedStrings
 import `is`.walt.passes.core.ParserConfig
-import java.nio.ByteBuffer
-import java.nio.charset.Charset
-import java.nio.charset.CodingErrorAction
-import java.nio.charset.StandardCharsets
 
 /**
- * Parses a single Apple .strings localization payload (the PKPASS per-locale
- * `<locale>.lproj/pass.strings`) into a [LocalizedStrings]. Pure function: no I/O,
- * iteration order matches source order via [LinkedHashMap], duplicate keys are
- * resolved last-write-wins (matching Apple's parser).
- *
- * **Grammar.** Old-style plist strings grammar (subset; see ADR 0001 addendum
- * 2026-10-12 for what is accepted and the deliberate divergences from Apple's parser).
- *
- * **Defense-in-depth ordering.** The function runs three layers, in order, and the
- * earliest-firing arm wins:
- *
- *  1. Charset sniff and strict decode — a UTF-32 / UTF-16 / UTF-8 BOM signs the file;
- *     without one, a NUL-byte pattern identifies BOM-less UTF-16 (Apple sniffs it
- *     too), and UTF-8 is the default. The decoder REPORTs malformed input and
- *     unmappable characters, so undecodable bytes fail as
- *     [StringsFailure.InvalidEncoding] rather than producing U+FFFD replacement
- *     characters and silently mis-rendering on screen. There is deliberately no
- *     single-byte fallback: no legacy charset can be detected reliably.
- *  2. Hand-rolled lexer / parser ([StringsLexer]) — single-pass character walker with
- *     explicit state for in-string and in-comment tokens. Regex on this format is
- *     brittle: Apple's `\Uxxxx` escape is 4 hex digits (not a 21-bit codepoint),
- *     supplementary-plane codepoints arrive as paired `\Uxxxx\Uxxxx` surrogates,
- *     block comments do not nest, and a backslash before EOL yields the line break
- *     itself rather than a line continuation.
- *  3. Caps, checked mid-read: [ParserConfig.maxValueChars] on every key and value,
- *     [ParserConfig.maxJsonStringBytes] on each value's UTF-8 size, [ParserConfig.maxStringsEntries] on keys.
- *
- * Surrogate handling. Supplementary-plane codepoints (emoji etc.) appear in the
- * source as `\UD83D\UDE00`-style pairs. The lexer accepts a high surrogate followed
- * immediately by `\U<low>` and emits both halves verbatim — the resulting Kotlin
- * String is well-formed UTF-16. Lone surrogates are rejected as
- * [StringsFailure.BadEscape]; the strict charset decoder blocks malformed UTF-16
- * from raw bytes, and rejecting unpaired `\Uxxxx` keeps the same posture across the
- * escape boundary.
+ * One `<locale>.lproj/pass.strings` as a [LocalizedStrings], in source order, a repeated key keeping its last value:
+ * a strict decode ([decodeText]), then a lexer that checks the caps mid-read. Grammar: ADR 0001, `.strings` addendum.
  */
 internal fun parseStrings(
     bytes: ByteArray,
     config: ParserConfig,
 ): StringsResult {
     val text =
-        decodeStringsBytes(bytes)
+        decodeText(bytes)
             ?: return StringsResult.Failed(StringsFailure.InvalidEncoding)
     return try {
         StringsResult.Ok(StringsLexer(text, config).parse())
     } catch (e: StringsParseException) {
         StringsResult.Failed(e.failure)
     }
-}
-
-/**
- * Picks the charset from a BOM, else from the BOM-less UTF-16 sniff, else UTF-8, and
- * decodes strictly; a sniffed UTF-16 that fails to decode falls back to UTF-8. Returns
- * `null` if decoding fails, surfaced as [StringsFailure.InvalidEncoding].
- *
- * The BOM is stripped before decoding: Java's explicit-endian charsets do not treat it
- * as a marker and would surface a spurious leading U+FEFF.
- */
-private fun decodeStringsBytes(bytes: ByteArray): String? {
-    val bom = BOMS.firstOrNull { (prefix, _) -> hasPrefix(bytes, prefix) }
-    return if (bom != null) {
-        decodeStrict(bytes, bom.second, bom.first.size)
-    } else {
-        sniffBomlessUtf16(bytes)?.let { decodeStrict(bytes, it, 0) }
-            ?: decodeStrict(bytes, StandardCharsets.UTF_8, 0)
-    }
-}
-
-private fun decodeStrict(
-    bytes: ByteArray,
-    charset: Charset,
-    skip: Int,
-): String? {
-    val decoder =
-        charset.newDecoder()
-            .onMalformedInput(CodingErrorAction.REPORT)
-            .onUnmappableCharacter(CodingErrorAction.REPORT)
-    // The JDK's UTF-32 decoder passes surrogate code points through even under REPORT.
-    return runCatching {
-        decoder.decode(ByteBuffer.wrap(bytes, skip, bytes.size - skip)).toString()
-    }.getOrNull()?.takeUnless { it.hasUnpairedSurrogate() }
-}
-
-private fun String.hasUnpairedSurrogate(): Boolean {
-    var i = 0
-    while (i < length) {
-        val c = this[i]
-        when {
-            c.isHighSurrogate() && i + 1 < length && this[i + 1].isLowSurrogate() -> i += 2
-            c.isSurrogate() -> return true
-            else -> i++
-        }
-    }
-    return false
-}
-
-/**
- * ASCII-heavy UTF-16 puts a NUL in every other byte. Requiring that on at least half the
- * sampled units, and none at the other parity, keeps UTF-8 with a stray U+0000 as UTF-8.
- */
-private fun sniffBomlessUtf16(bytes: ByteArray): Charset? {
-    if (bytes.size < 2 || bytes.size % 2 != 0) return null
-    val sample = minOf(bytes.size, UTF16_SNIFF_BYTES)
-    var evenNuls = 0
-    var oddNuls = 0
-    for (i in 0 until sample) {
-        when {
-            bytes[i] != ZERO_BYTE -> Unit
-            i % 2 == 0 -> evenNuls++
-            else -> oddNuls++
-        }
-    }
-    val units = sample / 2
-    return when {
-        evenNuls == 0 && oddNuls * 2 >= units -> StandardCharsets.UTF_16LE
-        oddNuls == 0 && evenNuls * 2 >= units -> StandardCharsets.UTF_16BE
-        else -> null
-    }
-}
-
-private fun hasPrefix(
-    bytes: ByteArray,
-    prefix: ByteArray,
-): Boolean {
-    if (bytes.size < prefix.size) return false
-    return prefix.indices.all { bytes[it] == prefix[it] }
 }
 
 /**
@@ -393,8 +279,6 @@ private const val UNICODE_ESCAPE_HEX_DIGITS = 4
 private const val SURROGATE_PARTNER_PREFIX_LEN = 2
 private const val UTF8_TWO_BYTE_THRESHOLD = 0x80
 private const val UTF8_THREE_BYTE_THRESHOLD = 0x800
-private const val UTF16_SNIFF_BYTES = 64
-private const val ZERO_BYTE: Byte = 0
 private const val UNQUOTED_PUNCTUATION = "_$/:.-"
 private const val LINE_TERMINATORS = "\n\r\u2028\u2029"
 
@@ -413,20 +297,4 @@ private val SIMPLE_ESCAPES: Map<Char, Char> =
         'v' to '\u000B',
         '\n' to '\n',
         '\r' to '\r',
-    )
-
-private val BOM_UTF8 = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
-private val BOM_UTF16BE = byteArrayOf(0xFE.toByte(), 0xFF.toByte())
-private val BOM_UTF16LE = byteArrayOf(0xFF.toByte(), 0xFE.toByte())
-private val BOM_UTF32BE = byteArrayOf(0, 0, 0xFE.toByte(), 0xFF.toByte())
-private val BOM_UTF32LE = byteArrayOf(0xFF.toByte(), 0xFE.toByte(), 0, 0)
-
-// UTF-32LE before UTF-16LE: their BOMs share a two-byte prefix.
-private val BOMS: List<Pair<ByteArray, Charset>> =
-    listOf(
-        BOM_UTF32BE to Charset.forName("UTF-32BE"),
-        BOM_UTF32LE to Charset.forName("UTF-32LE"),
-        BOM_UTF8 to StandardCharsets.UTF_8,
-        BOM_UTF16BE to StandardCharsets.UTF_16BE,
-        BOM_UTF16LE to StandardCharsets.UTF_16LE,
     )
