@@ -97,7 +97,11 @@ fails fast.
  * TalkBack reads a field's label with its value, and the code as what it is ("QR code")
  * followed by its `altText`.
  *
- * An expired or voided pass still takes the overlay's scrim, now clipped to the card.
+ * An expired or voided pass is washed (ADR 0003, face amendment): the face takes the
+ * host's wash ground and wash ink in place of the pass's colours, draws no background
+ * image and its other images without their colours, and gives the first header
+ * field's slot, or the header's end, to the kernel's label: "Expired" over the date,
+ * or "Voided". The code panel and the badge are as on any face.
  */
 @Composable
 public fun PassFront(
@@ -126,7 +130,8 @@ What each optional parameter is for:
 - `showSignatureBadge` and `showExpiredOverlay` are the two bounded opt-outs of ADR 0003
   D5, for a host that states that signal itself. Neither is ever set by signature status.
   A host that turns the badge off states the status in the words `signatureStatusWords`
-  returns (below).
+  returns (below). With `showExpiredOverlay` off, an expired or voided pass is drawn
+  unwashed and unlabelled, as a current one is.
 - `imageCache` keeps what the face's own decodes produced or refused, so a face shown
   again draws its images in the first frame. A host that passes one clears it as
   `TRUST_CLAIMS.md` section 6 says, and an import surface passes none.
@@ -420,14 +425,28 @@ public object BarcodeCreateConfirmTestTags {
 ```kotlin
 /**
  * Renders the expired/voided scrim and pill for [state], from [ExpiredOverlayState.from].
- * It has no `enabled` parameter; on [PassFront] the one host opt-out is
- * `showExpiredOverlay` (ADR 0003 D5).
+ * The pill reads "Expired" with the date as [locale] writes it, or "Voided". It has no
+ * `enabled` parameter. [PassFront] does not draw it: an expired pass's face is washed,
+ * and the one host opt-out there is `showExpiredOverlay` (ADR 0003 D5).
  */
 @Composable
 public fun ExpiredOverlay(
     state: ExpiredOverlayState,
     modifier: Modifier = Modifier,
     locale: PassLocale = PassLocale("en"),
+)
+
+/**
+ * The host's colours for an expired or voided pass: the wash `PassFront` draws, and the
+ * overlay's pill and the strength of its black scrim. Construction throws unless the
+ * wash ground and wash ink are opaque and at least 4.5 to one apart.
+ */
+public data class ExpiredBadgeStyle(
+    public val pillBackground: ArgbColor,
+    public val pillForeground: ArgbColor,
+    public val scrimAlpha: Int,
+    public val washGround: ArgbColor,
+    public val washInk: ArgbColor,
 )
 ```
 
@@ -473,6 +492,8 @@ security-policy edit, not a refactor:
    comes only from `ExpiredOverlayState.from`; `showExpiredOverlay = false` is the
    single bounded host opt-out (ADR 0003 D5, TRUST_CLAIMS section 5), and the state
    assumes the current time as `nowEpochMillis` (`SECURITY.md`, the app's controls).
+   `ExpiredBadgeStyle`'s wash ground and wash ink have no default and are refused
+   unless opaque and 4.5 to one apart, so no theme makes a washed face unreadable.
 3. The signature badge has no suppress parameter other than
    `PassFront.showSignatureBadge`, the single bounded host opt-out, after which the
    host states the band in the words `signatureStatusWords` returns (ADR 0003 D5);

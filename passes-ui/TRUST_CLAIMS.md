@@ -210,38 +210,101 @@ intent, so this is a host obligation. `EmailIntent` carries only `emailAddress`
 and `sourceField` (`SecurityIntent.kt:64-67`), so the kernel gives the host no
 subject or body to forward.
 
-## 5. Expired / voided overlay
+## 5. Expired / voided wash and overlay
 
-**What the user sees.** A pass that has either passed its `expirationDate` or been
-marked `voided: true` carries a dim scrim over its front and a pill reading
-"Expired" or "Voided". The pill is centred on the face, so on a face made tall by many
-fields it can sit below the first screen while the dim alone shows above (ADR 0003,
-face amendment).
+**What the user sees.** On `PassFront`, a pass that has passed its `expirationDate` or
+is marked `voided: true` is washed. The face is drawn in the host's wash ground with
+every string in the host's wash ink, in place of the pass's colours; its background
+image is not drawn and its other images are drawn without their colours. The header
+carries the kernel's label where the first header field stood, or at the header's end
+when the pass has none: "Expired" over the day it expired, as the face's locale writes
+a date in the device's zone, or "Voided". The code stays on its white panel, undimmed,
+and the badge keeps its colours. The standalone `ExpiredOverlay` instead draws a black
+scrim over what it covers and a pill reading "Expired" with that date, or "Voided".
 
 **Trust claim.** A pass whose validity window has closed cannot present as valid
-*without the host disclosing that status elsewhere on the same screen*. `ExpiredOverlay`
-has no `enabled` parameter and no theme token that hides it. `PassFront.showExpiredOverlay = false`
-suppresses only the scrim composition step on `PassFront`, for a host whose own chrome
-already presents the expired/voided state (e.g. walt-android's archival detail surface
-with a `PAST PASS` eyebrow and an `Expired {date}` pill). The expiration date and voided
-flag still flow through to the host, and `ExpiredOverlay` called directly stays
-non-suppressible. A host that suppresses the overlay without an equivalent disclosure
-breaks the contract; the bounded opt-in (one boolean on one composable, no overload
-that lets a host *display* an arbitrary expiry state) keeps the breach legible in
-code review. All of this assumes the host passes the current time as `nowEpochMillis`
-(`SECURITY.md`, the app's controls).
+*without the host disclosing that status elsewhere on the same screen*.
+
+- **The state is the kernel's.** `PassFront` computes it from `expirationDate`, `voided`
+  and `nowEpochMillis`: voided wins over the date, and an expiry equal to now counts.
+  No parameter displays another state. All of this assumes the host passes the current
+  time as `nowEpochMillis` (`SECURITY.md`, the app's controls).
+- **No issuer colour is left.** The pass's colours are not drawn, a washed face decodes
+  no background, and every other image is drawn through a filter that keeps its greys
+  alone. A colour glyph, an emoji, takes no text colour, so issuer text that may hold
+  one is drawn black and each pixel then takes the wash ink at the strength of its own
+  darkness: letters come out in the ink and the glyph in tones of it. The test is the
+  string's code points: one past ASCII that Unicode lists as an emoji or a part of one,
+  a private-use one, or one the platform's Unicode does not know. The signed name's
+  line is always drawn this way on a washed face.
+- **The label has a slot issuer content cannot take.** It is laid out as a header
+  field, the word over the date, and the header's row measures it ahead of the
+  `logoText` and the header fields beside it, which are cut to what it leaves. It has
+  no line cap and no ellipsis, so it wraps where the row is narrower than it and is
+  never cut. No image shares its slot. Its words are the kernel's, in English in every
+  locale, and its date is ICU's text for the instant, left out if it would run past 32
+  characters. TalkBack reads the word and the date as one item, in the header.
+- **The host's wash cannot hide it.** `ExpiredBadgeStyle` refuses, when it is
+  constructed or copied, a wash ground or wash ink that is not opaque and a pair under
+  4.5 to one by WCAG's ratio. Every string on a washed face is in that ink, none
+  thinned, and all but the tile's letter and a field over a strip stand on that flat
+  ground.
+- **One switch.** `PassFront.showExpiredOverlay = false` removes the wash and its label
+  on `PassFront`, and the face then draws as a current pass's does, for a host whose
+  own chrome already presents the expired/voided state (e.g. walt-android's archival
+  detail surface with a `PAST PASS` eyebrow and an `Expired {date}` pill). The
+  expiration date and voided flag still flow through to the host. A host that turns it
+  off without an equivalent disclosure breaks the contract; the bounded opt-in (one
+  boolean on one composable, no overload that lets a host *display* an arbitrary expiry
+  state) keeps the breach legible in code review. `PassImportConfirm` takes the
+  default, so a file already expired or voided is shown washed before it is accepted.
+
+**What it does not hold.** Every string on a washed face is in one ink, so only its slot
+and its words set the label apart from an issuer header field reading "Valid through
+2030", and an issuer design in greys looks much the same washed as not. The first
+primary field over a strip stands in the wash ink on the strip's own greys, so over a
+dark strip a dark ink is hard to read; the label stands on the flat ground. A colour
+glyph on a code point the test above passes over keeps its colours, and so does an
+emoji in a code's `altText`, as on a current face. The standalone `ExpiredOverlay` has
+no `enabled` parameter, but it draws whatever state its caller passes, and its pill
+colours and scrim strength are the host's and are not checked: a host can theme its own
+overlay faint. Neither reaches the wash on `PassFront`.
 
 **How tested.**
 
 - `PublicApiSurfaceTest` covers `ExpiredOverlayState.from` end-to-end: voided over
   date, equal epoch as expired, future as none, no expiration as none.
-- `TrustClaimSurfaceTest` covers the default overlay and each opt-out on `PassFront`.
+- `ExpiredBadgeStyleTest` pins the wash pair: taken at 4.5 to one, refused just under
+  it, refused when either colour is not opaque, held to the same rule through `copy`,
+  and with no default.
+- `ExpiredWordsTest` pins the words: the date by locale and by zone, "Voided" with no
+  date, and that no instant, locale tag or zone id throws or lengthens the label.
+- `PassFaceWashTest` pins the label on the face: for an expired pass, a voided one
+  whatever its date, and an expiry equal to now; removed by `showExpiredOverlay` alone,
+  whatever the badge switch, the user label, the cache or the layout direction; in the
+  first header field's slot with the next two after it, or at the header's end; whole
+  beside the widest logo, a long `logoText` and four long header fields, at twice the
+  font scale and in a narrow face; with no image or text over it; read as one item
+  ahead of the signed name. It also pins that a washed face neither draws nor decodes
+  a background, still draws its other images, its code, its name line and its badge,
+  and is one face at every signature status.
+- `PassFaceWashHelpersTest` pins which strings are drawn through the ink and the
+  arithmetic that turns black into the ink and white into nothing.
+- `TrustClaimSurfaceTest` covers the default label and each opt-out on `PassFront`, and
+  the overlay's pill for each state and in the locale it is passed.
 - `ComposableSurfaceLockTest.passFrontHasExactlyTenUserVisibleParameters` pins the
   widest `PassFront` overload, which has no `ExpiredOverlayState` parameter. No test
   forbids a second `PassFront` overload; review enforces it.
-- `PassFaceInstrumentedTest` pins on a device that the scrim dims the face and paints
-  nothing outside the card's rounded shape. No test pins how the pill renders;
-  `TrustClaimSurfaceTest` asserts its text is displayed.
+- `PassFaceWashInstrumentedTest` reads pixels on a device: every style's face, expired
+  and voided, in the wash ground inside its rounded shape with no pixel in a pass
+  colour; the same face in the pass's colours with the switch off; every string, the
+  label, the name line, the letter tile and the route line in the wash ink on its
+  ground; an emoji in issuer text and in the name line keeping no colour of its own,
+  after a control that the device draws it in one; the logo, a strip, a thumbnail and
+  a footer in greys alone, each in its slot; an event ticket's background gone and its
+  thumbnail grey; the code panel white with black ink and the badge in its colours.
+  `ExpiredOverlayInstrumentedTest` reads the standalone overlay's scrim as black at
+  the host's strength, with the pill in the host's pill colour.
 
 ## 6. Bounded image rendering
 
@@ -332,13 +395,15 @@ on an event ticket, a store card or a coupon; a thumbnail only on a generic pass
 event ticket with no strip; and a background only on an event ticket with no strip. An
 event ticket's strip rules out its background and thumbnail whether the strip decodes or
 is refused. Each image is clipped to its slot, the card's shape clips everything the
-face draws, and no image is drawn over the signed name's line, the badge or the code
-panel. The footer sits on the face's ground above the white panel, never inside it. The
+face draws, and no image is drawn over the signed name's line, the badge, the expired
+label or the code panel. The footer sits on the face's ground above the white panel, never inside it. The
 strip has the primary fields' place, under the badge. An event ticket's background lies
 under the whole face: the name line, the badge and the fields are drawn over it, and the
 code panel is opaque white over it. Which image draws depends on the pass file, the
-locale and the screen's density, never on signature status, and no parameter turns the
-images off. A refused logo gives its slot to the icon and a refused icon to the letter
+locale, the screen's density and whether the face is washed (section 5: no background,
+the others without their colours), never on signature status, and no parameter turns
+the images off apart from `showExpiredOverlay` restoring an expired pass's own. A
+refused logo gives its slot to the icon and a refused icon to the letter
 tile, and the face then draws as it does for a pass without that image. Any other
 refused image leaves its slot empty at the size it had, so nothing else on the face
 moves. The footer is fitted whole in its strip. The thumbnail's slot takes the image's
@@ -372,8 +437,8 @@ signed name are each cut at the gap between them. Field text below the header ha
 line cap, and long values or many fields push the code panel down the face. The code
 panel is literally white with its `altText` painted black, whatever colours the pass
 declares and whatever the host's type carries, and the `altText` cannot be selected; a
-colour glyph in it, such as an emoji, keeps its own colours. Until the wash lands, an
-expired pass's scrim dims the panel with the rest of the face.
+colour glyph in it, such as an emoji, keeps its own colours. A washed face's panel is
+the same white, undimmed (section 5).
 
 **Reuse and concurrency.** At most two pass image decodes run at once in the process. A
 host may hoist a `PassImageCache` and pass it to every `BoundedImage` in a list, or to
@@ -549,8 +614,8 @@ memory corruption. What a decode costs was measured only for the cases named her
   rounded shape; over a background, the badge in its own colours, the code panel white
   and the name line in the pass's label colour; an event ticket's thumbnail over its
   background; no background pixel on an event ticket that has a strip; a strip and a
-  background painted the same at every signature status; and the expired overlay dimming
-  both. `PassFaceInstrumentedTest` reads pixels on a device: the logo's own pixels
+  background painted the same at every signature status. `PassFaceInstrumentedTest` reads
+  pixels on a device: the logo's own pixels
   inside its slot, the tile in the face's colours at any name, one that opens with an
   emoji included, the face cut to its rounded shape, the code panel white with black ink
   under pass colours, the footer fitted on the face's ground with the panel under it

@@ -6,6 +6,7 @@ import `is`.walt.passes.ui.theme.ExpiredBadgeStyle
 import `is`.walt.passes.ui.theme.wcagContrast
 import org.junit.Assert.assertThrows
 import org.junit.Test
+import kotlin.reflect.full.primaryConstructor
 
 /** The wash pair a host hands `PassFront`: refused unless a washed face is readable in it (ADR 0003 D2, D7). */
 class ExpiredBadgeStyleTest {
@@ -40,6 +41,15 @@ class ExpiredBadgeStyleTest {
 
         assertThrows(IllegalArgumentException::class.java) { taken.copy(washInk = ArgbColor(WHITE)) }
         assertThrows(IllegalArgumentException::class.java) { taken.copy(washGround = ArgbColor(0x80FFFFFF.toInt())) }
+    }
+
+    /** A default would draw a washed face in colours the host never chose (ADR 0003 D3). */
+    @Test
+    fun theWashPairHasNoDefault() {
+        val parameters = checkNotNull(ExpiredBadgeStyle::class.primaryConstructor).parameters
+
+        assertThat(parameters.map { it.name }).containsAtLeast("washGround", "washInk")
+        assertThat(parameters.filter { it.isOptional }).isEmpty()
     }
 
     @Test

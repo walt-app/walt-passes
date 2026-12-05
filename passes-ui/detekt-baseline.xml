@@ -16,7 +16,6 @@
     <ID>SwallowedException:BoundedImage.kt$e: IllegalArgumentException</ID>
     <ID>SwallowedException:BoundedImage.kt$e: RuntimeException</ID>
     <ID>TooGenericExceptionCaught:BoundedImage.kt$e: RuntimeException</ID>
-    <ID>UnnecessaryParentheses:ExpiredOverlay.kt$(style.scrimAlpha.coerceIn(0, 255))</ID>
     <ID>UnnecessaryParentheses:PassFront.kt$(packed shr 16)</ID>
     <ID>UnnecessaryParentheses:PassFront.kt$(packed shr 8)</ID>
     <ID>UnusedImports:TrustClaimSurfaceTest.kt$import `is`.walt.passes.core.ImageBytes</ID>

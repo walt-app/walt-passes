@@ -53,9 +53,8 @@ import `is`.walt.passes.ui.theme.toComposeColor
 import java.util.TimeZone
 
 /**
- * The front of [pass] in its issuer's colours, or washed in the host's when it is expired or voided, with the
- * kernel's own name line, signature badge, code panel and expired label. ADR 0003 (D4, D5, face amendment) and
- * `COMPOSABLE_SIGNATURES.md` say what each parameter may do.
+ * The front of [pass] in its issuer's colours, or in the host's wash once it is expired or voided, with the kernel's
+ * name line, signature badge, code panel and expired label. ADR 0003 and `COMPOSABLE_SIGNATURES.md` hold the rules.
  */
 @Suppress("LongParameterList")
 @Composable
@@ -74,7 +73,7 @@ public fun PassFront(
     val band = signatureStatus.toBand()
     val fieldValues = FieldValueContext(locale, TimeZone.getDefault().id, nowEpochMillis)
     // The state is computed here and nowhere else; the one switch draws an expired pass's face unwashed (D5).
-    val expired = remember(pass.voided, pass.expirationDate, nowEpochMillis, showExpiredOverlay, fieldValues) {
+    val expired = remember(pass.voided, pass.expirationDate, showExpiredOverlay, fieldValues) {
         val state = if (showExpiredOverlay) ExpiredOverlayState.from(pass, nowEpochMillis) else ExpiredOverlayState.None
         expiredWords(state, locale, fieldValues.timeZoneId)
     }
