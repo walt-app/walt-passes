@@ -46,14 +46,16 @@ public data class ExpiredBadgeStyle(
     public val washInk: ArgbColor,
 ) {
     init {
-        val pair = "wash ground %08X, wash ink %08X".format(Locale.ROOT, washGround.argb, washInk.argb)
-        require(washGround.isOpaque() && washInk.isOpaque()) { "Both wash colours must be opaque: $pair." }
+        require(washGround.isOpaque() && washInk.isOpaque()) { "Both wash colours must be opaque: ${washPair()}." }
         val contrast = wcagContrast(washGround, washInk)
-        val ratio = "%.2f".format(Locale.ROOT, contrast)
         require(contrast >= MIN_WASH_CONTRAST) {
-            "The wash ink must stand $MIN_WASH_CONTRAST to one on its ground: $pair is $ratio."
+            val ratio = "%.2f".format(Locale.ROOT, contrast)
+            "The wash ink must stand $MIN_WASH_CONTRAST to one on its ground: ${washPair()} is $ratio."
         }
     }
+
+    private fun washPair(): String =
+        "wash ground %08X, wash ink %08X".format(Locale.ROOT, washGround.argb, washInk.argb)
 }
 
 /** WCAG 2's contrast ratio between two opaque colours, from 1 to 21. Plain arithmetic, so JVM tests read it (D7). */

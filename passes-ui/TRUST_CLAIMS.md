@@ -238,19 +238,19 @@ scrim over what it covers and a pill reading "Expired" with that date, or "Voide
   string's code points: one past ASCII that Unicode lists as an emoji or a part of one,
   a private-use one, or one the platform's Unicode does not know. The signed name's
   line is always drawn this way on a washed face.
-- **The label has a slot issuer content cannot take.** It is laid out as a header
-  field, the word over the date. The header's row measures the logo's slot, at most
-  109 dp wide, and then the label, ahead of the `logoText` and the header fields beside
-  it, which are cut to what it leaves. It has
-  no line cap and no ellipsis, so it wraps where the row is narrower than it and is
-  never cut. No image shares its slot. The word is in the host's small label type and
-  the date in its larger type, as a header field's label and value are, so the date is
-  the more prominent of the two. Its words are the kernel's, in English in every
-  locale, and its date is ICU's text for the instant, left out if it would run past 32
-  characters or the expiry is before 1970, where a year before year 1 would print
-  with no era and read as one to come. It takes the host's type but no paint from it:
-  no background, shadow, brush, decoration or outline of the host's style, and no
-  selection highlight. TalkBack reads the word and the date as one item, in the header.
+- **The label has a slot issuer content cannot take.** It is laid out as a header field,
+  the word over the date. The header's row measures the logo's slot, at most 109 dp
+  wide, and then the label, ahead of the `logoText` and the header fields beside it,
+  which are cut to what it leaves. It has no line cap and no ellipsis, so it wraps where
+  the row is narrower than it and is never cut. No image shares its slot. The word is in
+  the host's small label type and the date in its larger type, as a header field's label
+  and value are, so the date is the more prominent of the two. Its words are the
+  kernel's, in English in every locale, and its date is ICU's text for the instant, left
+  out if it would run past 32 characters or the expiry is before 1970, where a year
+  before year 1 would print with no era and read as one to come. It takes the host's
+  type but no paint from it: no background, shadow, brush, decoration or outline of the
+  host's style, and no selection highlight. TalkBack reads the word and the date as one
+  item, in the header.
 - **The host's wash cannot hide it.** `ExpiredBadgeStyle` refuses, when it is
   constructed or copied, a wash ground or wash ink that is not opaque and a pair under
   4.5 to one by WCAG's ratio, and the ground is painted as given, with no tint from
@@ -271,17 +271,17 @@ scrim over what it covers and a pill reading "Expired" with that date, or "Voide
 **What it does not hold.** Every issuer string on a washed face is in the label's ink,
 so only its slot and its words set the label apart from an issuer header field reading
 "Valid through 2030", and an issuer design in greys looks much the same washed as not.
-Issuer words can stand beside the kernel's: a `logoText` ends 10 dp before the label
-and the next header field starts 16 dp after it, in the same ink, so a `logoText`
-reading "Not" or a field reading "Renewed" over a later date sits next to it, and a
-glyph drawn through the ink can look like a chip. The first
-primary field over a strip stands in the wash ink on the strip's own greys, so over a
-dark strip a dark ink is hard to read; the label stands on the flat ground. A colour
-glyph on a code point the test above passes over keeps its colours, and so does an
-emoji in a code's `altText`, as on a current face. The standalone `ExpiredOverlay` has
-no `enabled` parameter, but it draws whatever state its caller passes, and its pill
-colours and scrim strength are the host's and are not checked: a host can theme its own
-overlay faint. Neither reaches the wash on `PassFront`.
+Issuer words can stand beside the kernel's: a `logoText` ends 10 dp before the label and
+the next header field starts 16 dp after it, in the same ink, so a `logoText` reading
+"Not" or a field reading "Renewed" over a later date sits next to it, and a glyph drawn
+through the ink can look like a chip. The first primary field over a strip stands in the
+wash ink on the strip's own greys, so over a dark strip a dark ink is hard to read; the
+label stands on the flat ground. A colour glyph on a code point the test above passes
+over keeps its colours, and so does an emoji in a code's `altText`, as on a current
+face. The standalone `ExpiredOverlay` has no `enabled` parameter, but it draws whatever
+state its caller passes, and its pill colours and scrim strength are the host's and are
+not checked: a host can theme its own overlay faint. Neither reaches the wash on
+`PassFront`.
 
 **How tested.**
 
