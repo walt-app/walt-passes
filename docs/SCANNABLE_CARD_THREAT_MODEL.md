@@ -155,7 +155,7 @@ consumer's list is permitted strictly when all five hold:
    card or document, the full-screen document view included, states provenance. A pkpass
    item opens the pkpass detail surface, which states its signature status in words: on
    `PassFront`'s badge, or in a host row under the signature status concession below,
-   which once the kernel's words ship may sit in a collapsed Details section.
+   which may sit in a collapsed Details section.
 
 The *C1 list-level distinction* is conditions 1 to 4, and the rest of this document
 cites it in that sense. It carries almost all of the load. No kernel card or document
@@ -312,8 +312,8 @@ colour is exclusive to a signed pass.
    stays on the pill.
 2. **Signature status is stated in words, off the list.** On `PassFront`'s badge, on an
    import confirm, or in the host's row on the detail surface (signature status
-   concession below), which may sit folded once the kernel's words ship. Text, not chrome,
-   so a colour choice cannot imitate it, and no colour stands in for it while folded.
+   concession below), which may sit folded. Text, not chrome, so a colour choice cannot
+   imitate it, and no colour stands in for it while folded.
 3. **No item colour attests a provenance.** A class colour is a default the user can
    override, so a recoloured PDF is a preference, not a spoof. An issuer colour may
    suggest an issuer, but any pass file can declare it, so an unsigned pass can wear the
@@ -428,9 +428,9 @@ A pkpass detail surface states the pass's signature status in words (condition 5
 consumer list concession). `PassFront`'s badge states it on the face. A detail surface
 that shows no badge, because the host turns it off (ADR 0003 D5's bounded opt-in) or
 draws a face of its own, states it in a "Signature" row of its own. Where the surface
-draws `PassFront` with the badge off, and once the kernel's words ship, the row may sit
-in the host's Details section, collapsed. What that gains is a face with no kernel pill
-over the issuer's design. The row's words are the kernel's, one string per status:
+draws `PassFront` with the badge off, the row may sit in the host's Details section,
+collapsed. What that gains is a face with no kernel pill over the issuer's design. The
+row's words are the kernel's, one string per status:
 
 | `SignatureStatus`     | Words                                   |
 |-----------------------|-----------------------------------------|
@@ -447,14 +447,16 @@ organisation the pass names did (`SECURITY.md`, Known residuals), so the row nev
 reads "signed by issuer". The badge and `PassImportConfirm`'s caption keep their own
 words on their own surfaces.
 
-The kernel will publish these words through a public function or composable that takes
-the status and the locale. It owns every translation, falls back to the words above for
-a locale it does not cover, and keeps the four distinct in each. Once it ships, the host
-draws what it returns and never maps a status to words of its own. Until then, a host
-states each status in view, never folded, in the interim words: distinct words of its
-own in which `AppleVerified` alone reads as verified, each other status says it is not,
-and none says who signed, held to bounds (a) to (e) below with its words in place of the
-kernel's.
+The kernel publishes these words through `signatureStatusWords` in `passes-ui`, a
+function of the status and the user's locale. The host draws what it returns and never
+maps a status to words of its own. The words are compiled into the kernel, so no
+resource of the host's replaces them. English is the only language the kernel has
+today, so every locale gets the words above; a language added later keeps its four
+distinct, and a locale the kernel has no words for still gets these
+(`SignatureStatusWordsTest`). A user who reads no English therefore meets the status in
+words they may not understand, as on the pill and the import caption, which are English
+too. The function returns text and draws nothing: passing it the user's locale and
+drawing its words whole, as bound (b) below asks, stay the host's.
 
 **What the placement gives up.** With the badge off and Details collapsed, a user who
 never opens Details meets no signature status on the detail surface, and the list
@@ -480,7 +482,7 @@ already gone, and not at all for a replacement at the same status, such as one
 
 **Why it is bounded.**
 
-- Once the words are the kernel's, bound (b) below keeps a host from softening a status,
+- The words are the kernel's, and bound (b) below keeps a host from softening a status,
   merging two or adding one. The status they state is the one the host stored for the
   pass, a host obligation (`passes-ui/TRUST_CLAIMS.md` section 1).
 - Held to (c), nothing else on the surface varies with the status. `PassFront` draws one
@@ -523,10 +525,11 @@ row shows in view or folded:
 (a) it renders the row on every such surface, in view or inside a labelled Details
     section that sits in the same place on each and opens from a control reached by at
     most scrolling the surface, never from a sheet, menu or other screen;
-(b) it draws the words the kernel returns for the pass's stored status whole, as one
-    string, not truncated, reworded, joined to other text or replaced by a glyph, beside
-    no tick, shield, seal or other mark of approval, and spoken as one node that only
-    the row's label shares;
+(b) it draws the words `signatureStatusWords` returns for the pass's stored status and
+    the user's locale, never a locale the pass supplies or one that varies with the
+    status, whole, as one string, not truncated, reworded, joined to other text or
+    replaced by a glyph, beside no tick, shield, seal or other mark of approval, and
+    spoken as one node that only the row's label shares;
 (c) it keys nothing else to the status: whether a badge shows, which surface shows the
     pass, whether Details starts open, the row's style, icon and position, and every
     content description, state description and announcement apart from the row's words
@@ -542,7 +545,7 @@ row shows in view or folded:
     drawn after the face or after the status row would otherwise paint over it.
 
 It folds the row into Details only where the surface draws `PassFront` with the badge
-off and the kernel's words have shipped, and then it also holds (f) and (g):
+off, and then it also holds (f) and (g):
 
 (f) within Details, the row comes first, or straight after a "Pass type" row where the
     host shows one, ahead of every row that carries text the pass or a user supplied;
@@ -563,18 +566,17 @@ off and the kernel's words have shipped, and then it also holds (f) and (g):
 
 An import surface, a confirm that shows the face of a pass about to be saved, is not
 covered. One that shows no badge states the status in words on the same screen, without
-interaction, under ADR 0003 D5: the words in the table above once the kernel ships them,
-and until then the interim words. A host never routes a pass, by its status, to a save
-path that does not state the status in words without interaction.
+interaction, under ADR 0003 D5: the words `signatureStatusWords` returns for the status
+parsed from that file and the user's locale. A host never routes a pass, by its status,
+to a save path that does not state the status in words without interaction.
 
 Dropping a bound amends this document. The kernel cannot see the host's chrome, so the
 host is expected to pin the bounds with its own tests:
 
-- for each `SignatureStatus`, the row shows its words, whole, as one spoken node, with
-  no mark of approval in or beside it;
-- until the kernel's words ship, the row shows in view at every status, in four distinct
-  strings, only `AppleVerified`'s reading as verified, each other's saying it is not,
-  and none naming a signer;
+- for each `SignatureStatus`, the row shows the words `signatureStatusWords` returns for
+  the user's locale, whole, as one spoken node, with no mark of approval in or beside
+  it, and the locale it passes is the one it gives `PassFront` where it draws one, never
+  one from the pass;
 - a detail surface that draws a face of its own shows the row in view at every status;
 - every pkpass detail surface renders the row in the same place, for every pass style,
   current, expired and voided, and a folded row's control sits on the surface;
@@ -595,8 +597,8 @@ host is expected to pin the bounds with its own tests:
   decided by the id the save returns against stored passes read just before it;
 - nothing the host writes in its chrome on the surface outside the row carries a
   verified mark or verified wording, and no pass image draws there outside the face;
-- an import surface that shows no badge states the status in words without interaction:
-  the kernel's once they ship, the interim words until then;
+- an import surface that shows no badge states the status parsed from the file, in the
+  kernel's words for the user's locale, without interaction;
 - for each status, an import reaches the same save path, or one that states the status
   in words without interaction.
 
@@ -721,8 +723,8 @@ The kernel draws no list and no provenance caption. At list scale the distinctio
 the consumer list concession, where pass tiles admit issuer artwork and colour and
 document tiles a document's stored thumbnail; on the
 detail surface it is the host's "Pass type" row, which may sit collapsed. A pkpass's
-signature status may sit collapsed there too once the kernel's words ship (signature
-status concession), so a phishing pass's `Unsigned` can sit folded on the surface.
+signature status may sit collapsed there too (signature status concession), so a
+phishing pass's `Unsigned` can sit folded on the surface.
 Between classes, the load sits almost entirely on C1's list-level distinction, which is
 accepted deliberately.
 
@@ -1106,7 +1108,7 @@ v2"; each is deliberately absent because it re-opens a threat row above.
 | Control | Pinned by |
 |---------|-----------|
 | C1      | `ScannableCardSurfaceTest.scannableCardDoesNotShareSupertypeWithPass`; storage `PublicApiSurfaceTest` `SCANNABLE_CARDS` assertion (separate table). Consumer list concession: expected consumer-side tests, listed at the end of that concession |
-| C2      | Consumer-side: a test that the details section renders a "Pass type" row, a test that no deep link, shortcut, widget or exported intent opens a detail or scan surface directly, the list tests of the consumer list concession, and the signature row tests of the signature status concession. Kernel: `scannableCardScreenHasExactlyFourUserVisibleParameters` (the surface's parameter shape); for the panel, `scannableCodePanelHasExactlyThreeUserVisibleParameters` and `scannableCodePanelTakesAValidatedCardAndNoColour`, `ScannableCodePanelTest` (the readback isolated, off without hiding or silencing the code, the label never drawn or spoken, whole at twice the font scale) and, on a device, `ScannableCodePanelInstrumentedTest` (the panel white and its ink black under a dark theme whose colours, content colour, text style and selection highlight all paint in another colour; the readback drawn the same whatever the host's type carries; no ink from stacked marks on the code or outside the panel). Colour row: `ScannableCardTrustSurfaceTest.faceTintDoesNotSuppressLabelOrPayload` (and its dark-tint twin), `codePanelIsLiterallyWhiteNotAThemeTokenOrTheFaceTint`, `inkOnClearsWcagAaAgainstEveryTintIncludingTheWorstCase`, `DocumentFaceTintTest.faceTintLeavesThePageRenderRequestUnchanged`; the shared tint gate by `passes-ui-core`'s `FaceTintTest` |
+| C2      | Consumer-side: a test that the details section renders a "Pass type" row, a test that no deep link, shortcut, widget or exported intent opens a detail or scan surface directly, the list tests of the consumer list concession, and the signature row tests of the signature status concession. Kernel: `SignatureStatusWordsTest` (the words a host's signature row draws: each status's, the four distinct, English for any other locale, one function of a status and a locale); `scannableCardScreenHasExactlyFourUserVisibleParameters` (the surface's parameter shape); for the panel, `scannableCodePanelHasExactlyThreeUserVisibleParameters` and `scannableCodePanelTakesAValidatedCardAndNoColour`, `ScannableCodePanelTest` (the readback isolated, off without hiding or silencing the code, the label never drawn or spoken, whole at twice the font scale) and, on a device, `ScannableCodePanelInstrumentedTest` (the panel white and its ink black under a dark theme whose colours, content colour, text style and selection highlight all paint in another colour; the readback drawn the same whatever the host's type carries; no ink from stacked marks on the code or outside the panel). Colour row: `ScannableCardTrustSurfaceTest.faceTintDoesNotSuppressLabelOrPayload` (and its dark-tint twin), `codePanelIsLiterallyWhiteNotAThemeTokenOrTheFaceTint`, `inkOnClearsWcagAaAgainstEveryTintIncludingTheWorstCase`, `DocumentFaceTintTest.faceTintLeavesThePageRenderRequestUnchanged`; the shared tint gate by `passes-ui-core`'s `FaceTintTest` |
 | C3      | Consumer-side (expected): a test that the host draws no payload text of its own on a detail or scan surface or on a composite's import confirmation (Threat 4). Kernel: length-cap, charset and Cf/Cc rejection unit tests; `theTwoDimensionalFormatsEncodeAtTheirValidatorCap`, `theTwoDimensionalFormatsRoundTripAtTheirValidatorCap`, `BarcodeEncoderRoundTripTest.nonAsciiPayloadsSurviveOnTheCharsetPinnedFormats`, `BarcodeEncoderCharsetTest`; `noFormatIsDecodeOnly` and `isCreatableAgreesWithWhatTheValidatorAccepts`; byte-capable charset rules in `ScannableFormatConstraintsTest` |
 | C4      | `QrPayloadClassifierTest`, `BarcodeCreateConfirmSheetTest`; consumer-side (expected), tests that a card code `requiresCreateConfirmation` flags is not saved unconfirmed on restore or on a format change, and that a composite's code from the user's own import is shown before it is saved, with the C4 sheet for a flagged one |
 | C5      | Encoder integration test; decode confinement by the isolated-decode tests (`BarcodeDecodeServiceInstrumentedTest`, `YPlaneFrameDecodeTest`); the stored list thumbnail by `ImageThumbnailInstrumentedTest` (fits the 600 x 800 box), `PdfImporterTest` (page 0 requested at 600 x 800) and `BoundedImageDecodeInstrumentedTest.aStoredDocumentThumbnailDecodesAtTileBounds` (PNGs encoded as the importers encode them decode at tile bounds); and, consumer-side, an instrumented composite-import test (no host-process decode of source bytes) and a guard test that no CameraX `ImageCapture` appears in the consumer's `src/main` |
