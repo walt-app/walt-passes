@@ -18,6 +18,7 @@ import `is`.walt.passes.core.PassFields
 import `is`.walt.passes.core.PassInstant
 import `is`.walt.passes.core.PassLocale
 import `is`.walt.passes.core.PassType
+import `is`.walt.passes.core.SignatureStatus
 import `is`.walt.passes.core.TransitType
 import `is`.walt.passes.ui.theme.ArgbColor
 import `is`.walt.passes.ui.theme.ExpiredBadgeStyle
@@ -163,6 +164,14 @@ internal object PassFaceFixtures {
                     confirmForeground = ArgbColor(0xFFFFFFFF.toInt()),
                     cancelForeground = ArgbColor(0xFF202020.toInt()),
                 ),
+        )
+
+    val STATUSES =
+        listOf(
+            SignatureStatus.Unsigned,
+            SignatureStatus.SelfSigned,
+            SignatureStatus.CertChainIncomplete,
+            SignatureStatus.AppleVerified,
         )
 
     private val PNG_SIGNATURE = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)

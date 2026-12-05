@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -38,6 +39,7 @@ import `is`.walt.passes.ui.internal.PassFaceTags
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
+import org.junit.Before
 import org.junit.Rule
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.TimeUnit
@@ -54,6 +56,13 @@ abstract class PassFaceTestBase {
 
     /** The cache a face is shown with unless [show] is given another. */
     protected open val cache: PassImageCache? = null
+
+    // Robolectric's native graphics abort the JVM when two threads race to be their first user, as two images of one
+    // face decoding at once can be. One decode on the test's thread is that first use.
+    @Before
+    fun useNativeGraphicsOnceFromThisThread() {
+        decodePassImage(PassFaceFixtures.solidPng(1, 1, Color.Black).bytes, ImageRenderBounds.Default)
+    }
 
     @Suppress("LongParameterList")
     protected fun show(
@@ -137,6 +146,21 @@ abstract class PassFaceTestBase {
         return checkNotNull(node.textLayout())
     }
 
+    /** How tall the first line of [text] is drawn, which follows the size its type was laid out at. */
+    protected fun lineHeightOf(text: String): Float = layoutOfText(text).let { it.getLineBottom(0) - it.getLineTop(0) }
+
+    protected fun isDrawn(tag: String): Boolean = allNodes().any { it.tag() == tag }
+
+    protected fun contentDescriptions(): List<List<String>> =
+        allNodes().mapNotNull { it.config.getOrNull(SemanticsProperties.ContentDescription) }
+
+    protected fun assertNoOverlapWithTheKernelsSlots(slot: String) {
+        val image = boundsOf(slot)
+        for (kernelSlot in listOf(PassFaceTags.NAME, PassFaceTags.BADGE, PassFaceTags.CODE_PANEL)) {
+            assertWithMessage("$slot over $kernelSlot").that(image.overlaps(boundsOf(kernelSlot))).isFalse()
+        }
+    }
+
     /** Every text on the face with where it sits, which is what a refused image must not move. */
     protected fun layoutOfTexts(): List<String> = allNodes().filter { it.texts().isNotEmpty() }.map { it.describe() }
 
@@ -150,7 +174,7 @@ abstract class PassFaceTestBase {
     /** The shown pass draws one face, the badge apart, whichever signature status it is given. */
     protected fun assertOneFaceAtEveryStatus() {
         val faces =
-            STATUSES.map { next ->
+            PassFaceFixtures.STATUSES.map { next ->
                 status = next
                 composeRule.waitForIdle()
                 allNodes().filterNot { it.tag() == PassFaceTags.BADGE }.map { it.describe() }
@@ -163,14 +187,6 @@ abstract class PassFaceTestBase {
         const val FACE = "face"
         const val WAIT_MS = 5_000L
         val FACE_WIDTH = 361.dp
-
-        val STATUSES =
-            listOf(
-                SignatureStatus.Unsigned,
-                SignatureStatus.SelfSigned,
-                SignatureStatus.CertChainIncomplete,
-                SignatureStatus.AppleVerified,
-            )
     }
 }
 

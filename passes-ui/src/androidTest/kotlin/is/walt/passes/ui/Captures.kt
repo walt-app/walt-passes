@@ -11,6 +11,10 @@ internal class Capture(val width: Int, val height: Int, val pixels: IntArray) {
     fun at(x: Int, y: Int): Int = pixels[y * width + x]
 
     fun corners(): List<Int> = listOf(at(0, 0), at(width - 1, 0), at(0, height - 1), at(width - 1, height - 1))
+
+    /** The band of [rows] alone, to compare one part of two captures. */
+    fun rows(rows: IntRange): Capture =
+        Capture(width, rows.count(), pixels.copyOfRange(rows.first * width, (rows.last + 1) * width))
 }
 
 internal fun captured(node: SemanticsNodeInteraction): Capture {

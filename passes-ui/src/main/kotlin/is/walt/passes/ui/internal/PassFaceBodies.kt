@@ -31,6 +31,7 @@ import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
@@ -46,23 +47,30 @@ import `is`.walt.passes.core.PassField
 import `is`.walt.passes.core.PassType
 import `is`.walt.passes.core.PngHeader
 import `is`.walt.passes.core.TransitType
-import `is`.walt.passes.core.pickImage
 import `is`.walt.passes.ui.core.isolated
 import `is`.walt.passes.ui.rememberPassImage
 
 /**
- * The primary fields as the pass's style sets them: a boarding pass's route, a generic pass's first field beside its
- * thumbnail, and every other style's stacked.
+ * The primary fields as the pass's style sets them: a boarding pass's route; else the first field in display type,
+ * over the strip of a pass that has one or beside the thumbnail its style draws, and later ones stacked under it.
  */
 @Composable
 internal fun PassPrimaryFields(pass: Pass, face: PassFaceContext) {
     val fields = pass.frontFields.primary
-    when (pass.type) {
-        PassType.BoardingPass -> BoardingRoute(fields, pass.transitType ?: TransitType.Generic, face.colors)
-        PassType.Generic -> GenericPrimary(pass, face)
-        PassType.EventTicket, PassType.StoreCard, PassType.Coupon ->
-            fields.forEach { StackedPrimaryField(it, face.colors) }
+    if (pass.type == PassType.BoardingPass) {
+        BoardingRoute(fields, pass.transitType ?: TransitType.Generic, face.colors)
+        return
     }
+    val density = LocalDensity.current.density
+    val strip = pass.faceImage(ImageKind.Strip, face.locale, density)
+    if (strip != null) {
+        StripPrimary(strip, fields.firstOrNull(), pass.type, face)
+    } else {
+        val scale = MaterialTheme.typography
+        val display = if (pass.type == PassType.Generic) scale.headlineLarge else scale.displaySmall
+        DisplayPrimary(fields.firstOrNull(), display, pass.faceImage(ImageKind.Thumbnail, face.locale, density), face)
+    }
+    fields.drop(1).forEach { StackedPrimaryField(it, face.colors) }
 }
 
 @Composable
@@ -196,31 +204,26 @@ internal fun Density.routeRuleLength(width: Float): Float {
 }
 
 /**
- * The first primary field in display type with the thumbnail at the row's end, their feet level; later primary fields
- * stacked under them in the regular size.
+ * The [first] primary field in display type, [display] at its largest, with the [thumbnail] of a style that draws
+ * one at the row's end, their feet level.
  */
 @Composable
-private fun GenericPrimary(pass: Pass, face: PassFaceContext) {
-    val fields = pass.frontFields.primary
-    val first = fields.firstOrNull()
-    val thumbnail = pass.pickImage(ImageKind.Thumbnail, face.locale, LocalDensity.current.density)?.bytes
-    if (first != null || thumbnail != null) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(FIELD_GAP),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            if (first != null) {
-                val type = primaryValueType(MaterialTheme.typography.headlineLarge)
-                val align = first.alignOr(TextAlign.Start)
-                PassFieldCell(first, face.colors, type.style, align, Modifier.weight(1f), valueAutoSize = type.autoSize)
-            } else {
-                Spacer(Modifier.weight(1f))
-            }
-            if (thumbnail != null) PassThumbnail(thumbnail, face)
+private fun DisplayPrimary(first: PassField?, display: TextStyle, thumbnail: ImageBytes?, face: PassFaceContext) {
+    if (first == null && thumbnail == null) return
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(FIELD_GAP),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        if (first != null) {
+            val type = primaryValueType(display)
+            val align = first.alignOr(TextAlign.Start)
+            PassFieldCell(first, face.colors, type.style, align, Modifier.weight(1f), valueAutoSize = type.autoSize)
+        } else {
+            Spacer(Modifier.weight(1f))
         }
+        if (thumbnail != null) PassThumbnail(thumbnail, face)
     }
-    fields.drop(1).forEach { StackedPrimaryField(it, face.colors) }
 }
 
 @Composable
@@ -257,9 +260,8 @@ internal fun thumbnailSlotSize(bytes: ImageBytes): DpSize {
  */
 @Composable
 internal fun PassFooter(pass: Pass, face: PassFaceContext) {
-    if (pass.type != PassType.BoardingPass) return
     val density = LocalDensity.current
-    val bytes = pass.pickImage(ImageKind.Footer, face.locale, density.density)?.bytes ?: return
+    val bytes = pass.faceImage(ImageKind.Footer, face.locale, density.density) ?: return
     val bounds = remember(density) { faceImageBounds(FOOTER_WIDTH, FOOTER_HEIGHT, density) }
     val image = rememberPassImage(bytes, bounds, face.imageCache, face.telemetry)
     PassFaceImage(image, Modifier.fillMaxWidth().height(FOOTER_HEIGHT).testTag(PassFaceTags.FOOTER))
