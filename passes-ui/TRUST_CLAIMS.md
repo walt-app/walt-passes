@@ -28,9 +28,7 @@ enforce.
 that states the band itself, beside the face or in its Details section. Its telemetry
 stays: `onPassRendered(type, band)` fires regardless of the boolean, and the band is
 derived from the status the host passes. The host states the band in words on the same
-screen, since pass artwork can depict a chip or mark. Once the kernel publishes its
-words, the host draws them and never maps the status to words of its own; until then it
-uses the threat model's interim words, in view. On a stored pass's detail surface,
+screen, since pass artwork can depict a chip or mark. On a stored pass's detail surface,
 `docs/SCANNABLE_CARD_THREAT_MODEL.md`'s signature status concession sets the words and
 the host's bounds, and lets the kernel's words sit in a collapsed Details section; on
 an import surface they show without interaction. On a stored pass's detail surface a
@@ -40,15 +38,48 @@ without stating the band breaks the contract.
 `ComposableSurfaceLockTest.passFrontHasExactlyTenUserVisibleParameters` forces a
 reviewer conversation if anyone adds a further suppression parameter.
 
+**The host's source for the words.** `signatureStatusWords(status, locale)` returns the
+kernel's words for a status. Wherever a host states the band in words (its row, an
+import surface that shows no badge, a notice that a save replaced a pass), it draws
+what the function returns, never a mapping of its own:
+
+| Status                | Words                                   |
+|-----------------------|-----------------------------------------|
+| `AppleVerified`       | "Verified, Apple-issued certificate"    |
+| `SelfSigned`          | "Unverified, self-signed"               |
+| `CertChainIncomplete` | "Unverified, certificate not confirmed" |
+| `Unsigned`            | "Unverified, no signature"              |
+
+The function takes a `SignatureStatus` and a locale, and no band or words of the host's,
+so what it returns follows from the status alone. The words are compiled into the
+kernel, not string resources: a host resource of the same name would replace a library's
+string. English is the only language the kernel has today, so every locale gets the
+words above. When it has more, a locale it has no words for still gets English.
+
+The function returns text and draws nothing, so three things stay host obligations the
+kernel cannot enforce: passing the pass's own status (the one `passes-storage` recorded,
+or on an import surface the one parsed from the file); passing the user's locale, the
+one it gives `PassFront`, never one the pass supplies or one that varies with the
+status; and drawing the words whole, unjoined and beside no mark of approval (bound (b)
+of the concession). The pill and `PassImportConfirm`'s caption keep their own words.
+
 **How tested.**
 
 - `PublicApiSurfaceTest` pins `SignatureBand` to the four documented bands.
+- `SignatureStatusWordsTest` pins the words of each `SignatureStatus`, read from the
+  sealed type so that a fifth status cannot go untested; that in English only
+  `AppleVerified`'s begin "Verified"; that each language's four are distinct; that a tag
+  is matched by its language and any other tag, a malformed one included, gets English;
+  and that the words come from one function of a status and a locale, with no default.
+  Its source scan finds no other function, property or type declared under that name in
+  the module. A function under another name is for review to refuse (ADR 0003 D5).
 - No test in this repo pins the pill color to
   `PassesSemantics.signatureBadge.<bandBackground>`, and none can pin that a caller
   displays the stored `SignatureStatus` while `PassFront` takes the status as a
   parameter.
-- None can pin that a host which turns the badge off states the band; the host's
-  expected tests are listed in the signature status concession.
+- None can pin that a host which turns the badge off states the band, draws the words
+  `signatureStatusWords` returns, or passes it the user's locale; the host's expected
+  tests are listed in the signature status concession.
 
 ## 2. URL confirmation (B3 sheet family)
 

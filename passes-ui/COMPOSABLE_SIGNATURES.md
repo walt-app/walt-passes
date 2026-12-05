@@ -109,9 +109,25 @@ What each optional parameter is for:
   parameter so that tests and previews can fix the instant.
 - `showSignatureBadge` and `showExpiredOverlay` are the two bounded opt-outs of ADR 0003
   D5, for a host that states that signal itself. Neither is ever set by signature status.
+  A host that turns the badge off states the status in the words `signatureStatusWords`
+  returns (below).
 - `imageCache` keeps what the face's own decodes produced or refused, so a face shown
   again draws its images in the first frame. A host that passes one clears it as
   `TRUST_CLAIMS.md` section 6 says, and an import surface passes none.
+
+## Signature status words
+
+Not a composable: the kernel's words for a pass's signature status, wherever a host
+that shows no `PassFront` badge states the status in words: its own row, an import
+surface, a notice that a save replaced a pass (`TRUST_CLAIMS.md` section 1). The host
+passes the pass's own status and the user's locale, as it does to `PassFront`, never a
+locale the pass supplies or one that varies with the status, and draws the result whole,
+as one string. It never maps a status to words itself. English is the only language so
+far, and any other locale gets it.
+
+```kotlin
+public fun signatureStatusWords(status: SignatureStatus, locale: PassLocale): String
+```
 
 ## Pass back
 
@@ -443,8 +459,11 @@ security-policy edit, not a refactor:
    assumes the current time as `nowEpochMillis` (`SECURITY.md`, the app's controls).
 3. The signature badge has no suppress parameter other than
    `PassFront.showSignatureBadge`, the single bounded host opt-out, after which the
-   host states the band in words (ADR 0003 D5); `onPassRendered(type, band)` fires
-   either way and the color comes from `PassesSemantics.signatureBadge`.
+   host states the band in the words `signatureStatusWords` returns (ADR 0003 D5);
+   `onPassRendered(type, band)` fires either way and the color comes from
+   `PassesSemantics.signatureBadge`. `signatureStatusWords` takes a `SignatureStatus`
+   and a locale, with no overload and no default, and no other public function returns
+   the words.
 4. `BoundedImage` has no nullable `bounds` and no parameter that reaches the source
    ceiling. `bounds` sets only the size of the bitmap produced: a larger
    `ImageRenderBounds(...)` yields a larger bitmap, never one larger than its source.

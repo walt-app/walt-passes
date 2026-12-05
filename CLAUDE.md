@@ -25,7 +25,7 @@ Thirteen Gradle modules. `docs/module-map.md` holds the full contract of each (w
 | `passes-document` | Android | Import orchestrator: sniffs PDF vs image, branches to the backend, unified `DocumentImportResult` |
 | `passes-storage` | Android | SQLCipher store, Keystore key, backup exclusion, irreversible deletion, `pass_archives` sidecar |
 | `passes-ui-core` | Compose | Shared substrate: `ArgbColor`, `isolated()` BiDi helper, `faceIsTinted` |
-| `passes-ui` | Compose | PKPASS surfaces, `formatFieldValue`, B3 URL confirmation sheet, `BoundedImage` (pass images and stored document thumbnails), `PassesTheme` / `PassesSemantics` |
+| `passes-ui` | Compose | PKPASS surfaces, `formatFieldValue`, `signatureStatusWords`, B3 URL confirmation sheet, `BoundedImage` (pass images and stored document thumbnails), `PassesTheme` / `PassesSemantics` |
 | `passes-document-ui` | Compose | Document surfaces (`DocumentView`, `FullScreenDocumentView`), `DocumentTheme` / `DocumentSemantics` |
 
 Dependency rules:
