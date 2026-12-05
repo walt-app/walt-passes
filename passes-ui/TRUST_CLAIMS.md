@@ -247,11 +247,13 @@ code review. All of this assumes the host passes the current time as `nowEpochMi
 
 **What the user sees.** Pass images (logo, icon, strip, background, thumbnail, footer,
 plus their @2x and @3x variants) are decoded to fit the bounds the caller of
-`BoundedImage` passes and drawn there. `PassFront` draws one of them itself: the pass's
-logo in a slot in its header, or its icon when the pass has no logo or the logo is
-refused, through the same decode. It draws no other role yet (ADR 0003, face amendment).
-With neither, the slot holds a letter tile: the signed name's first letter or digit in
-the face's own colours, never an emoji or a symbol. An image larger than its bounds is
+`BoundedImage` passes and drawn there. `PassFront` draws some of them itself, through
+the same decode: the pass's logo in a slot in its header, or its icon when the pass has
+no logo or the logo is refused; a boarding pass's footer in a strip under its fields,
+above the code; and a generic pass's thumbnail at the end of its first primary field. It
+draws no strip or background yet (ADR 0003, face amendment). With neither logo nor icon,
+the logo's slot holds a letter tile: the signed name's first letter or digit in the
+face's own colours, never an emoji or a symbol. An image larger than its bounds is
 scaled down to fit. An image the decoder refuses draws nothing. In a list that keeps a
 cache, an image already decoded draws at once when its row comes back into view. A
 document's row in the list shows its stored thumbnail the same way
@@ -300,7 +302,8 @@ bytes were imported or stored under. No parameter loosens the first three.
   header, before anything is allocated.
 - **Output bound.** The bitmap handed to the UI never exceeds the caller's
   `ImageRenderBounds` (default 1920 x 1920). `PassFront` sets its own: twice the pixels
-  of the logo slot at its widest on this screen, and never over the default. A larger
+  of each image's box on this screen (the logo slot at its widest, the footer's strip at
+  286 x 15 dp, the thumbnail's box of 80 x 100 dp), and never over the default. A larger
   source is decoded at its size divided by the smallest whole number that fits the
   bounds, keeping the middle pixel of each block, as the platform samples when asked for
   that size. On its tighter axis it comes back between half the bounds and the bounds,
@@ -319,14 +322,23 @@ the decode that no check names is refused as `Other`. An `OutOfMemoryError`
 propagates.
 
 **On the face.** `PassFront` decodes an image only when it draws it: the icon is not
-decoded while the logo draws, and no other role is decoded at all. Each image is clipped
-to its slot, the card's shape clips everything the face draws, and no image is drawn
-over the signed name's line, the badge or the code panel. Which image draws depends on
-the pass file, the locale and the screen's density, never on signature status, and no
+decoded while the logo draws, a footer is decoded only on a boarding pass and a
+thumbnail only on a generic pass, and no strip or background is decoded at all. Each
+image is clipped to its slot, the card's shape clips everything the face draws, and no
+image is drawn over the signed name's line, the badge or the code panel: the footer sits
+on the face's ground above the white panel, never inside it. Which image draws depends
+on the pass file, the locale and the screen's density, never on signature status, and no
 parameter turns the images off. A refused logo gives its slot to the icon and a refused
 icon to the letter tile, and the face then draws as it does for a pass without that
-image: a refused image leaves nothing of its own. The images carry no content
-description.
+image. A refused footer or thumbnail leaves its slot empty at the size it had, so
+nothing else on the face moves. The footer is fitted whole in its strip. The thumbnail's
+slot takes the image's shape from its header, held between 2:3 and 3:2, and an image
+outside those shapes is cropped to the slot, never stretched. The images carry no
+content description.
+
+The line between a boarding pass's origin and destination, with the pictogram for its
+`transitType`, is not a pass image: the kernel draws it from paths compiled into it, in
+the pass's label colour, and decodes nothing for it.
 
 Issuer text cannot take the kernel's parts of the face either. Every text in the header
 has a line cap, so the header is never taller than the logo slot or two lines of header
@@ -380,8 +392,9 @@ import. A memory-safety bug in zlib that crafted data reaches is code execution 
 app process, with everything the process can reach (`SECURITY.md`, Known residuals).
 An image in a stored pass is inflated each time it is shown and not already cached, so
 at least once in each app run that shows it. `PassImportConfirm` draws `PassFront`, so
-it inflates the logo or icon of a file the user has not yet accepted, each time it
-shows one, with no cache. The decoder itself is Kotlin: a bug in it
+it inflates the images the face draws (the logo or icon, a boarding pass's footer, a
+generic pass's thumbnail) of a file the user has not yet accepted, each time it shows
+one, with no cache. The decoder itself is Kotlin: a bug in it
 is a refusal, a wrong picture, or time and memory within the limits below, not memory
 corruption. What a decode costs was measured only for the cases named here:
 
@@ -471,20 +484,31 @@ corruption. What a decode costs was measured only for the cases named here:
 - `PassFaceTest` pins, under Robolectric: the logo in a slot of its own shape, the icon
   for a missing or refused logo, the letter tile for neither, a cached refusal falling
   back in the first frame and still reported; that the icon is not decoded while the
-  logo draws and that no other role is decoded for any pass style, each read from the
+  logo draws and that a role a style does not draw is never decoded, each read from the
   refusals a decode would report; that a face whose logo, square or wide, is refused for
   its size lays out as the face of a pass with no logo; that the slot overlaps neither
   the name line, the badge nor the code panel; that header text of any length leaves the
   signed name where it was; that the images and the tile are silent to TalkBack; that
   `PassImportConfirm` runs the same decode; and that one pass draws the same face at
+  every signature status. `PassFaceBodiesTest` pins the footer and the thumbnail: only a
+  boarding pass keeps a slot for a footer and only a generic pass for a thumbnail, and
+  each is decoded there; the footer sits under the fields and above the code panel, the
+  thumbnail at the end of the first primary field; neither overlaps the name line, the
+  badge or the code panel; a refused one, one declaring more than the ceiling included,
+  leaves its slot empty and moves nothing; both are silent to TalkBack and the same at
   every signature status. `PassFaceImageBoundsTest` pins the face's bounds at twice the
-  slot and never over the default, at any density. `LetterTileTest` pins the tile's
+  slot and never over the default, at any density, and the thumbnail's slot between 2:3
+  and 3:2 whatever its header declares. `LetterTileTest` pins the tile's
   letter: a letter or a digit, never an emoji. `PassFaceInstrumentedTest` reads pixels
   on a device: the logo's own pixels inside its slot, the tile in the face's colours at
   any name, one that opens with an emoji included, the face cut to its rounded shape,
-  the code panel white with black ink under pass colours, and no ink added by eighty
+  the code panel white with black ink under pass colours, the footer fitted on the
+  face's ground with the panel under it still white, a thumbnail wider than its slot
+  cropped to its rounded shape and not stretched, the route line in the pass's label
+  colour with a pictogram of its own for each transit type, and no ink added by eighty
   marks stacked on one letter: to the badge or the name line from the text around them,
-  to the code from its `altText`, or to the signed name from a user label. A control in
+  display type included, to the code from its `altText`, or to the signed name from a
+  user label. A control in
   the same tests holds that the device stacks those marks further than the cut allows.
   `OnlyBoundedImageTakesImageBytesTest` reads the sources: `BoundedImage` is the only
   public function, constructor or property in `passes-ui` whose signature names

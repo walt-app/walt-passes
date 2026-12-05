@@ -37,8 +37,8 @@ import `is`.walt.passes.ui.internal.PassCodePanel
 import `is`.walt.passes.ui.internal.PassFaceContext
 import `is`.walt.passes.ui.internal.PassFaceHeader
 import `is`.walt.passes.ui.internal.PassFaceTags
-import `is`.walt.passes.ui.internal.PassFooter
 import `is`.walt.passes.ui.internal.PassFieldRows
+import `is`.walt.passes.ui.internal.PassFooter
 import `is`.walt.passes.ui.internal.PassPrimaryFields
 import `is`.walt.passes.ui.internal.clipToOwnSlot
 import `is`.walt.passes.ui.internal.passFaceColors
