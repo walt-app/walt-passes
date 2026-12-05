@@ -23,7 +23,7 @@ import `is`.walt.passes.core.PassInstant
 import `is`.walt.passes.core.PassLocale
 import `is`.walt.passes.core.PassType
 import `is`.walt.passes.core.SignatureStatus
-import `is`.walt.passes.ui.internal.expiredLabel
+import `is`.walt.passes.ui.internal.expiredWords
 import `is`.walt.passes.ui.theme.ArgbColor
 import `is`.walt.passes.ui.theme.ExpiredBadgeStyle
 import `is`.walt.passes.ui.theme.PassesSemantics
@@ -359,7 +359,7 @@ class TrustClaimSurfaceTest {
                 )
             }
         }
-        composeRule.onNodeWithText(expiredAtEpochWords()).assertIsDisplayed()
+        composeRule.onNodeWithText("Expired").assertIsDisplayed()
     }
 
     @Test
@@ -411,12 +411,14 @@ class TrustClaimSurfaceTest {
             }
         }
         composeRule.onNodeWithText("Verified").assertDoesNotExist()
-        composeRule.onNodeWithText(expiredAtEpochWords()).assertIsDisplayed()
+        composeRule.onNodeWithText("Expired").assertIsDisplayed()
     }
 
-    /** The kernel's own words for an expiry at the epoch, in this host's zone: never a date written here. */
-    private fun expiredAtEpochWords(locale: PassLocale = PassLocale("en")): String =
-        checkNotNull(expiredLabel(ExpiredOverlayState.Expired(PassInstant(0L)), locale, TimeZone.getDefault().id))
+    /** The pill's words for an expiry at the epoch, from the kernel in this host's zone: never a date written here. */
+    private fun expiredAtEpochWords(locale: PassLocale = PassLocale("en")): String {
+        val expired = ExpiredOverlayState.Expired(PassInstant(0L))
+        return checkNotNull(expiredWords(expired, locale, TimeZone.getDefault().id)).onOneLine
+    }
 
     // wpass-48v: B3EmphasisStyle.DomainHero is a layout opt-in; both layouts
     // display the verbatim target verbatim and fire the same telemetry.

@@ -41,9 +41,9 @@ internal object PassFaceFixtures {
     val LABEL = Color(0xFFE08A3C)
     val HOST_SURFACE = Color(0xFF3B2E57)
 
-    // The host's wash: neither is a grey, so a desaturated image is told from the ground it sits on.
-    val WASH_GROUND = Color(0xFFE9E4DA)
-    val WASH_INK = Color(0xFF2B2440)
+    // The host's wash: neither is a grey, so an image without its colours is told from the ground it sits on.
+    val WASH_GROUND = Color(0xFFDDE6EE)
+    val WASH_INK = Color(0xFF1E2A4A)
 
     fun field(
         key: String,

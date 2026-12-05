@@ -1,6 +1,7 @@
 package `is`.walt.passes.ui
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -27,7 +28,7 @@ import `is`.walt.passes.ui.internal.STRIP_HEIGHT
 import `is`.walt.passes.ui.internal.STRIP_WIDTH
 import `is`.walt.passes.ui.internal.THUMBNAIL_HEIGHT
 import `is`.walt.passes.ui.internal.THUMBNAIL_WIDTH
-import `is`.walt.passes.ui.internal.expiredLabel
+import `is`.walt.passes.ui.internal.expiredWords
 import `is`.walt.passes.ui.internal.faceImageBounds
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -52,15 +53,14 @@ class PassFaceWashTest : PassFaceTestBase() {
     fun anExpiredPassReadsExpiredWithItsDate() {
         show(pass(expirationDate = PassInstant(EXPIRY)), now = EXPIRY + 1)
 
-        assertThat(labelText()).isEqualTo(EXPIRED_LABEL)
-        assertThat(EXPIRED_LABEL).startsWith("Expired ")
-        assertThat(EXPIRED_LABEL).contains("2026")
+        assertThat(labelWords()).containsExactly("Expired", EXPIRED_ON).inOrder()
+        assertThat(EXPIRED_ON).contains("2026")
     }
 
     @Test
     fun anExpiryEqualToNowCountsAndOneAfterItDoesNot() {
         show(pass(expirationDate = PassInstant(EXPIRY)), now = EXPIRY)
-        assertThat(labelText()).isEqualTo(EXPIRED_LABEL)
+        assertThat(labelWords()).containsExactly("Expired", EXPIRED_ON).inOrder()
 
         shown = pass(expirationDate = PassInstant(EXPIRY + 1))
         composeRule.waitForIdle()
@@ -76,7 +76,7 @@ class PassFaceWashTest : PassFaceTestBase() {
             shown = pass(expirationDate = date, voided = true)
             composeRule.waitForIdle()
 
-            assertWithMessage("$date").that(labelText()).isEqualTo("Voided")
+            assertWithMessage("$date").that(labelWords()).containsExactly("Voided")
         }
     }
 
@@ -92,12 +92,17 @@ class PassFaceWashTest : PassFaceTestBase() {
     @Test
     fun onlyShowExpiredOverlayRemovesTheLabel() {
         val expired = pass(fields = HEADER, expirationDate = PassInstant(EXPIRY))
-        for (showBadge in listOf(true, false)) for (userLabel in listOf(null, "Trip home")) {
-            for (cache in listOf(null, PassImageCache())) for (direction in LayoutDirection.entries) {
-                show(expired, userLabel, cache, direction = direction, now = EXPIRY, showBadge = showBadge)
-
-                assertWithMessage("$showBadge $userLabel $cache $direction").that(labelText()).isEqualTo(EXPIRED_LABEL)
+        val hosts =
+            listOf(true, false).flatMap { showBadge ->
+                listOf(null, "Trip home").flatMap { userLabel ->
+                    listOf(null, PassImageCache()).map { cache -> Triple(showBadge, userLabel, cache) }
+                }
             }
+        for ((showBadge, userLabel, cache) in hosts) for (direction in LayoutDirection.entries) {
+            show(expired, userLabel, cache, direction = direction, now = EXPIRY, showBadge = showBadge)
+
+            val which = "$showBadge $userLabel $cache $direction"
+            assertWithMessage(which).that(labelWords()).containsExactly("Expired", EXPIRED_ON).inOrder()
         }
 
         show(expired, now = EXPIRY, showExpired = false)
@@ -169,11 +174,12 @@ class PassFaceWashTest : PassFaceTestBase() {
             awaitDecodeOf(LOGO, cache, faceImageBounds(LOGO_MAX_WIDTH, LOGO_HEIGHT, composeRule.density))
             val which = "at $fontScale in $width"
             val label = boundsOf(PassFaceTags.EXPIRED_LABEL)
-            val layout = labelLayout()
 
-            val widest = (0 until layout.lineCount).maxOf { layout.getLineRight(it) - layout.getLineLeft(it) }
-            assertWithMessage("cut $which").that(layout.isCut()).isFalse()
-            assertWithMessage("lines in its box $which").that(widest).isAtMost(label.width + 1f)
+            for (layout in labelLayouts()) {
+                val widest = (0 until layout.lineCount).maxOf { layout.getLineRight(it) - layout.getLineLeft(it) }
+                assertWithMessage("cut $which").that(layout.isCut()).isFalse()
+                assertWithMessage("lines in its box $which").that(widest).isAtMost(label.width + 1f)
+            }
             assertWithMessage("in the face $which").that(boundsOf(FACE).holds(label)).isTrue()
             // The widest logo takes its slot first; beyond that, a crowded header leaves the label what it had alone.
             if (width == FACE_WIDTH && fontScale == 1f) {
@@ -181,8 +187,10 @@ class PassFaceWashTest : PassFaceTestBase() {
             } else {
                 assertWithMessage("lines $which").that(label.height).isAtLeast(uncrowded.height)
             }
-            for (node in allNodes().filter { it.tag() != PassFaceTags.EXPIRED_LABEL && it.texts().isNotEmpty() }) {
-                assertWithMessage("${node.describe()} over the label $which").that(node.laidOut().overlaps(label)).isFalse()
+            val beside = allNodes().filter { it.texts().isNotEmpty() && it.id !in labelNodes().map { own -> own.id } }
+            for (node in beside) {
+                val over = node.laidOut().overlaps(label)
+                assertWithMessage("${node.describe()} over the label $which").that(over).isFalse()
             }
             assertWithMessage("logo $which").that(boundsOf(PassFaceTags.LOGO).overlaps(label)).isFalse()
             assertNothingLeavesTheFace()
@@ -257,35 +265,39 @@ class PassFaceWashTest : PassFaceTestBase() {
         assertNothingLeavesTheFace()
     }
 
-    /** TalkBack reads the label where it stands, in the header, as text of its own. */
+    /** TalkBack reads the label where it stands, in the header, as one item. */
     @Test
     fun theLabelIsReadInTheHeaderAheadOfTheSignedName() {
-        show(pass(fields = HEADER, expirationDate = PassInstant(0L)))
+        show(pass(fields = HEADER, expirationDate = PassInstant(EXPIRY)), now = EXPIRY)
 
         val read = allNodes().flatMap { it.texts() }
+        val merged = composeRule.onNodeWithTag(PassFaceTags.EXPIRED_LABEL).fetchSemanticsNode()
 
-        assertThat(read.indexOf(labelText())).isAtLeast(0)
-        assertThat(read.indexOf(labelText())).isLessThan(read.indexOf(isolated("Acme Rail")))
-        assertThat(read.indexOf(labelText())).isLessThan(read.indexOf(isolated("seat value")))
+        // One item, the word then the date, as a header field's label and value are.
+        assertThat(merged.texts()).containsExactly("Expired", EXPIRED_ON).inOrder()
+        assertThat(read.indexOf("Expired")).isAtLeast(0)
+        assertThat(read.indexOf(EXPIRED_ON)).isLessThan(read.indexOf(isolated("Acme Rail")))
+        assertThat(read.indexOf(EXPIRED_ON)).isLessThan(read.indexOf(isolated("seat value")))
     }
 
     // -- helpers -------------------------------------------------------------------------------
 
-    private fun labelLayout(): TextLayoutResult =
-        checkNotNull(composeRule.onNodeWithTag(PassFaceTags.EXPIRED_LABEL).fetchSemanticsNode().textLayout())
+    /** The label's texts, the word and then the date, in the unmerged tree. */
+    private fun labelNodes(): List<SemanticsNode> =
+        composeRule.onNodeWithTag(PassFaceTags.EXPIRED_LABEL, useUnmergedTree = true).fetchSemanticsNode().children
 
-    private fun labelText(): String =
-        composeRule.onNodeWithTag(PassFaceTags.EXPIRED_LABEL).fetchSemanticsNode().texts().single()
+    private fun labelWords(): List<String> = labelNodes().flatMap { it.texts() }
+
+    private fun labelLayouts(): List<TextLayoutResult> = labelNodes().map { checkNotNull(it.textLayout()) }
 
     private companion object {
         // 2026-12-20T12:00:00Z: the 20th in every zone a test host is likely to be in.
         const val EXPIRY = 1_797_768_000_000L
 
-        // The face's own function gives the words, in the default locale and this host's zone; never a literal date.
-        val EXPIRED_LABEL: String =
-            checkNotNull(
-                expiredLabel(ExpiredOverlayState.Expired(PassInstant(EXPIRY)), PassLocale("en"), TimeZone.getDefault().id),
-            )
+        // The face's own function gives the date, in the default locale and this host's zone; never a literal one.
+        val EXPIRED_ON: String =
+            ExpiredOverlayState.Expired(PassInstant(EXPIRY))
+                .let { checkNotNull(expiredWords(it, PassLocale("en"), TimeZone.getDefault().id)?.date) }
 
         val HEADER = PassFields(header = listOf(field("gate"), field("seat"), field("zone"), field("row")))
 

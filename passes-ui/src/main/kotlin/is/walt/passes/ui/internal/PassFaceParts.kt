@@ -30,13 +30,13 @@ import `is`.walt.passes.ui.UiTelemetryGuard
 import `is`.walt.passes.ui.core.isolated
 import `is`.walt.passes.ui.formatFieldValue
 
-/** What every part of one pass face draws with; [expiredLabel] is the kernel's label on a washed face, else null. */
+/** What every part of one pass face draws with; [expired] holds the kernel's label on a washed face, else null. */
 internal data class PassFaceContext(
     val colors: PassFaceColors,
     val locale: PassLocale,
     val imageCache: PassImageCache?,
     val telemetry: UiTelemetryGuard,
-    val expiredLabel: String? = null,
+    val expired: ExpiredWords? = null,
 )
 
 /** Semantics tags on the parts of the face a test has no text to find by. */

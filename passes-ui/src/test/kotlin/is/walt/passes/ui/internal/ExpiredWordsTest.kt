@@ -13,7 +13,7 @@ import org.robolectric.annotation.Config
 /** The kernel's words for an expired or voided pass, on Robolectric's ICU; a device's date may differ in spacing. */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34])
-class ExpiredLabelTest {
+class ExpiredWordsTest {
 
     @Test
     fun anExpiredPassReadsExpiredWithTheDateInTheLocale() {
@@ -34,7 +34,17 @@ class ExpiredLabelTest {
 
     @Test
     fun aVoidedPassReadsVoidedWithNoDate() {
+        assertThat(expiredWords(ExpiredOverlayState.Voided, PassLocale("en-GB"), "UTC"))
+            .isEqualTo(ExpiredWords("Voided", date = null))
         assertThat(label(ExpiredOverlayState.Voided, "en-GB")).isEqualTo("Voided")
+    }
+
+    @Test
+    fun theWordAndTheDateAreHeldApartForTheFaceAndJoinedForThePill() {
+        val words = expiredWords(EXPIRED, PassLocale("en-GB"), "UTC")
+
+        assertThat(words).isEqualTo(ExpiredWords("Expired", "20 Dec 2026"))
+        assertThat(words?.onOneLine).isEqualTo("Expired 20 Dec 2026")
     }
 
     @Test
@@ -49,21 +59,21 @@ class ExpiredLabelTest {
         val tags = listOf("en", "", "x", "zz-ZZ", "ar-SA", "th-TH-u-ca-buddhist", "ja-JP-u-ca-japanese", "-", "\u0000")
         val zones = listOf("UTC", "", "No/Such_Zone", "GMT+99:99")
         for (instant in instants) for (tag in tags) for (zone in zones) {
-            val text = expiredLabel(ExpiredOverlayState.Expired(PassInstant(instant)), PassLocale(tag), zone)
+            val words = expiredWords(ExpiredOverlayState.Expired(PassInstant(instant)), PassLocale(tag), zone)
 
-            assertWithMessage("$instant $tag $zone").that(text).startsWith("Expired")
-            assertWithMessage("$instant $tag $zone").that(text!!.length).isAtMost(MAX_LABEL_CHARS)
+            assertWithMessage("$instant $tag $zone").that(words?.word).isEqualTo("Expired")
+            assertWithMessage("$instant $tag $zone").that(words?.date.orEmpty().length).isAtMost(MAX_DATE_CHARS)
         }
     }
 
     private fun label(state: ExpiredOverlayState, tag: String, zone: String = "UTC"): String? =
-        expiredLabel(state, PassLocale(tag), zone)
+        expiredWords(state, PassLocale(tag), zone)?.onOneLine
 
     private companion object {
         // 2026-12-20T23:30:00Z
         val EXPIRED = ExpiredOverlayState.Expired(PassInstant(1_797_809_400_000L))
 
-        // "Expired", a space and the longest date the label keeps.
-        const val MAX_LABEL_CHARS = 8 + 32
+        // The longest date the label keeps.
+        const val MAX_DATE_CHARS = 32
     }
 }

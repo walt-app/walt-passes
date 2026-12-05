@@ -15,7 +15,6 @@ import `is`.walt.passes.core.Barcode
 import `is`.walt.passes.core.ImageBytes
 import `is`.walt.passes.core.ImageRole
 import `is`.walt.passes.core.PassFields
-import `is`.walt.passes.core.PassInstant
 import `is`.walt.passes.core.PassType
 import `is`.walt.passes.core.TransitType
 import `is`.walt.passes.ui.PassFaceFixtures.GROUND
@@ -55,17 +54,6 @@ class PassFaceInstrumentedTest : PassFaceDeviceTestBase() {
             for (corner in face.corners()) assertWithMessage(type.name).that(corner).isEqualTo(HOST_SURFACE.toArgb())
             assertWithMessage(type.name).that(face.at(face.width / 2, 2)).isEqualTo(GROUND.toArgb())
         }
-    }
-
-    @Test
-    fun theExpiredOverlayDimsTheFaceAndNothingOutsideItsShape() {
-        show(pass(expirationDate = PassInstant(-1L)))
-
-        val face = captured(composeRule.onNodeWithTag(FACE))
-        val dimmed = Color.Black.copy(alpha = SCRIM_ALPHA / 255f).compositeOver(GROUND)
-
-        for (corner in face.corners()) assertThat(corner).isEqualTo(HOST_SURFACE.toArgb())
-        assertNear(face.at(face.width / 2, 2), dimmed)
     }
 
     @Test
@@ -372,8 +360,6 @@ class PassFaceInstrumentedTest : PassFaceDeviceTestBase() {
         Capture(width, height, IntArray(pixels.size) { pixels[it - it % width + (width - 1 - it % width)] })
 
     private companion object {
-        val SCRIM_ALPHA = PassFaceFixtures.semantics.expiredBadge.scrimAlpha
-
         // In no fixture colour and no Material default.
         val LOGO_RED = Color(0xFFD8102A)
 

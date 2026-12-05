@@ -3,6 +3,7 @@ package `is`.walt.passes.ui.internal
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,6 +22,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -42,9 +44,9 @@ import `is`.walt.passes.ui.rememberPassImage
  */
 @Composable
 internal fun PassFaceHeader(pass: Pass, logoText: String?, face: PassFaceContext) {
-    val expiredLabel = face.expiredLabel
+    val expired = face.expired
     // A washed face's label has the first header field's slot, so that field is not drawn.
-    val fields = pass.frontFields.header.take(MAX_HEADER_FIELDS).drop(if (expiredLabel != null) 1 else 0)
+    val fields = pass.frontFields.header.take(MAX_HEADER_FIELDS).drop(if (expired != null) 1 else 0)
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         PassLogo(pass, face)
         if (logoText != null) {
@@ -59,13 +61,13 @@ internal fun PassFaceHeader(pass: Pass, logoText: String?, face: PassFaceContext
         } else {
             Spacer(Modifier.weight(1f))
         }
-        if (expiredLabel != null) {
-            ExpiredLabel(expiredLabel, face.colors.ink, Modifier.padding(start = LOGO_GAP))
+        if (expired != null) {
+            ExpiredLabel(expired, face.colors.ink, Modifier.padding(start = LOGO_GAP))
         }
         if (fields.isNotEmpty()) {
             Row(
                 modifier = Modifier
-                    .padding(start = if (expiredLabel != null) FIELD_GAP else LOGO_GAP)
+                    .padding(start = if (expired != null) FIELD_GAP else LOGO_GAP)
                     .widthAtMost(if (logoText != null) HEADER_FIELDS_SHARE else 1f),
                 horizontalArrangement = Arrangement.spacedBy(FIELD_GAP),
             ) {
@@ -85,18 +87,21 @@ internal fun PassFaceHeader(pass: Pass, logoText: String?, face: PassFaceContext
 }
 
 /**
- * The kernel's "Expired" or "Voided" label, whole. The row measures it ahead of the `logoText` and the header fields
- * beside it, so they take what it leaves; where the row is narrower than the label it wraps, and it is never cut.
+ * The kernel's label on a washed face, laid out as the header field whose slot it has: the word over the date, read
+ * as one item. The row measures it ahead of the issuer text beside it, and it wraps where it must: it is never cut.
  */
 @Composable
-private fun ExpiredLabel(text: String, ink: Color, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.titleMedium,
-        color = ink,
-        textAlign = TextAlign.End,
-        modifier = modifier.testTag(PassFaceTags.EXPIRED_LABEL),
-    )
+private fun ExpiredLabel(words: ExpiredWords, ink: Color, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.semantics(mergeDescendants = true) { testTag = PassFaceTags.EXPIRED_LABEL },
+        horizontalAlignment = Alignment.End,
+    ) {
+        if (words.date != null) {
+            Text(words.word, style = MaterialTheme.typography.labelSmall, color = ink, textAlign = TextAlign.End)
+        }
+        val large = MaterialTheme.typography.titleMedium
+        Text(words.date ?: words.word, style = large, color = ink, textAlign = TextAlign.End)
+    }
 }
 
 /** The pass's logo; without one, or when it is refused, its icon; without either, the letter tile. */

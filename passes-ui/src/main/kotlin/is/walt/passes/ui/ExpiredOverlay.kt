@@ -15,7 +15,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import `is`.walt.passes.core.PassLocale
-import `is`.walt.passes.ui.internal.expiredLabel
+import `is`.walt.passes.ui.internal.expiredWords
 import `is`.walt.passes.ui.theme.LocalPassesSemantics
 import `is`.walt.passes.ui.theme.toComposeColor
 import java.util.TimeZone
@@ -31,7 +31,7 @@ public fun ExpiredOverlay(
     locale: PassLocale = PassLocale("en"),
 ) {
     val zone = TimeZone.getDefault().id
-    val words = remember(state, locale, zone) { expiredLabel(state, locale, zone) } ?: return
+    val words = remember(state, locale, zone) { expiredWords(state, locale, zone) } ?: return
 
     val style = LocalPassesSemantics.current.expiredBadge
     // Black in every theme, so that no theme colour turns the dim into a tint.
@@ -44,7 +44,7 @@ public fun ExpiredOverlay(
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = words,
+            text = words.onOneLine,
             color = style.pillForeground.toComposeColor(),
             modifier = Modifier
                 .clip(RoundedCornerShape(100.dp))

@@ -1,7 +1,6 @@
 package `is`.walt.passes.ui
 
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -15,7 +14,6 @@ import `is`.walt.passes.core.Barcode
 import `is`.walt.passes.core.ImageBytes
 import `is`.walt.passes.core.ImageRole
 import `is`.walt.passes.core.PassFields
-import `is`.walt.passes.core.PassInstant
 import `is`.walt.passes.core.PassType
 import `is`.walt.passes.core.SignatureStatus
 import `is`.walt.passes.ui.PassFaceFixtures.GROUND
@@ -241,7 +239,7 @@ class PassFaceStripInstrumentedTest : PassFaceDeviceTestBase() {
         assertThat(face.pixels.none { it.isNear(IMAGE_GREEN.toArgb()) }).isTrue()
     }
 
-    // -- Both: every signature status, and the expired overlay ----------------------------------
+    // -- Both: every signature status ----------------------------------------------------------
 
     /** Layout tests cannot tell a drawn image from an empty slot of its size, so this reads the pixels. */
     @Test
@@ -274,26 +272,6 @@ class PassFaceStripInstrumentedTest : PassFaceDeviceTestBase() {
         }
     }
 
-    @Test
-    fun theExpiredOverlayDimsAStripAndABackgroundWithTheRestOfTheFace() {
-        fun dimmed(colour: Color) = Color.Black.copy(alpha = SCRIM_ALPHA / 255f).compositeOver(colour)
-        val strip = PassFaceFixtures.solidPng(375, 144, IMAGE_BLUE)
-        show(striped(PassType.Coupon, strip).copy(expirationDate = PassInstant(-1L)))
-        awaitDecodeOf(strip, STRIP_WIDTH, STRIP_HEIGHT)
-
-        val slot = captured(composeRule.onNodeWithTag(PassFaceTags.STRIP))
-        assertNear(slot.at(2, slot.height / 8), dimmed(IMAGE_BLUE))
-        composeRule.onNodeWithText("Expired").assertExists()
-
-        val background = PassFaceFixtures.solidPng(180, 220, IMAGE_GREEN)
-        show(eventTicket(mapOf(ImageRole.Background to background)).copy(expirationDate = PassInstant(-1L)))
-        awaitDecodeOf(background, BACKGROUND_DECODE_BOUNDS)
-
-        val face = captured(composeRule.onNodeWithTag(FACE))
-        assertNear(face.at(face.width / 2, 2), dimmed(IMAGE_GREEN))
-        composeRule.onNodeWithText("Expired").assertExists()
-    }
-
     // -- helpers -------------------------------------------------------------------------------
 
     private fun striped(
@@ -322,6 +300,5 @@ class PassFaceStripInstrumentedTest : PassFaceDeviceTestBase() {
 
         val BADGE_GROUND = PassFaceFixtures.semantics.signatureBadge.unsignedBackground.toComposeColor()
         val BADGE_INK = PassFaceFixtures.semantics.signatureBadge.unsignedForeground.toComposeColor()
-        val SCRIM_ALPHA = PassFaceFixtures.semantics.expiredBadge.scrimAlpha
     }
 }

@@ -19,10 +19,10 @@ class PassFaceWashHelpersTest {
             listOf(
                 "",
                 "Gate 12, seat 4A: #1 * 20% off",
-                "Zürich → København", // an arrow that is no emoji
-                "مرحبا שלום 東京",
-                "Á̖", // marks stacked on a letter
-                "‮⁨⁩", // bidi controls
+                "Z\u00FCrich \u2192 K\u00F8benhavn", // an arrow that is no emoji
+                "\u0645\u0631\u062D\u0628\u0627 \u05E9\u05DC\u05D5\u05DD \u6771\u4EAC",
+                "A\u0301\u0316", // marks stacked on a letter
+                "\u202E\u2068\u2069", // bidi controls
             )
         for (text in plain) assertWithMessage(text).that(mayDrawInColour(text)).isFalse()
     }
@@ -31,15 +31,15 @@ class PassFaceWashHelpersTest {
     fun anEmojiAPartOfOneOrACodePointThePlatformDoesNotKnowIsSentThroughTheMask() {
         val coloured =
             listOf(
-                "✅ Valid", // a tick
-                "Valid 🟢", // a green circle, past the BMP
-                "1️⃣", // a keycap, built on an ASCII digit
-                "🇩🇰", // a flag, two regional indicators
-                "© Acme", // a sign that is an emoji when a selector says so
-                "❤️", // a heart with its emoji selector
-                "👩‍🚀", // a joined sequence
-                "", // private use
-                "🿽", // U+1FFFD, unassigned: an emoji newer than the platform
+                "\u2705 Valid", // a tick
+                "Valid \uD83D\uDFE2", // a green circle, past the BMP
+                "1\uFE0F\u20E3", // a keycap, built on an ASCII digit
+                "\uD83C\uDDE9\uD83C\uDDF0", // a flag, two regional indicators
+                "\u00A9 Acme", // a sign that is an emoji when a selector says so
+                "\u2764\uFE0F", // a heart with its emoji selector
+                "\uD83D\uDC69\u200D\uD83D\uDE80", // a joined sequence
+                "\uE000", // private use
+                "\uD83F\uDFFD", // U+1FFFD, unassigned: an emoji newer than the platform
             )
         for (text in coloured) assertWithMessage(text).that(mayDrawInColour(text)).isTrue()
     }
@@ -52,9 +52,8 @@ class PassFaceWashHelpersTest {
 
         fun through(red: Int, green: Int, blue: Int, alpha: Int): List<Int> =
             (0 until 4).map { row ->
-                val at = row * 5
-                val sum = mask[at] * red + mask[at + 1] * green + mask[at + 2] * blue + mask[at + 3] * alpha + mask[at + 4]
-                sum.toInt().coerceIn(0, 255)
+                val of = mask.slice(row * 5 until row * 5 + 5)
+                (of[0] * red + of[1] * green + of[2] * blue + of[3] * alpha + of[4]).toInt().coerceIn(0, 255)
             }
 
         assertThat(through(0, 0, 0, 255)).isEqualTo(listOf(0x2B, 0x24, 0x40, 255))

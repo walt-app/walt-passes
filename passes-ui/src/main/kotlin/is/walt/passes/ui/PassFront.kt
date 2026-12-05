@@ -43,7 +43,7 @@ import `is`.walt.passes.ui.internal.PassFieldRows
 import `is`.walt.passes.ui.internal.PassFooter
 import `is`.walt.passes.ui.internal.PassPrimaryFields
 import `is`.walt.passes.ui.internal.clipToOwnSlot
-import `is`.walt.passes.ui.internal.expiredLabel
+import `is`.walt.passes.ui.internal.expiredWords
 import `is`.walt.passes.ui.internal.inOneInk
 import `is`.walt.passes.ui.internal.passFaceColors
 import `is`.walt.passes.ui.internal.toBand
@@ -74,9 +74,9 @@ public fun PassFront(
     val band = signatureStatus.toBand()
     val fieldValues = FieldValueContext(locale, TimeZone.getDefault().id, nowEpochMillis)
     // The state is computed here and nowhere else; the one switch draws an expired pass's face unwashed (D5).
-    val expiredLabel = remember(pass.voided, pass.expirationDate, nowEpochMillis, showExpiredOverlay, fieldValues) {
-        val expired = if (showExpiredOverlay) ExpiredOverlayState.from(pass, nowEpochMillis) else ExpiredOverlayState.None
-        expiredLabel(expired, locale, fieldValues.timeZoneId)
+    val expired = remember(pass.voided, pass.expirationDate, nowEpochMillis, showExpiredOverlay, fieldValues) {
+        val state = if (showExpiredOverlay) ExpiredOverlayState.from(pass, nowEpochMillis) else ExpiredOverlayState.None
+        expiredWords(state, locale, fieldValues.timeZoneId)
     }
     // Keyed on what each reads, never the pass: Pass.equals compares every image's bytes.
     val strings = remember(pass.locales, locale) { pass.resolveLocalizedStrings(locale) }
@@ -85,13 +85,13 @@ public fun PassFront(
     }
 
     val colors =
-        if (expiredLabel != null) {
+        if (expired != null) {
             washedFaceColors(LocalPassesSemantics.current.expiredBadge)
         } else {
             passFaceColors(pass.colors, MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.onSurface)
         }
-    val face = remember(colors, locale, imageCache, telemetry, expiredLabel) {
-        PassFaceContext(colors, locale, imageCache, telemetry, expiredLabel)
+    val face = remember(colors, locale, imageCache, telemetry, expired) {
+        PassFaceContext(colors, locale, imageCache, telemetry, expired)
     }
 
     CompositionLocalProvider(LocalLocalizedStrings provides strings, LocalFieldValueContext provides fieldValues) {
