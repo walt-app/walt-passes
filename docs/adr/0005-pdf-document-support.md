@@ -247,7 +247,7 @@ Nullable `barcode_payload TEXT` / `barcode_format TEXT` columns on `documents`. 
 
 ### C5. The composite reuses `DocumentView` for its image half
 
-`DocumentView` dispatches `BarcodedImageDocument` to the same `ImageDocumentView` over the same backend pair, so the dispatcher gains no parameter. The generated barcode and its format switcher are composed by the consumer from `passes-ui`'s `ScannableCardView` and `passes-core`'s `BarcodeEncoder.encode(payload, format)`, which re-encodes the stored payload across symbologies. This keeps the two UI towers (`passes-ui`, `passes-document-ui`) independent: the composite is the one place they combine, and that lives in the consumer, not in a kernel cross-tower edge.
+`DocumentView` dispatches `BarcodedImageDocument` to the same `ImageDocumentView` over the same backend pair, so the dispatcher gains no parameter. The generated barcode and its format switcher are composed by the consumer from `passes-ui`'s `ScannableCardView`, or `ScannableCodePanel` for the code on a white panel with or without its payload read back, and `passes-core`'s `BarcodeEncoder.encode(payload, format)`, which re-encodes the stored payload across symbologies. Both composables take a `ScannableCard`, which the consumer builds from the stored payload through `ScannableCardInputValidator`: the decoder's reading has not met the card validator until then, and the consumer draws none of it as text itself (`SCANNABLE_CARD_THREAT_MODEL.md`, Threat 4). This keeps the two UI towers (`passes-ui`, `passes-document-ui`) independent: the composite is the one place they combine, and that lives in the consumer, not in a kernel cross-tower edge.
 
 ## List-surface presentation
 

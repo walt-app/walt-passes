@@ -15,8 +15,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.SemanticsNodeInteraction
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -45,7 +43,6 @@ import `is`.walt.passes.ui.internal.LOGO_MAX_WIDTH
 import `is`.walt.passes.ui.internal.PassFaceColors
 import `is`.walt.passes.ui.internal.PassFaceTags
 import `is`.walt.passes.ui.internal.faceImageBounds
-import kotlin.math.abs
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -293,43 +290,12 @@ class PassFaceInstrumentedTest {
         assertWithMessage("marks below it").that(inked(control.height - beyond until control.height)).isTrue()
     }
 
-    private class Capture(val width: Int, val height: Int, val pixels: IntArray) {
-        fun at(x: Int, y: Int): Int = pixels[y * width + x]
-
-        fun corners(): List<Int> = listOf(at(0, 0), at(width - 1, 0), at(0, height - 1), at(width - 1, height - 1))
-    }
-
-    private fun captured(node: SemanticsNodeInteraction): Capture {
-        val image = node.captureToImage()
-        return Capture(image.width, image.height, IntArray(image.width * image.height).also(image::readPixels))
-    }
-
-    /**
-     * Fails when a channel moves by more than [RESAMPLING]. Ink from these fixtures moves one by 24 or more, in whole
-     * rows; a long run of marks drawn nearby moves the resampled edges of the code's bitmap by a level or two.
-     */
-    private fun assertNoInkAdded(actual: Capture, expected: Capture) {
-        assertThat(listOf(actual.width, actual.height)).isEqualTo(listOf(expected.width, expected.height))
-        val moved = actual.pixels.indices.maxOf { index ->
-            actual.pixels[index].channels().zip(expected.pixels[index].channels()).maxOf { (a, b) -> abs(a - b) }
-        }
-        assertWithMessage("largest change to a pixel's channel").that(moved).isAtMost(RESAMPLING)
-    }
-
     /** A blend rounds each channel on its own, so flat blended paint is held to [BLEND_TOLERANCE] a channel. */
     private fun assertNear(pixel: Int, expected: Color) {
         assertWithMessage("%08X is not %08X".format(pixel, expected.toArgb()))
             .that(pixel.isNear(expected.toArgb(), BLEND_TOLERANCE))
             .isTrue()
     }
-
-    private fun Int.channels(): List<Int> = listOf(this shr 16 and 0xFF, this shr 8 and 0xFF, this and 0xFF)
-
-    private fun Int.isNear(other: Int, tolerance: Int = GLYPH_TOLERANCE): Boolean =
-        channels().zip(other.channels()).all { (mine, theirs) -> abs(mine - theirs) <= tolerance }
-
-    private fun Int.isGrey(): Boolean =
-        channels().let { (red, green, blue) -> abs(red - green) <= 2 && abs(green - blue) <= 2 }
 
     /** Whether each channel is within the span of [colors]: an antialiased edge blends the colours it joins. */
     private fun Int.liesBetween(colors: List<Color>): Boolean {
@@ -346,8 +312,6 @@ class PassFaceInstrumentedTest {
         const val WAIT_MS = 10_000L
         const val SCRIM_ALPHA = 96
         const val BLEND_TOLERANCE = 2
-        const val GLYPH_TOLERANCE = 8
-        const val RESAMPLING = 8
         const val STACKED_MARKS = 80
 
         // Acute accents stack upward from a letter, grave accents below stack downward.

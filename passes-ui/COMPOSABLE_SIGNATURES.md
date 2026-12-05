@@ -15,6 +15,7 @@ import is.walt.passes.core.Pass
 import is.walt.passes.core.PassField
 import is.walt.passes.core.PassInstant
 import is.walt.passes.core.PassLocale
+import is.walt.passes.core.ScannableCard
 import is.walt.passes.core.SignatureStatus
 import is.walt.passes.ui.B3UrlIntent
 import is.walt.passes.ui.EmailIntent
@@ -233,6 +234,44 @@ public fun BarcodeView(
 )
 ```
 
+## Scannable code panel
+
+For a host that draws a card's or a composite document's face itself. The panel is the
+code and nothing around it: no card, no margin, no label, no provenance.
+
+```kotlin
+/**
+ * [card]'s code on a literally white panel with its payload read back under it, for a
+ * face the host draws. From the top:
+ *
+ * - The code, at `ScannableCardView`'s minimum sizes (240 dp square for QR and Aztec,
+ *   320 x 80 dp for PDF417, 320 x 96 dp for the linear formats) and no larger; on a
+ *   panel narrower than that it narrows and keeps its shape.
+ * - The payload, verbatim, inside bidi isolates, in black monospace, on as many lines
+ *   as it needs, unless `showReadback` is false. It is cut short of the code above it
+ *   and at the panel's edge.
+ *
+ * The panel is as wide as it is given and as tall as what it holds, so the host sets
+ * its width and never its height. TalkBack reads it as one item: what the code is
+ * ("QR code", "Aztec code", "Barcode"), then the payload when it shows. The card's
+ * label is neither drawn nor spoken; the host draws the name beside the panel. A code
+ * that cannot be encoded leaves a described blank of the same size.
+ */
+@Composable
+public fun ScannableCodePanel(
+    card: ScannableCard,
+    modifier: Modifier = Modifier,
+    showReadback: Boolean = true,
+)
+```
+
+For a composite document's code the host builds the card from the stored payload and
+format through `ScannableCardInputValidator.validate`, as it does for
+`ScannableCardView`; a payload the validator refuses gets no panel. A host that shows
+the panel holds the bounds of `docs/SCANNABLE_CARD_THREAT_MODEL.md`, C2 (a card) or
+ADR 0005 D5.T (a composite), and draws no payload text of its own on that surface
+(Threat 4 there).
+
 ## Security confirmation sheets
 
 Each sheet displays the verbatim target string from its [SecurityIntent], the source
@@ -411,3 +450,8 @@ security-policy edit, not a refactor:
    silence flag, or "auto-confirm safe arms" toggle. PlainText is the only arm
    that short-circuits the gate, and that branch lives in the composable, not
    in a caller-visible parameter.
+7. `ScannableCodePanel` takes a `ScannableCard` and never a raw payload, so its
+   readback draws only what the validator passed. It has no colour parameter: the
+   panel is white and its ink black. `showReadback` hides the payload text and
+   nothing else, a layout switch and not a suppression
+   (`docs/SCANNABLE_CARD_THREAT_MODEL.md`, Threat 4); no parameter hides the code.

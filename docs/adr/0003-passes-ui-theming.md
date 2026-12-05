@@ -92,6 +92,8 @@ Two cases admit a single opt-in boolean each: the host discloses the same signal
 
 `B3UrlConfirmSheet`, `PhoneConfirmSheet` and `EmailConfirmSheet` take `emphasisStyle: B3EmphasisStyle = Container`, a pure layout switch, not a suppression. `Container` and `DomainHero` both render the verbatim target on-screen, fire the same telemetry on the same gestures and block dispatch on an explicit confirm tap. The split exists so the verbatim target does not visually equate with the issuer Verified band on hosts that surface both.
 
+`ScannableCodePanel` takes `showReadback: Boolean = true`, a layout switch of the same kind. No control asks a scan-size code to carry its payload in text (`ScannableCardView` draws the code alone), so `false` draws less and states nothing different, and it reaches neither the code, the panel's white nor the ink. `SCANNABLE_CARD_THREAT_MODEL.md`, Threat 4, holds the reasoning and what the host owes in return. `ComposableSurfaceLockTest` pins the panel to three parameters, their types and one overload.
+
 #### What is still forbidden
 
 Removing or weakening any non-opt-out property above is a deliberate

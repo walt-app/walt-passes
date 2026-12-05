@@ -29,7 +29,7 @@
     <string name="barcode_create_confirm_intent">When scanned, this code can trigger an app action. This is uncommon for loyalty cards. Continue?</string>
     <string name="barcode_create_confirm_unknown">When scanned, this code uses a scheme this app doesn\'t recognize. If you didn\'t expect this, cancel.</string>
 
-    <!-- What TalkBack calls the code on a pass's face, ahead of the code's own altText. -->
+    <!-- What TalkBack calls a code on its white panel, ahead of the text under it: a pass's or a card's. -->
     <string name="pass_code_qr">QR code</string>
     <string name="pass_code_aztec">Aztec code</string>
     <string name="pass_code_barcode">Barcode</string>

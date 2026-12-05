@@ -255,7 +255,7 @@ class ScannableCardTrustSurfaceTest {
         // When the encoder fails the payload must still render, so the user can read it out.
         // An 11-digit EAN-13 trips the encoder; the validator would reject it, hence the fixture.
         composeRule.setContent {
-            ThemedHost { ScannableCardScreen(card = encoderRejectedEan13Fixture()) }
+            ThemedHost { ScannableCardScreen(card = encoderRejectedEan13Card()) }
         }
         composeRule.onNodeWithText("⁨12345678901⁩").assertIsDisplayed()
     }
@@ -294,40 +294,6 @@ class ScannableCardTrustSurfaceTest {
         return (result as ScannableCardCreateResult.Success).card
     }
 
-    /**
-     * Bypasses [ScannableCardInputValidator] so the test can hand
-     * [ScannableCardView] a payload that ZXing's writer rejects. The validator
-     * exists precisely to prevent this state in production, so the only way to
-     * reach the encoder-failure UI branch from a unit test is to invoke the
-     * type's internal constructor directly via kotlin-reflect. Limit usage to
-     * tests that need to assert behaviour of that defensive path.
-     *
-     * Bound by parameter name via `callBy` rather than positional `call`: a
-     * future add / remove / reorder of a primary-constructor parameter surfaces
-     * as a clear missing-key failure at test time, not a same-typed-field swap
-     * that quietly tests the wrong assertion.
-     */
-    private fun encoderRejectedEan13Fixture(): ScannableCard {
-        val ctor = requireNotNull(ScannableCard::class.primaryConstructor) {
-            "ScannableCard has no primary constructor"
-        }
-        ctor.isAccessible = true
-        val args = mapOf(
-            "id" to ScannableCardId("test"),
-            "payload" to "12345678901",
-            "format" to ScannableFormat.Ean13,
-            "label" to "Library card",
-            "createdAt" to PassInstant(0L),
-        )
-        val byName = ctor.parameters.associateBy { it.name }
-        val missing = args.keys - byName.keys
-        require(missing.isEmpty()) {
-            "ScannableCard primary constructor drifted; unknown params: $missing. " +
-                "Update encoderRejectedEan13Fixture before changing the data class."
-        }
-        return ctor.callBy(args.mapKeys { (name, _) -> byName.getValue(name) })
-    }
-
     /** WCAG 2.x relative-luminance contrast ratio, ordered lighter-over-darker. */
     private fun contrastRatio(a: Color, b: Color): Float {
         val lighter = max(a.luminance(), b.luminance())
@@ -345,4 +311,29 @@ class ScannableCardTrustSurfaceTest {
         val ON_SURFACE_VARIANT = Color(0xFF5C5C5C)
         val TEAL = Color(0xFFBFEEEA)
     }
+}
+
+/**
+ * A card whose payload ZXing's writer refuses, built past the validator by reflection: the one way to the
+ * encoder-failure branch. Arguments bind by name, so a changed constructor fails here and not as a swapped field.
+ */
+internal fun encoderRejectedEan13Card(): ScannableCard {
+    val ctor = requireNotNull(ScannableCard::class.primaryConstructor) {
+        "ScannableCard has no primary constructor"
+    }
+    ctor.isAccessible = true
+    val args = mapOf(
+        "id" to ScannableCardId("test"),
+        "payload" to "12345678901",
+        "format" to ScannableFormat.Ean13,
+        "label" to "Library card",
+        "createdAt" to PassInstant(0L),
+    )
+    val byName = ctor.parameters.associateBy { it.name }
+    val missing = args.keys - byName.keys
+    require(missing.isEmpty()) {
+        "ScannableCard primary constructor drifted; unknown params: $missing. " +
+            "Update encoderRejectedEan13Card before changing the data class."
+    }
+    return ctor.callBy(args.mapKeys { (name, _) -> byName.getValue(name) })
 }

@@ -165,6 +165,22 @@ class ComposableSurfaceLockTest {
     }
 
     @Test
+    fun scannableCodePanelHasExactlyThreeUserVisibleParameters() {
+        // (card, modifier, showReadback). showReadback gates the payload text only: a parameter that hid the
+        // code, tinted the panel or took a payload no validator built is a breach.
+        assertUserVisibleParamCount("ScannableCodePanelKt", "ScannableCodePanel", expected = 3)
+    }
+
+    @Test
+    fun scannableCodePanelTakesAValidatedCardAndNoColour() {
+        // A Color compiles to a long and a raw payload to a String, so neither can replace one of the three.
+        val panel = findComposable("ScannableCodePanelKt", "ScannableCodePanel")
+        val typeNames = panel.parameterTypes.map { it.simpleName }
+
+        assertThat(typeNames.take(3)).containsExactly("ScannableCard", "Modifier", "boolean").inOrder()
+    }
+
+    @Test
     fun compactCodeViewHasExactlyFourUserVisibleParameters() {
         // (payload, format, modifier, contentDescription). Mechanism only: no label, eyebrow,
         // caption or signature affordance can compose inside it.
@@ -176,6 +192,7 @@ class ComposableSurfaceLockTest {
         // An overload could add a parameter that the count locks miss.
         listOf(
             "ScannableCardScreenKt" to "ScannableCardScreen",
+            "ScannableCodePanelKt" to "ScannableCodePanel",
             // An overload adding chrome would dilute the mechanism-only shape.
             "CompactCodeViewKt" to "CompactCodeView",
             "BoundedImageKt" to "BoundedImage",

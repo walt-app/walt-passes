@@ -84,7 +84,7 @@ private fun BarcodeImage(
 }
 
 /** Per-symbology min on-screen size in dp. Mirrors [BarcodeView] for gate consistency. */
-private fun ScannableFormat.minRenderSizeDp(): Pair<Int, Int> = when (this) {
+internal fun ScannableFormat.minRenderSizeDp(): Pair<Int, Int> = when (this) {
     ScannableFormat.Qr, ScannableFormat.Aztec -> 240 to 240
     // 4:1 approximates the writer's measured output at the pinned EC and quiet zone
     // (3.4:1 to 4.4:1 across the payload range), so ContentScale.Fit letterboxes little and
