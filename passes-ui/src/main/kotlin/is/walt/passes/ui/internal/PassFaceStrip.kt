@@ -48,9 +48,9 @@ internal fun Pass.faceImage(kind: ImageKind, locale: PassLocale, density: Float)
  * first primary field in display type over its foot. A value too long for the slot makes it taller.
  */
 @Composable
-internal fun StripPrimary(strip: ImageBytes, first: PassField?, eventTicket: Boolean, face: PassFaceContext) {
+internal fun StripPrimary(strip: ImageBytes, first: PassField?, style: PassType, face: PassFaceContext) {
     val density = LocalDensity.current
-    val height = if (eventTicket) EVENT_STRIP_HEIGHT else STRIP_HEIGHT
+    val height = if (style == PassType.EventTicket) EVENT_STRIP_HEIGHT else STRIP_HEIGHT
     val bounds = remember(height, density) { faceImageBounds(STRIP_WIDTH, height, density) }
     val image = rememberPassImage(strip, bounds, face.imageCache, face.telemetry)
     Box(Modifier.toTheCardsEdges().heightIn(min = height)) {

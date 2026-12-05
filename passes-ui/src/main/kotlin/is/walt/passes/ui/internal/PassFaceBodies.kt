@@ -64,7 +64,7 @@ internal fun PassPrimaryFields(pass: Pass, face: PassFaceContext) {
     val density = LocalDensity.current.density
     val strip = pass.faceImage(ImageKind.Strip, face.locale, density)
     if (strip != null) {
-        StripPrimary(strip, fields.firstOrNull(), eventTicket = pass.type == PassType.EventTicket, face)
+        StripPrimary(strip, fields.firstOrNull(), pass.type, face)
     } else {
         val scale = MaterialTheme.typography
         val display = if (pass.type == PassType.Generic) scale.headlineLarge else scale.displaySmall

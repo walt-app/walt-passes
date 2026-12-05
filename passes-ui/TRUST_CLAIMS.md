@@ -519,7 +519,7 @@ corruption. What a decode costs was measured only for the cases named here:
   face under the badge, as high as its style's box, with the first primary field over
   its foot inside the face's insets; a long value making the slot taller and not cut; a
   refused strip, or one whose header declares another shape, moving nothing; the strip
-  cut with the other rows in a face of capped height; a background across the whole
+  staying under the badge in a face of capped height; a background across the whole
   face; beside a strip, drawn or refused, an event ticket's background and thumbnail
   never decoded; a refused background or thumbnail moving nothing, and one over the
   ceiling refused with the face in its shape; the strip and the thumbnail overlapping
@@ -537,7 +537,8 @@ corruption. What a decode costs was measured only for the cases named here:
   pixels is drawn, inside the card's rounded shape; over a background, the badge in its
   own colours, the code panel white and the name line in the pass's label colour; an
   event ticket's thumbnail over its background; and no background pixel on an event
-  ticket that has a strip. `PassFaceInstrumentedTest` reads pixels on a device: the logo's own pixels
+  ticket that has a strip. `PassFaceInstrumentedTest` reads pixels on a device: the
+  logo's own pixels
   inside its slot, the tile in the face's colours at any name, one that opens with an
   emoji included, the face cut to its rounded shape, the code panel white with black ink
   under pass colours, the footer fitted on the face's ground with the panel under it
