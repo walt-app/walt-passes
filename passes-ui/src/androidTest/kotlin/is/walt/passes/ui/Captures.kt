@@ -42,6 +42,21 @@ internal fun Int.isNear(other: Int, tolerance: Int = GLYPH_TOLERANCE): Boolean =
 internal fun Int.isGrey(): Boolean =
     channels().let { (red, green, blue) -> abs(red - green) <= 2 && abs(green - blue) <= 2 }
 
+/**
+ * Whether this pixel is [ground] with some share of [ink] laid over it, as text in one ink is. Unlike a test of each
+ * channel's span, a colour of its own between the two, an emoji's green, fails it.
+ */
+internal fun Int.isABlendOf(ground: Int, ink: Int): Boolean {
+    val (from, to, mine) = listOf(ground, ink, this).map { it.channels() }
+    // The share is read from the channel the two differ most in, then held against the other two.
+    val widest = from.indices.maxBy { abs(to[it] - from[it]) }
+    val share = (mine[widest] - from[widest]).toFloat() / (to[widest] - from[widest])
+    return share in -BLEND_SLACK..1f + BLEND_SLACK &&
+        from.indices.all { abs(mine[it] - (from[it] + share * (to[it] - from[it]))) <= GLYPH_TOLERANCE }
+}
+
+private const val BLEND_SLACK = 0.05f
+
 internal const val GLYPH_TOLERANCE = 8
 private const val RESAMPLING = 8
 

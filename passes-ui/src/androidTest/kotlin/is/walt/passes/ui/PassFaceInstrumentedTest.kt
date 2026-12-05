@@ -15,7 +15,6 @@ import `is`.walt.passes.core.Barcode
 import `is`.walt.passes.core.ImageBytes
 import `is`.walt.passes.core.ImageRole
 import `is`.walt.passes.core.PassFields
-import `is`.walt.passes.core.PassInstant
 import `is`.walt.passes.core.PassType
 import `is`.walt.passes.core.TransitType
 import `is`.walt.passes.ui.PassFaceFixtures.GROUND
@@ -58,17 +57,6 @@ class PassFaceInstrumentedTest : PassFaceDeviceTestBase() {
     }
 
     @Test
-    fun theExpiredOverlayDimsTheFaceAndNothingOutsideItsShape() {
-        show(pass(expirationDate = PassInstant(-1L)))
-
-        val face = captured(composeRule.onNodeWithTag(FACE))
-        val dimmed = Color.Black.copy(alpha = SCRIM_ALPHA / 255f).compositeOver(GROUND)
-
-        for (corner in face.corners()) assertThat(corner).isEqualTo(HOST_SURFACE.toArgb())
-        assertNear(face.at(face.width / 2, 2), dimmed)
-    }
-
-    @Test
     fun everyStyleDrawsTheLogosOwnPixelsInsideItsSlot() {
         val logo = PassFaceFixtures.solidPng(120, 30, LOGO_RED)
         show(pass(images = mapOf(ImageRole.Logo to logo)))
@@ -90,7 +78,7 @@ class PassFaceInstrumentedTest : PassFaceDeviceTestBase() {
 
     @Test
     fun theLetterTileIsPaintedInTheFacesColoursWhateverTheNameOrStyle() {
-        val tileGround = PassFaceColors(GROUND, INK, LABEL).tileGround.compositeOver(GROUND)
+        val tileGround = PassFaceColors(GROUND, INK, LABEL, washed = false).tileGround.compositeOver(GROUND)
         // The last name would show a green tick if the tile took an emoji.
         val names = listOf("Acme Rail", "Zebra Lines", "\u00D8rsted", "\u2705 Bank")
         val faces = names.map { pass(organizationName = it) } + PassType.entries.map { pass(type = it) }
@@ -372,8 +360,6 @@ class PassFaceInstrumentedTest : PassFaceDeviceTestBase() {
         Capture(width, height, IntArray(pixels.size) { pixels[it - it % width + (width - 1 - it % width)] })
 
     private companion object {
-        val SCRIM_ALPHA = PassFaceFixtures.semantics.expiredBadge.scrimAlpha
-
         // In no fixture colour and no Material default.
         val LOGO_RED = Color(0xFFD8102A)
 

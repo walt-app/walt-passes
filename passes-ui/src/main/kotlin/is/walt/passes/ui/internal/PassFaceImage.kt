@@ -26,11 +26,12 @@ import `is`.walt.passes.ui.PassImage
 
 /**
  * What `rememberPassImage` gave, in the slot [modifier] sizes: fitted, or under [ContentScale.Crop] filling it, clipped
- * to it, with no description. A pending or refused image draws nothing at the same size, which is never the picture's.
+ * to it, with no description, and without its colours on a [washed] face. A pending or refused image draws nothing.
  */
 @Composable
 internal fun PassFaceImage(
     image: PassImage?,
+    washed: Boolean,
     modifier: Modifier = Modifier,
     alignment: Alignment = Alignment.Center,
     contentScale: ContentScale = ContentScale.Fit,
@@ -47,6 +48,8 @@ internal fun PassFaceImage(
         modifier = modifier.sizedByItsSlotAlone().clipToBounds(),
         alignment = alignment,
         contentScale = contentScale,
+        // Applied as the decoded bitmap is drawn, so the cache holds the decode alone.
+        colorFilter = if (washed) WASHED_IMAGE else null,
     )
 }
 

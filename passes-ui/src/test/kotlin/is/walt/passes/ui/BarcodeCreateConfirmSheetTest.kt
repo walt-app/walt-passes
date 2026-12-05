@@ -587,6 +587,8 @@ class BarcodeCreateConfirmSheetTest {
             pillBackground = ArgbColor(0xFF202020.toInt()),
             pillForeground = ArgbColor(0xFFFFFFFF.toInt()),
             scrimAlpha = 96,
+            washGround = ArgbColor(0xFFFFFFFF.toInt()),
+            washInk = ArgbColor(0xFF000000.toInt()),
         ),
         securitySheet = SecuritySheetStyle(
             sheetBackground = ArgbColor(0xFFFFFFFF.toInt()),

@@ -109,7 +109,7 @@ class PrimaryValueTypeTest {
         composeRule.setContent {
             MaterialTheme(typography = scale) {
                 Row(Modifier.width(200.dp).height(IntrinsicSize.Min)) {
-                    IssuerText("CPH", type.style, Color.Black, autoSize = type.autoSize)
+                    IssuerText("CPH", type.style, Color.Black, washed = false, autoSize = type.autoSize)
                 }
             }
         }
@@ -199,7 +199,7 @@ class PrimaryValueTypeTest {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, shownFontScale)) {
                     MaterialTheme(typography = scale) {
                         Box(Modifier.width(shownWidth)) {
-                            IssuerText(shownText, shownStyle, Color.Black, autoSize = shownSizing)
+                            IssuerText(shownText, shownStyle, Color.Black, washed = false, autoSize = shownSizing)
                         }
                     }
                 }

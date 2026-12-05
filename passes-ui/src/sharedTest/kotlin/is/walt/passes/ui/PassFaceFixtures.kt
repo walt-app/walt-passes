@@ -41,6 +41,10 @@ internal object PassFaceFixtures {
     val LABEL = Color(0xFFE08A3C)
     val HOST_SURFACE = Color(0xFF3B2E57)
 
+    // The host's wash: neither is a grey, so an image without its colours is told from the ground it sits on.
+    val WASH_GROUND = Color(0xFFDDE6EE)
+    val WASH_INK = Color(0xFF1E2A4A)
+
     fun field(
         key: String,
         label: String? = key.replaceFirstChar { it.uppercase() },
@@ -62,6 +66,7 @@ internal object PassFaceFixtures {
         expirationDate: PassInstant? = null,
         colors: PassColors = PassColors(INK.toValue(), GROUND.toValue(), LABEL.toValue()),
         transitType: TransitType? = null,
+        voided: Boolean = false,
     ): Pass =
         Pass(
             type = type,
@@ -69,7 +74,7 @@ internal object PassFaceFixtures {
             description = "fixture",
             organizationName = organizationName,
             expirationDate = expirationDate,
-            voided = false,
+            voided = voided,
             colors = colors,
             frontFields = fields,
             backFields = emptyList(),
@@ -153,6 +158,8 @@ internal object PassFaceFixtures {
                     pillBackground = ArgbColor(0xFF202020.toInt()),
                     pillForeground = ArgbColor(0xFFFFFFFF.toInt()),
                     scrimAlpha = 96,
+                    washGround = ArgbColor(WASH_GROUND.toArgb()),
+                    washInk = ArgbColor(WASH_INK.toArgb()),
                 ),
             securitySheet =
                 SecuritySheetStyle(

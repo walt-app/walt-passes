@@ -13,12 +13,15 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import `is`.walt.passes.core.PassField
@@ -30,13 +33,18 @@ import `is`.walt.passes.ui.UiTelemetryGuard
 import `is`.walt.passes.ui.core.isolated
 import `is`.walt.passes.ui.formatFieldValue
 
-/** What every part of one pass face draws with. */
+/** What every part of one pass face draws with; [expired] holds the kernel's label on a washed face, else null. */
 internal data class PassFaceContext(
     val colors: PassFaceColors,
     val locale: PassLocale,
     val imageCache: PassImageCache?,
     val telemetry: UiTelemetryGuard,
-)
+    val expired: ExpiredWords?,
+) {
+    init {
+        require(colors.washed == (expired != null)) { "A face is washed exactly when it carries the expired label." }
+    }
+}
 
 /** Semantics tags on the parts of the face a test has no text to find by. */
 internal object PassFaceTags {
@@ -44,6 +52,7 @@ internal object PassFaceTags {
     const val LETTER_TILE = "pass-face-letter-tile"
     const val NAME = "pass-face-name"
     const val BADGE = "pass-face-badge"
+    const val EXPIRED_LABEL = "pass-face-expired-label"
     const val ROUTE_LINE = "pass-face-route-line"
     const val STRIP = "pass-face-strip"
     const val BACKGROUND = "pass-face-background"
@@ -55,7 +64,7 @@ internal object PassFaceTags {
 
 /**
  * Issuer text on the face: inside bidi isolates, so it cannot reorder what is drawn beside it, and cut near its own
- * bounds, so marks stacked on a letter cannot be drawn over the slot above or below.
+ * bounds, so marks stacked on a letter cannot be drawn over the slot above or below. [washed] is the face's.
  */
 @Suppress("LongParameterList")
 @Composable
@@ -63,16 +72,19 @@ internal fun IssuerText(
     text: String,
     style: TextStyle,
     color: Color,
+    washed: Boolean,
     modifier: Modifier = Modifier,
     textAlign: TextAlign? = null,
     maxLines: Int = Int.MAX_VALUE,
     autoSize: TextAutoSize? = null,
 ) {
+    // A colour glyph takes no text colour, so on a washed face a string that may hold one is drawn through the ink.
+    val throughTheInk = washed && remember(text) { mayDrawInColour(text) }
     Text(
         text = isolated(text),
         style = style,
-        color = color,
-        modifier = modifier.clipToOwnSlot(),
+        color = if (throughTheInk) INK_MASK_SOURCE else color,
+        modifier = (if (throughTheInk) modifier.inOneInk(color) else modifier).clipToOwnSlot(),
         autoSize = autoSize,
         textAlign = textAlign,
         maxLines = maxLines,
@@ -86,17 +98,16 @@ internal fun IssuerText(
  */
 internal fun Modifier.clipToOwnSlot(above: Dp = SLOT_RISE, below: Dp = SLOT_RISE, beside: Dp = SLOT_SIDE): Modifier =
     drawWithContent {
-        // Rounded as layout rounds a gap, so a cut that is a whole gap ends where the next box begins.
-        val side = beside.roundToPx().toFloat()
-        clipRect(
-            left = -side,
-            top = -above.roundToPx().toFloat(),
-            right = size.width + side,
-            bottom = size.height + below.roundToPx().toFloat(),
-        ) {
-            this@drawWithContent.drawContent()
-        }
+        val reach = slotReach(size, above, below, beside)
+        clipRect(reach.left, reach.top, reach.right, reach.bottom) { this@drawWithContent.drawContent() }
     }
+
+/** How far past a slot of [size] its content is drawn: where [clipToOwnSlot] cuts, and what a layer over it holds. */
+internal fun Density.slotReach(size: Size, above: Dp = SLOT_RISE, below: Dp = SLOT_RISE, beside: Dp = SLOT_SIDE): Rect {
+    // Rounded as layout rounds a gap, so a cut that is a whole gap ends where the next box begins.
+    val side = beside.roundToPx().toFloat()
+    return Rect(-side, -above.roundToPx().toFloat(), size.width + side, size.height + below.roundToPx().toFloat())
+}
 
 /**
  * A field's label over [value], read by TalkBack as one item; [valueAutoSize], when given, picks the value's size.
@@ -120,9 +131,18 @@ internal fun PassFieldCell(
         horizontalAlignment = align.toHorizontal(),
     ) {
         label?.takeIf { it.isNotBlank() }?.let {
-            IssuerText(it, MaterialTheme.typography.labelSmall, colors.label, textAlign = align, maxLines = maxLines)
+            val style = MaterialTheme.typography.labelSmall
+            IssuerText(it, style, colors.label, colors.washed, textAlign = align, maxLines = maxLines)
         }
-        IssuerText(value, valueStyle, colors.ink, textAlign = align, maxLines = maxLines, autoSize = valueAutoSize)
+        IssuerText(
+            text = value,
+            style = valueStyle,
+            color = colors.ink,
+            washed = colors.washed,
+            textAlign = align,
+            maxLines = maxLines,
+            autoSize = valueAutoSize,
+        )
     }
 }
 

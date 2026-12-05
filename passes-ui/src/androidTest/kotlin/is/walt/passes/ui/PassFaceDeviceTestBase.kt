@@ -42,6 +42,7 @@ abstract class PassFaceDeviceTestBase {
     protected var label by mutableStateOf<String?>(null)
     protected var direction by mutableStateOf(LayoutDirection.Ltr)
     protected var status by mutableStateOf<SignatureStatus>(SignatureStatus.Unsigned)
+    protected var showExpired by mutableStateOf(true)
     protected val cache = PassImageCache()
 
     private var composed = false
@@ -72,6 +73,7 @@ abstract class PassFaceDeviceTestBase {
                 modifier = Modifier.testTag(FACE),
                 userLabel = label,
                 nowEpochMillis = 0L,
+                showExpiredOverlay = showExpired,
                 imageCache = cache,
             )
         }

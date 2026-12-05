@@ -25,6 +25,7 @@ private fun PreviewHost(content: @Composable () -> Unit) {
         ),
         expiredBadge = ExpiredBadgeStyle(
             pillBackground = argb, pillForeground = white, scrimAlpha = 96,
+            washGround = white, washInk = argb,
         ),
         securitySheet = SecuritySheetStyle(
             sheetBackground = white,

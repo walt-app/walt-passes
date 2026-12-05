@@ -39,6 +39,7 @@ internal fun StripPrimary(strip: ImageBytes, first: PassField?, style: PassType,
         // The slot never grows with the text, or a pass could make its picture as tall as it has text for.
         PassFaceImage(
             image = image,
+            washed = face.colors.washed,
             modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().height(height).testTag(PassFaceTags.STRIP),
             contentScale = ContentScale.Crop,
         )
@@ -61,13 +62,14 @@ internal fun StripPrimary(strip: ImageBytes, first: PassField?, style: PassType,
 
 /**
  * An event ticket's background when it has no strip, behind everything else on the face and filling it. Decoded far
- * under the face's size and drawn scaled up with filtering, which is the blur; no other style decodes one.
+ * under the face's size and drawn scaled up with filtering, which is the blur. A washed face draws and decodes none.
  */
 @Composable
 internal fun PassFaceBackground(pass: Pass, face: PassFaceContext, modifier: Modifier = Modifier) {
+    if (face.colors.washed) return
     val bytes = pass.faceImage(ImageKind.Background, face.locale, LocalDensity.current.density) ?: return
     val image = rememberPassImage(bytes, BACKGROUND_DECODE_BOUNDS, face.imageCache, face.telemetry)
-    PassFaceImage(image, modifier.testTag(PassFaceTags.BACKGROUND), contentScale = ContentScale.Crop)
+    PassFaceImage(image, washed = false, modifier.testTag(PassFaceTags.BACKGROUND), contentScale = ContentScale.Crop)
 }
 
 /** Widens a row of the face's inset column to the card's own edges, [CARD_PADDING] past the column on each side. */
