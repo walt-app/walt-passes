@@ -6,8 +6,8 @@ import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
 
 /**
- * The text of a pass's `manifest.json`, `pass.json` or `.strings` file: the charset its BOM names, else UTF-16
- * by its NUL-byte pattern, else UTF-8. Null if the bytes are not valid in it; nothing is replaced with U+FFFD.
+ * The text of a pass's `manifest.json`, `pass.json` or `.strings` file: the charset its BOM names, else UTF-16 where
+ * its NUL-byte pattern shows and decodes, else UTF-8. Null if the bytes do not decode; none is replaced with U+FFFD.
  */
 internal fun decodeText(bytes: ByteArray): String? {
     val bom = BOMS.firstOrNull { (prefix, _) -> hasPrefix(bytes, prefix) }

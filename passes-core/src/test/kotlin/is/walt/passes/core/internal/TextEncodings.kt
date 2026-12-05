@@ -1,6 +1,6 @@
 package `is`.walt.passes.core.internal
 
-internal val UTF8_BOM = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
+private val UTF8_BOM = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
 private val UTF16LE_BOM = byteArrayOf(0xFF.toByte(), 0xFE.toByte())
 private val UTF16BE_BOM = byteArrayOf(0xFE.toByte(), 0xFF.toByte())
 private val UTF32LE_BOM = byteArrayOf(0xFF.toByte(), 0xFE.toByte(), 0, 0)

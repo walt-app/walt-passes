@@ -38,8 +38,18 @@ class PassJsonEncodingTest {
 
     @Test
     fun utf16WithoutABomIsReadByItsNulPattern() {
-        val ok = decode(passJsonText().toByteArray(Charsets.UTF_16LE)).asOk()
-        assertThat(ok.pass.organizationName).isEqualTo("Example Air")
+        for (charset in listOf(Charsets.UTF_16LE, Charsets.UTF_16BE)) {
+            val ok = decode(passJsonText().toByteArray(charset)).asOk()
+            assertWithMessage(charset.name()).that(ok.pass.organizationName).isEqualTo("Example Air")
+        }
+    }
+
+    @Test
+    fun utf32WithoutABomIsInvalidJson() {
+        for (charset in listOf(Charsets.UTF_32LE, Charsets.UTF_32BE)) {
+            val result = decode(passJsonText().toByteArray(charset))
+            assertFailedWith(result, PassJsonFailure.InvalidJson)
+        }
     }
 
     @Test
@@ -53,12 +63,23 @@ class PassJsonEncodingTest {
     }
 
     @Test
-    fun depthLimitHoldsInUtf16BehindAQuoteByteInsideACodeUnit() {
+    fun depthLimitHoldsInEveryEncodingBehindAQuoteByteInsideACodeUnit() {
         // U+2022 is 22 20 in UTF-16LE. A scan of the raw bytes reads a quote there and takes the nesting for a string.
         val depth = ParserConfig.DEFAULT_MAX_JSON_DEPTH + 1
         val nested = "[".repeat(depth) + "]".repeat(depth)
         val text = passJsonText { put("logoText", "\u2022") }.dropLast(1) + ",\"deep\":$nested}"
-        assertFailedWith(decode(text.utf16LeWithBom()), PassJsonFailure.JsonDepthExceeded)
+        val encodings =
+            mapOf(
+                "UTF-16LE" to text.utf16LeWithBom(),
+                "UTF-16BE" to text.utf16BeWithBom(),
+                "UTF-32LE" to text.utf32LeWithBom(),
+                "UTF-32BE" to text.utf32BeWithBom(),
+                "UTF-16LE, no BOM" to text.toByteArray(Charsets.UTF_16LE),
+            )
+        for ((name, bytes) in encodings) {
+            val failure = (decode(bytes) as PassJsonDecodeResult.Failed).failure
+            assertWithMessage(name).that(failure).isEqualTo(PassJsonFailure.JsonDepthExceeded)
+        }
     }
 
     @Test

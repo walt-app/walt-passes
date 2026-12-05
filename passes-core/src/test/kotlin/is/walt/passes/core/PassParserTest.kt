@@ -111,10 +111,11 @@ class PassParserTest {
     }
 
     @Test
-    fun passJsonWithItsBomStrippedAfterHashingIsTampered() {
-        val shipped = SyntheticPkpass.minimalPassJson("generic")
-        val manifest = "{\"pass.json\":\"${sha1Hex(shipped.utf8WithBom())}\"}".utf8WithBom()
-        val zip = synthesizeArchive(mapOf("pass.json" to shipped.toByteArray(), "manifest.json" to manifest))
+    fun passJsonHashedWithoutItsBomIsTampered() {
+        // The hash is of the text; the entry ships a BOM before it. Hashing the decoded text would let this through.
+        val text = SyntheticPkpass.minimalPassJson("generic")
+        val manifest = "{\"pass.json\":\"${sha1Hex(text.toByteArray())}\"}".toByteArray()
+        val zip = synthesizeArchive(mapOf("pass.json" to text.utf8WithBom(), "manifest.json" to manifest))
         val result = PassParser.create().parse(PassSource.Bytes(zip))
         assertThat(result).isEqualTo(ParseResult.Tampered(TamperReason.FileHashMismatch))
     }
