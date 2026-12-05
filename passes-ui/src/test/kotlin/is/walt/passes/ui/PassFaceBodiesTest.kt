@@ -261,7 +261,7 @@ class PassFaceBodiesTest : PassFaceTestBase() {
 
         val content = boundsOf(PassFaceTags.NAME)
         val thumbnail = boundsOf(PassFaceTags.THUMBNAIL)
-        val value = boundsOfText("Alex Holm")
+        val value = boundsOfText("Sam Reyes")
 
         assertThat(thumbnail.width).isWithin(1f).of(px(THUMBNAIL_WIDTH))
         assertThat(thumbnail.height).isWithin(1f).of(px(THUMBNAIL_HEIGHT))
@@ -275,24 +275,25 @@ class PassFaceBodiesTest : PassFaceTestBase() {
 
     @Test
     fun theFirstPrimaryFieldIsInTheDisplaySizeAndLaterOnesStackUnderItInTheRegularOne() {
-        val fields = PassFields(primary = listOf(field("member", "Member", "Alex Holm"), field("tier", "Tier", "Gold")))
+        val primary = listOf(field("holder", "Holder", "Sam Reyes"), field("plan", "Plan", "Annual"))
+        val fields = PassFields(primary = primary)
         show(generic(fields, images = mapOf(ImageRole.Thumbnail to THUMBNAIL)))
 
         val content = boundsOf(PassFaceTags.NAME)
 
-        assertThat(lineHeightOf("Alex Holm")).isAtLeast(px(HEADLINE_LARGE))
-        assertThat(lineHeightOf("Gold")).isLessThan(lineHeightOf("Alex Holm"))
-        assertThat(boundsOfText("Tier").top).isAtLeast(boundsOf(PassFaceTags.THUMBNAIL).bottom)
-        assertThat(boundsOfText("Gold").left).isWithin(1f).of(content.left)
+        assertThat(lineHeightOf("Sam Reyes")).isAtLeast(px(HEADLINE_LARGE))
+        assertThat(lineHeightOf("Annual")).isLessThan(lineHeightOf("Sam Reyes"))
+        assertThat(boundsOfText("Plan").top).isAtLeast(boundsOf(PassFaceTags.THUMBNAIL).bottom)
+        assertThat(boundsOfText("Annual").left).isWithin(1f).of(content.left)
     }
 
     @Test
     fun withNoThumbnailThePrimaryFieldHasTheWholeRow() {
-        val stated = PassField("member", "Member", "Alex Holm", TextAlignment.Right)
+        val stated = PassField("holder", "Holder", "Sam Reyes", TextAlignment.Right)
         show(generic(PassFields(primary = listOf(stated))))
 
         composeRule.onNodeWithTag(PassFaceTags.THUMBNAIL).assertDoesNotExist()
-        assertThat(boundsOfText("Alex Holm").right)
+        assertThat(boundsOfText("Sam Reyes").right)
             .isWithin(1f).of(boundsOf(PassFaceTags.NAME).right)
     }
 
@@ -306,8 +307,8 @@ class PassFaceBodiesTest : PassFaceTestBase() {
 
     @Test
     fun aLongPrimaryValueWrapsBesideTheThumbnailAndIsNotCut() {
-        val long = "Alexandria Holmgren-Christensen of Nørrebro"
-        show(generic(PassFields(primary = listOf(field("member", "Member", long))), barcode = qr(), images = THUMB))
+        val long = "Samantha Reyes-Villanueva of the Harbour Line"
+        show(generic(PassFields(primary = listOf(field("holder", "Holder", long))), barcode = qr(), images = THUMB))
 
         val value = layoutOfText(long)
 
@@ -324,16 +325,16 @@ class PassFaceBodiesTest : PassFaceTestBase() {
         val content = boundsOf(PassFaceTags.NAME)
 
         assertThat(boundsOf(PassFaceTags.THUMBNAIL).left).isWithin(1f).of(content.left)
-        assertThat(boundsOfText("Alex Holm").right).isWithin(1f).of(content.right)
+        assertThat(boundsOfText("Sam Reyes").right).isWithin(1f).of(content.right)
     }
 
     @Test
     fun atTwiceTheFontScaleAGenericFaceWithAThumbnailCutsNoTextAndStaysInItsShape() {
         val fields =
             PassFields(
-                header = listOf(field("club", "Club", "Nørrebro")),
-                primary = listOf(field("member", "Member", "Alex Holm")),
-                secondary = listOf("Number" to "3214", "Since" to "2024", "Level" to "Gold")
+                header = listOf(field("branch", "Branch", "Harbour")),
+                primary = listOf(field("holder", "Holder", "Sam Reyes")),
+                secondary = listOf("Card" to "0417", "Joined" to "2021", "Plan" to "Annual")
                     .map { (label, value) -> field(label, label, value) },
             )
 
@@ -480,7 +481,7 @@ class PassFaceBodiesTest : PassFaceTestBase() {
     ) = pass(PassType.BoardingPass, fields = fields, barcode = barcode, images = images, transitType = transit)
 
     private fun generic(
-        fields: PassFields = PassFields(primary = listOf(field("member", "Member", "Alex Holm"))),
+        fields: PassFields = PassFields(primary = listOf(field("holder", "Holder", "Sam Reyes"))),
         images: Map<ImageRole, ImageBytes> = emptyMap(),
         barcode: Barcode? = null,
     ) = pass(PassType.Generic, fields = fields, barcode = barcode, images = images)
