@@ -1,6 +1,7 @@
 package `is`.walt.passes.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -62,6 +63,7 @@ abstract class PassFaceTestBase {
         width: Dp = FACE_WIDTH,
         fontScale: Float = 1f,
         direction: LayoutDirection = LayoutDirection.Ltr,
+        height: Dp = Dp.Unspecified,
     ) {
         shown = pass
         composeRule.setContent {
@@ -70,7 +72,8 @@ abstract class PassFaceTestBase {
                 LocalLayoutDirection provides direction,
             ) {
                 PassFaceHost {
-                    Box(Modifier.width(width)) {
+                    // An unspecified height leaves the face as tall as it asks to be.
+                    Box(Modifier.width(width).height(height)) {
                         PassFront(
                             pass = shown,
                             signatureStatus = status,

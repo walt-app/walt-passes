@@ -124,6 +124,20 @@ class PassFaceBodiesTest : PassFaceTestBase() {
         assertThat(boundsOf(PassFaceTags.ROUTE_LINE).bottom).isWithin(1f).of(origin)
     }
 
+    /** A host may cap the face's height: the route is cut to the space it is given, as every other field is. */
+    @Test
+    fun inAFaceOfCappedHeightTheRouteStaysUnderTheBadge() {
+        val long = "Lisboa Santa Apolónia ".repeat(60).trim()
+
+        show(boarding(route(origin = long)), height = 420.dp)
+
+        val badge = boundsOf(PassFaceTags.BADGE)
+        for (part in listOf(boundsOfText(long), boundsOfText("Lisbon"), boundsOfText("OPO"))) {
+            assertThat(part.top).isAtLeast(badge.bottom)
+        }
+        assertThat(boundsOf(PassFaceTags.ROUTE_LINE).top).isAtLeast(badge.bottom)
+    }
+
     @Test
     fun withOnePrimaryFieldABoardingPassDrawsItAloneWithNoLine() {
         show(boarding(PassFields(primary = listOf(field("from", "Lisbon", "LIS")))))

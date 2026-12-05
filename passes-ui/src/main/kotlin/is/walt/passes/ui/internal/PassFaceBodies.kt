@@ -35,6 +35,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -110,21 +111,24 @@ private fun BoardingRoute(fields: List<PassField>, transit: TransitType, colors:
 private val RouteMeasurePolicy =
     MeasurePolicy { (originCell, lineBox, destinationCell), constraints ->
         val least = ROUTE_LINE_MIN_WIDTH.roundToPx()
+        val half = ((constraints.maxWidth - least) / 2).coerceAtLeast(0)
+        // The height on offer goes to each part, so a host that caps the face cuts this row as it cuts any other.
         val end =
-            if (constraints.hasBoundedWidth) {
-                Constraints(maxWidth = ((constraints.maxWidth - least) / 2).coerceAtLeast(0))
-            } else {
-                Constraints()
-            }
+            Constraints(
+                maxWidth = if (constraints.hasBoundedWidth) half else Constraints.Infinity,
+                maxHeight = constraints.maxHeight,
+            )
         val origin = originCell.measure(end)
         val destination = destinationCell.measure(end)
         val width = if (constraints.hasBoundedWidth) constraints.maxWidth else origin.width + least + destination.width
-        val line = lineBox.measure(Constraints.fixedWidth((width - origin.width - destination.width).coerceAtLeast(0)))
+        val between = (width - origin.width - destination.width).coerceAtLeast(0)
+        val line = lineBox.measure(end.copy(minWidth = between, maxWidth = between))
 
         val baseline = maxOf(origin.lastBaseline(), destination.lastBaseline(), line.height)
         val originTop = baseline - origin.lastBaseline()
         val destinationTop = baseline - destination.lastBaseline()
-        layout(width, maxOf(originTop + origin.height, destinationTop + destination.height)) {
+        val height = maxOf(originTop + origin.height, destinationTop + destination.height)
+        layout(width, constraints.constrainHeight(height)) {
             origin.placeRelative(0, originTop)
             line.placeRelative(origin.width, baseline - line.height)
             destination.placeRelative(width - destination.width, destinationTop)
