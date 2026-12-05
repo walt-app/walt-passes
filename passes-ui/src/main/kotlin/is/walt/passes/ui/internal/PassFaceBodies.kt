@@ -234,6 +234,7 @@ private fun PassThumbnail(bytes: ImageBytes, face: PassFaceContext) {
     val slot = remember(bytes) { thumbnailSlotSize(bytes) }
     PassFaceImage(
         image = image,
+        washed = face.colors.washed,
         modifier = Modifier.size(slot).clip(RoundedCornerShape(THUMBNAIL_RADIUS)).testTag(PassFaceTags.THUMBNAIL),
         contentScale = ContentScale.Crop,
     )
@@ -264,7 +265,8 @@ internal fun PassFooter(pass: Pass, face: PassFaceContext) {
     val bytes = pass.faceImage(ImageKind.Footer, face.locale, density.density) ?: return
     val bounds = remember(density) { faceImageBounds(FOOTER_WIDTH, FOOTER_HEIGHT, density) }
     val image = rememberPassImage(bytes, bounds, face.imageCache, face.telemetry)
-    PassFaceImage(image, Modifier.fillMaxWidth().height(FOOTER_HEIGHT).testTag(PassFaceTags.FOOTER))
+    val slot = Modifier.fillMaxWidth().height(FOOTER_HEIGHT).testTag(PassFaceTags.FOOTER)
+    PassFaceImage(image, face.colors.washed, slot)
 }
 
 // Two texts at each of the six sizes a route's values can take.

@@ -30,12 +30,13 @@ import `is`.walt.passes.ui.UiTelemetryGuard
 import `is`.walt.passes.ui.core.isolated
 import `is`.walt.passes.ui.formatFieldValue
 
-/** What every part of one pass face draws with. */
+/** What every part of one pass face draws with; [expiredLabel] is the kernel's label on a washed face, else null. */
 internal data class PassFaceContext(
     val colors: PassFaceColors,
     val locale: PassLocale,
     val imageCache: PassImageCache?,
     val telemetry: UiTelemetryGuard,
+    val expiredLabel: String? = null,
 )
 
 /** Semantics tags on the parts of the face a test has no text to find by. */
@@ -44,6 +45,7 @@ internal object PassFaceTags {
     const val LETTER_TILE = "pass-face-letter-tile"
     const val NAME = "pass-face-name"
     const val BADGE = "pass-face-badge"
+    const val EXPIRED_LABEL = "pass-face-expired-label"
     const val ROUTE_LINE = "pass-face-route-line"
     const val STRIP = "pass-face-strip"
     const val BACKGROUND = "pass-face-background"
@@ -55,7 +57,7 @@ internal object PassFaceTags {
 
 /**
  * Issuer text on the face: inside bidi isolates, so it cannot reorder what is drawn beside it, and cut near its own
- * bounds, so marks stacked on a letter cannot be drawn over the slot above or below.
+ * bounds, so marks stacked on a letter cannot be drawn over the slot above or below. [washed] is the face's.
  */
 @Suppress("LongParameterList")
 @Composable
@@ -63,16 +65,19 @@ internal fun IssuerText(
     text: String,
     style: TextStyle,
     color: Color,
+    washed: Boolean,
     modifier: Modifier = Modifier,
     textAlign: TextAlign? = null,
     maxLines: Int = Int.MAX_VALUE,
     autoSize: TextAutoSize? = null,
 ) {
+    // A colour glyph takes no text colour, so on a washed face a string that may hold one is drawn through the ink.
+    val throughTheInk = washed && remember(text) { mayDrawInColour(text) }
     Text(
         text = isolated(text),
         style = style,
-        color = color,
-        modifier = modifier.clipToOwnSlot(),
+        color = if (throughTheInk) INK_MASK_SOURCE else color,
+        modifier = (if (throughTheInk) modifier.inOneInk(color) else modifier).clipToOwnSlot(),
         autoSize = autoSize,
         textAlign = textAlign,
         maxLines = maxLines,
@@ -120,9 +125,18 @@ internal fun PassFieldCell(
         horizontalAlignment = align.toHorizontal(),
     ) {
         label?.takeIf { it.isNotBlank() }?.let {
-            IssuerText(it, MaterialTheme.typography.labelSmall, colors.label, textAlign = align, maxLines = maxLines)
+            val style = MaterialTheme.typography.labelSmall
+            IssuerText(it, style, colors.label, colors.washed, textAlign = align, maxLines = maxLines)
         }
-        IssuerText(value, valueStyle, colors.ink, textAlign = align, maxLines = maxLines, autoSize = valueAutoSize)
+        IssuerText(
+            text = value,
+            style = valueStyle,
+            color = colors.ink,
+            washed = colors.washed,
+            textAlign = align,
+            maxLines = maxLines,
+            autoSize = valueAutoSize,
+        )
     }
 }
 
@@ -184,6 +198,6 @@ internal val FIELD_GAP = 16.dp
 internal val FACE_ROW_GAP = 12.dp
 
 // Less than the row gap above and below, and than the 10 dp or more between columns.
-private val SLOT_RISE = 8.dp
-private val SLOT_SIDE = 4.dp
+internal val SLOT_RISE = 8.dp
+internal val SLOT_SIDE = 4.dp
 private const val FIELDS_PER_ROW = 4

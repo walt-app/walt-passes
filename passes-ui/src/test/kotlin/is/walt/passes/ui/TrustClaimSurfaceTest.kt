@@ -3,6 +3,7 @@ package `is`.walt.passes.ui
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -19,8 +20,10 @@ import `is`.walt.passes.core.PassColors
 import `is`.walt.passes.core.PassField
 import `is`.walt.passes.core.PassFields
 import `is`.walt.passes.core.PassInstant
+import `is`.walt.passes.core.PassLocale
 import `is`.walt.passes.core.PassType
 import `is`.walt.passes.core.SignatureStatus
+import `is`.walt.passes.ui.internal.expiredLabel
 import `is`.walt.passes.ui.theme.ArgbColor
 import `is`.walt.passes.ui.theme.ExpiredBadgeStyle
 import `is`.walt.passes.ui.theme.PassesSemantics
@@ -31,6 +34,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import java.util.TimeZone
 
 /**
  * Robolectric-backed Compose smoke tests for the trust-claim-bearing surfaces.
@@ -66,6 +70,8 @@ class TrustClaimSurfaceTest {
             pillBackground = ArgbColor(0xFF202020.toInt()),
             pillForeground = ArgbColor(0xFFFFFFFF.toInt()),
             scrimAlpha = 96,
+            washGround = ArgbColor(0xFFFFFFFF.toInt()),
+            washInk = ArgbColor(0xFF000000.toInt()),
         ),
         securitySheet = SecuritySheetStyle(
             sheetBackground = ArgbColor(0xFFFFFFFF.toInt()),
@@ -121,7 +127,20 @@ class TrustClaimSurfaceTest {
                 ExpiredOverlay(state = ExpiredOverlayState.Expired(PassInstant(0L)))
             }
         }
-        composeRule.onNodeWithText("Expired").assertIsDisplayed()
+        composeRule.onNodeWithText(expiredAtEpochWords()).assertIsDisplayed()
+    }
+
+    @Test
+    fun expiredOverlaysPillGivesTheDateInTheLocaleItIsPassed() {
+        val german = PassLocale("de-DE")
+        composeRule.setContent {
+            ThemedHost {
+                ExpiredOverlay(state = ExpiredOverlayState.Expired(PassInstant(0L)), locale = german)
+            }
+        }
+        val words = expiredAtEpochWords(german)
+        assertThat(words).isNotEqualTo(expiredAtEpochWords())
+        composeRule.onNodeWithText(words).assertIsDisplayed()
     }
 
     @Test
@@ -325,11 +344,11 @@ class TrustClaimSurfaceTest {
         assertThat(telemetry.events).contains("rendered:Generic:SelfSigned")
     }
 
-    // wpass-d0k: showExpiredOverlay default-true preserves D5 behavior; opt-out lets
-    // a host treat expired passes as quiet archival rather than visual failure.
+    // showExpiredOverlay defaults to true, which washes the face and labels it (ADR 0003 D5); the opt-out is
+    // for a host whose own chrome states the expiry.
 
     @Test
-    fun passFrontDefaultRendersExpiredOverlay() {
+    fun passFrontDefaultLabelsAnExpiredPass() {
         composeRule.setContent {
             ThemedHost {
                 PassFront(
@@ -340,11 +359,11 @@ class TrustClaimSurfaceTest {
                 )
             }
         }
-        composeRule.onNodeWithText("Expired").assertIsDisplayed()
+        composeRule.onNodeWithText(expiredAtEpochWords()).assertIsDisplayed()
     }
 
     @Test
-    fun passFrontShowExpiredOverlayFalseSuppressesScrim() {
+    fun passFrontShowExpiredOverlayFalseRemovesTheExpiredLabel() {
         composeRule.setContent {
             ThemedHost {
                 PassFront(
@@ -356,11 +375,11 @@ class TrustClaimSurfaceTest {
                 )
             }
         }
-        composeRule.onNodeWithText("Expired").assertDoesNotExist()
+        composeRule.onAllNodesWithText("Expired", substring = true).assertCountEquals(0)
     }
 
     @Test
-    fun passFrontShowExpiredOverlayFalseSuppressesVoidedScrim() {
+    fun passFrontShowExpiredOverlayFalseRemovesTheVoidedLabel() {
         composeRule.setContent {
             ThemedHost {
                 PassFront(
@@ -377,7 +396,7 @@ class TrustClaimSurfaceTest {
 
     @Test
     fun passFrontOptOutsAreIndependent() {
-        // Suppressing the signature badge does not affect the expired overlay and
+        // Suppressing the signature badge does not affect the expired label and
         // vice versa. The two booleans gate different chrome.
         composeRule.setContent {
             ThemedHost {
@@ -392,8 +411,12 @@ class TrustClaimSurfaceTest {
             }
         }
         composeRule.onNodeWithText("Verified").assertDoesNotExist()
-        composeRule.onNodeWithText("Expired").assertIsDisplayed()
+        composeRule.onNodeWithText(expiredAtEpochWords()).assertIsDisplayed()
     }
+
+    /** The kernel's own words for an expiry at the epoch, in this host's zone: never a date written here. */
+    private fun expiredAtEpochWords(locale: PassLocale = PassLocale("en")): String =
+        checkNotNull(expiredLabel(ExpiredOverlayState.Expired(PassInstant(0L)), locale, TimeZone.getDefault().id))
 
     // wpass-48v: B3EmphasisStyle.DomainHero is a layout opt-in; both layouts
     // display the verbatim target verbatim and fire the same telemetry.

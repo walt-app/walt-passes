@@ -3,8 +3,10 @@ package `is`.walt.passes.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -54,6 +56,9 @@ abstract class PassFaceTestBase {
     protected var shown by mutableStateOf(pass())
     protected var status by mutableStateOf<SignatureStatus>(SignatureStatus.Unsigned)
 
+    private var shows by mutableStateOf(0)
+    private var content by mutableStateOf<@Composable () -> Unit>({})
+
     /** The cache a face is shown with unless [show] is given another. */
     protected open val cache: PassImageCache? = null
 
@@ -64,6 +69,7 @@ abstract class PassFaceTestBase {
         decodePassImage(PassFaceFixtures.solidPng(1, 1, Color.Black).bytes, ImageRenderBounds.Default)
     }
 
+    /** Shows [pass] in a face composed afresh, so one test may show several. */
     @Suppress("LongParameterList")
     protected fun show(
         pass: Pass,
@@ -73,9 +79,13 @@ abstract class PassFaceTestBase {
         fontScale: Float = 1f,
         direction: LayoutDirection = LayoutDirection.Ltr,
         height: Dp = Dp.Unspecified,
+        now: Long = 0L,
+        showBadge: Boolean = true,
+        showExpired: Boolean = true,
     ) {
         shown = pass
-        composeRule.setContent {
+        shows++
+        content = {
             CompositionLocalProvider(
                 LocalDensity provides Density(LocalDensity.current.density, fontScale),
                 LocalLayoutDirection provides direction,
@@ -89,13 +99,17 @@ abstract class PassFaceTestBase {
                             telemetry = telemetry,
                             modifier = Modifier.testTag(FACE),
                             userLabel = userLabel,
-                            nowEpochMillis = 0L,
+                            nowEpochMillis = now,
+                            showSignatureBadge = showBadge,
+                            showExpiredOverlay = showExpired,
                             imageCache = cache,
                         )
                     }
                 }
             }
         }
+        // A test rule takes content once; later faces replace the first inside it.
+        if (shows == 1) composeRule.setContent { key(shows) { content() } }
         composeRule.waitForIdle()
     }
 
@@ -156,7 +170,9 @@ abstract class PassFaceTestBase {
 
     protected fun assertNoOverlapWithTheKernelsSlots(slot: String) {
         val image = boundsOf(slot)
-        for (kernelSlot in listOf(PassFaceTags.NAME, PassFaceTags.BADGE, PassFaceTags.CODE_PANEL)) {
+        val kernelSlots = listOf(PassFaceTags.NAME, PassFaceTags.BADGE, PassFaceTags.CODE_PANEL)
+        // The expired label is on a washed face alone.
+        for (kernelSlot in kernelSlots + listOf(PassFaceTags.EXPIRED_LABEL).filter(::isDrawn)) {
             assertWithMessage("$slot over $kernelSlot").that(image.overlaps(boundsOf(kernelSlot))).isFalse()
         }
     }

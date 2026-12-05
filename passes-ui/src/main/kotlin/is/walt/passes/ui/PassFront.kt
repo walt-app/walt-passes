@@ -19,6 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import `is`.walt.passes.core.Pass
@@ -30,6 +31,7 @@ import `is`.walt.passes.ui.internal.CARD_PADDING
 import `is`.walt.passes.ui.internal.CARD_RADIUS
 import `is`.walt.passes.ui.internal.FACE_ROW_GAP
 import `is`.walt.passes.ui.internal.FieldValueContext
+import `is`.walt.passes.ui.internal.INK_MASK_SOURCE
 import `is`.walt.passes.ui.internal.LocalFieldValueContext
 import `is`.walt.passes.ui.internal.LocalLocalizedStrings
 import `is`.walt.passes.ui.internal.PassCodePanel
@@ -41,15 +43,19 @@ import `is`.walt.passes.ui.internal.PassFieldRows
 import `is`.walt.passes.ui.internal.PassFooter
 import `is`.walt.passes.ui.internal.PassPrimaryFields
 import `is`.walt.passes.ui.internal.clipToOwnSlot
+import `is`.walt.passes.ui.internal.expiredLabel
+import `is`.walt.passes.ui.internal.inOneInk
 import `is`.walt.passes.ui.internal.passFaceColors
 import `is`.walt.passes.ui.internal.toBand
+import `is`.walt.passes.ui.internal.washedFaceColors
 import `is`.walt.passes.ui.theme.LocalPassesSemantics
 import `is`.walt.passes.ui.theme.toComposeColor
 import java.util.TimeZone
 
 /**
- * The front of [pass] in its issuer's colours, with the kernel's own name line, signature badge, code panel and
- * expired overlay. ADR 0003 (D4, D5, face amendment) and `COMPOSABLE_SIGNATURES.md` say what each parameter may do.
+ * The front of [pass] in its issuer's colours, or washed in the host's when it is expired or voided, with the
+ * kernel's own name line, signature badge, code panel and expired label. ADR 0003 (D4, D5, face amendment) and
+ * `COMPOSABLE_SIGNATURES.md` say what each parameter may do.
  */
 @Suppress("LongParameterList")
 @Composable
@@ -66,8 +72,11 @@ public fun PassFront(
     imageCache: PassImageCache? = null,
 ) {
     val band = signatureStatus.toBand()
-    val expired = remember(pass.voided, pass.expirationDate, nowEpochMillis) {
-        ExpiredOverlayState.from(pass, nowEpochMillis)
+    val fieldValues = FieldValueContext(locale, TimeZone.getDefault().id, nowEpochMillis)
+    // The state is computed here and nowhere else; the one switch draws an expired pass's face unwashed (D5).
+    val expiredLabel = remember(pass.voided, pass.expirationDate, nowEpochMillis, showExpiredOverlay, fieldValues) {
+        val expired = if (showExpiredOverlay) ExpiredOverlayState.from(pass, nowEpochMillis) else ExpiredOverlayState.None
+        expiredLabel(expired, locale, fieldValues.timeZoneId)
     }
     // Keyed on what each reads, never the pass: Pass.equals compares every image's bytes.
     val strings = remember(pass.locales, locale) { pass.resolveLocalizedStrings(locale) }
@@ -75,14 +84,18 @@ public fun PassFront(
         telemetry.onPassRendered(pass.type, band)
     }
 
-    val colors = passFaceColors(pass.colors, MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.onSurface)
-    val face = remember(colors, locale, imageCache, telemetry) {
-        PassFaceContext(colors, locale, imageCache, telemetry)
+    val colors =
+        if (expiredLabel != null) {
+            washedFaceColors(LocalPassesSemantics.current.expiredBadge)
+        } else {
+            passFaceColors(pass.colors, MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.onSurface)
+        }
+    val face = remember(colors, locale, imageCache, telemetry, expiredLabel) {
+        PassFaceContext(colors, locale, imageCache, telemetry, expiredLabel)
     }
-    val fieldValues = FieldValueContext(locale, TimeZone.getDefault().id, nowEpochMillis)
 
     CompositionLocalProvider(LocalLocalizedStrings provides strings, LocalFieldValueContext provides fieldValues) {
-        // The surface clips to its shape, so nothing the face draws, the overlay included, leaves it.
+        // The surface clips to its shape, so nothing the face draws leaves it.
         Surface(
             modifier = modifier.fillMaxWidth(),
             color = colors.ground,
@@ -92,9 +105,6 @@ public fun PassFront(
             Box {
                 PassFaceBackground(pass, face, Modifier.matchParentSize())
                 PassFace(pass, band, userLabel, showSignatureBadge, face)
-                if (showExpiredOverlay && expired !is ExpiredOverlayState.None) {
-                    ExpiredOverlay(state = expired, modifier = Modifier.matchParentSize())
-                }
             }
         }
     }
@@ -118,13 +128,7 @@ private fun PassFace(
             verticalArrangement = Arrangement.spacedBy(FACE_ROW_GAP),
         ) {
             PassFaceHeader(pass, logoTextToDraw(pass, userLabel), face)
-            PassIdentityBlock(
-                pass = pass,
-                userLabel = userLabel,
-                modifier = Modifier.fillMaxWidth().testTag(PassFaceTags.NAME).clipToOwnSlot(),
-                locale = face.locale,
-                primaryColor = face.colors.label,
-            )
+            PassNameLine(pass, userLabel, face)
             if (showSignatureBadge) {
                 SignatureTrustBadge(band)
             }
@@ -145,6 +149,24 @@ private fun PassFace(
             Spacer(Modifier.fillMaxWidth().height(CARD_PADDING).testTag(PassFaceTags.FOOT))
         }
     }
+}
+
+/**
+ * The signed name's line, in the pass's label colour. On a washed face both of its lines are drawn through the wash
+ * ink, whatever they hold: the block resolves its own strings, so no string is tested for a colour glyph here.
+ */
+@Composable
+private fun PassNameLine(pass: Pass, userLabel: String?, face: PassFaceContext) {
+    val slot = Modifier.fillMaxWidth().testTag(PassFaceTags.NAME)
+    val washed = face.colors.washed
+    PassIdentityBlock(
+        pass = pass,
+        userLabel = userLabel,
+        modifier = (if (washed) slot.inOneInk(face.colors.ink) else slot).clipToOwnSlot(),
+        locale = face.locale,
+        primaryColor = if (washed) INK_MASK_SOURCE else face.colors.label,
+        eyebrowColor = if (washed) INK_MASK_SOURCE else Color.Unspecified,
+    )
 }
 
 /**

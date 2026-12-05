@@ -1,5 +1,7 @@
 package `is`.walt.passes.ui.theme
 
+import kotlin.math.pow
+
 /**
  * Semantic slots a host supplies to `passes-ui` that Material 3 has no analogue for; all other
  * chrome comes from the host's `MaterialTheme` (ADR 0003). Colours are packed [ArgbColor]s.
@@ -32,14 +34,59 @@ public data class SignatureBadgeColors(
 )
 
 /**
- * The expired / voided overlay's pill and scrim, set by the host and never by the pass (ADR 0003 D2, D4).
- * [scrimAlpha] (0..255) is the strength of the scrim, which is black in every theme.
+ * An expired or voided pass's colours, the host's and never the pass's: the wash `PassFront` draws, and the pill and
+ * black scrim of `ExpiredOverlay`. The wash pair must be opaque and 4.5 to one apart, or construction throws.
  */
 public data class ExpiredBadgeStyle(
     public val pillBackground: ArgbColor,
     public val pillForeground: ArgbColor,
     public val scrimAlpha: Int,
-)
+    public val washGround: ArgbColor,
+    public val washInk: ArgbColor,
+) {
+    init {
+        require(washGround.isOpaque() && washInk.isOpaque()) { "The wash ground and the wash ink must be opaque." }
+        require(wcagContrast(washGround, washInk) >= MIN_WASH_CONTRAST) {
+            "The wash ink must stand at least $MIN_WASH_CONTRAST to one against the wash ground."
+        }
+    }
+}
+
+/** WCAG 2's contrast ratio between two opaque colours, from 1 to 21. Plain arithmetic, so JVM tests read it (D7). */
+internal fun wcagContrast(first: ArgbColor, second: ArgbColor): Double {
+    val lighter = maxOf(first.relativeLuminance(), second.relativeLuminance())
+    val darker = minOf(first.relativeLuminance(), second.relativeLuminance())
+    return (lighter + LUMINANCE_OFFSET) / (darker + LUMINANCE_OFFSET)
+}
+
+private fun ArgbColor.isOpaque(): Boolean = argb ushr ALPHA_SHIFT == CHANNEL_MAX
+
+private fun ArgbColor.relativeLuminance(): Double =
+    RED_WEIGHT * linear(argb shr RED_SHIFT) + GREEN_WEIGHT * linear(argb shr GREEN_SHIFT) + BLUE_WEIGHT * linear(argb)
+
+/** One sRGB channel, the low eight bits of [channel], as linear light. */
+private fun linear(channel: Int): Double {
+    val encoded = (channel and CHANNEL_MAX) / CHANNEL_MAX.toDouble()
+    return if (encoded <= SRGB_LINEAR_BELOW) {
+        encoded / SRGB_LINEAR_DIVISOR
+    } else {
+        ((encoded + SRGB_A) / (1 + SRGB_A)).pow(SRGB_GAMMA)
+    }
+}
+
+private const val MIN_WASH_CONTRAST = 4.5
+private const val LUMINANCE_OFFSET = 0.05
+private const val RED_WEIGHT = 0.2126
+private const val GREEN_WEIGHT = 0.7152
+private const val BLUE_WEIGHT = 0.0722
+private const val SRGB_LINEAR_BELOW = 0.04045
+private const val SRGB_LINEAR_DIVISOR = 12.92
+private const val SRGB_A = 0.055
+private const val SRGB_GAMMA = 2.4
+private const val CHANNEL_MAX = 0xFF
+private const val ALPHA_SHIFT = 24
+private const val RED_SHIFT = 16
+private const val GREEN_SHIFT = 8
 
 /**
  * Styling for the URL / phone / email confirmation sheets. These sheets present the

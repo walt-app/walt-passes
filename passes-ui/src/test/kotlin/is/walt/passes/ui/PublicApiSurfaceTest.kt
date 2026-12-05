@@ -460,6 +460,8 @@ class PublicApiSurfaceTest {
                 pillBackground = argb,
                 pillForeground = argb,
                 scrimAlpha = 96,
+                washGround = ArgbColor(0xFFFFFFFF.toInt()),
+                washInk = ArgbColor(0xFF000000.toInt()),
             ),
             securitySheet = SecuritySheetStyle(
                 sheetBackground = argb,
@@ -476,6 +478,8 @@ class PublicApiSurfaceTest {
         // Reading each nested field keeps it in the public API: a rename or removal fails here.
         assertThat(semantics.signatureBadge.appleVerifiedBackground).isEqualTo(argb)
         assertThat(semantics.expiredBadge.scrimAlpha).isEqualTo(96)
+        assertThat(semantics.expiredBadge.washGround).isEqualTo(ArgbColor(0xFFFFFFFF.toInt()))
+        assertThat(semantics.expiredBadge.washInk).isEqualTo(ArgbColor(0xFF000000.toInt()))
         assertThat(semantics.securitySheet.confirmContainer).isEqualTo(argb)
         assertThat(semantics.securitySheet.eyebrowForeground).isEqualTo(argb)
         assertThat(semantics.securitySheet.mutedForeground).isEqualTo(argb)

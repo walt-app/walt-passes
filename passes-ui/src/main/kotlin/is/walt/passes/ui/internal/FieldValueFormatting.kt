@@ -76,6 +76,17 @@ private fun formatDate(
     }
 }
 
+/**
+ * The day of [epochMillis] as [locale] writes a medium date, in the zone [timeZoneId] names or in GMT when it names
+ * none; null when ICU gives no text. Never throws.
+ */
+internal fun formatMediumDate(epochMillis: Long, locale: PassLocale, timeZoneId: String): String? =
+    runCatching {
+        val uLocale = ULocale.forLanguageTag(locale.tag.replace('_', '-'))
+        val zone = if (isKnownZone(timeZoneId)) timeZoneId else GMT
+        dateFormat(uLocale, DateStyle.Medium, DateStyle.None, zone).format(Date(epochMillis))
+    }.getOrNull()?.takeIf { it.isNotBlank() }
+
 private fun DateStyle.withoutZoneName(): DateStyle =
     if (this == DateStyle.Long || this == DateStyle.Full) DateStyle.Medium else this
 
