@@ -18,6 +18,7 @@ import `is`.walt.passes.core.PassFields
 import `is`.walt.passes.core.PassInstant
 import `is`.walt.passes.core.PassLocale
 import `is`.walt.passes.core.PassType
+import `is`.walt.passes.core.TransitType
 import `is`.walt.passes.ui.theme.ArgbColor
 import `is`.walt.passes.ui.theme.ExpiredBadgeStyle
 import `is`.walt.passes.ui.theme.PassesSemantics
@@ -59,6 +60,7 @@ internal object PassFaceFixtures {
         locales: Map<PassLocale, LocalizedStrings> = emptyMap(),
         expirationDate: PassInstant? = null,
         colors: PassColors = PassColors(INK.toValue(), GROUND.toValue(), LABEL.toValue()),
+        transitType: TransitType? = null,
     ): Pass =
         Pass(
             type = type,
@@ -74,13 +76,16 @@ internal object PassFaceFixtures {
             images = images,
             locales = locales,
             logoText = logoText,
-            transitType = null,
+            transitType = transitType,
             localizedImages = emptyMap(),
         )
 
     /** A PNG of one opaque colour, written here so that no platform encoder stands between a test and the decode. */
-    fun solidPng(width: Int, height: Int, color: Color): ImageBytes {
-        val rgb = color.toArgb().let { listOf(it shr 16, it shr 8, it).map(Int::toByte) }
+    fun solidPng(width: Int, height: Int, color: Color): ImageBytes = bandedPng(width, height, listOf(color))
+
+    /** A PNG of upright bands of equal width, one for each of [colors] from the left. */
+    fun bandedPng(width: Int, height: Int, colors: List<Color>): ImageBytes {
+        val bands = colors.map { color -> color.toArgb().let { listOf(it shr 16, it shr 8, it).map(Int::toByte) } }
         val header =
             ByteArrayOutputStream().also {
                 DataOutputStream(it).apply {
@@ -92,7 +97,9 @@ internal object PassFaceFixtures {
         val rows =
             ByteArrayOutputStream().also { out ->
                 DeflaterOutputStream(out).use { deflater ->
-                    val row = ByteArray(1) + ByteArray(width * rgb.size) { rgb[it % rgb.size] }
+                    val row =
+                        ByteArray(1) +
+                            ByteArray(width * RGB_BYTES) { bands[it / RGB_BYTES * bands.size / width][it % RGB_BYTES] }
                     repeat(height) { deflater.write(row) }
                 }
             }.toByteArray()
@@ -160,6 +167,7 @@ internal object PassFaceFixtures {
 
     private val PNG_SIGNATURE = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
     private const val RGB_COLOR_TYPE: Byte = 2
+    private const val RGB_BYTES = 3
 
     // A chunk's length and type; then the signature, IHDR with its length, type, data and CRC.
     private const val CHUNK_PREFIX_BYTES = 8
@@ -175,7 +183,7 @@ internal fun PassFaceHost(content: @Composable () -> Unit) {
 }
 
 /** Records the image refusals a face reports; every other event is dropped. */
-internal class RefusalRecorder : UiTelemetryGuard by NoopUiTelemetryGuard {
+class RefusalRecorder : UiTelemetryGuard by NoopUiTelemetryGuard {
     val refusals = CopyOnWriteArrayList<ImageDecodeRejection>()
 
     override fun onImageDecodeRejected(reason: ImageDecodeRejection) {

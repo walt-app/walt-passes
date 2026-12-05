@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -14,21 +16,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import `is`.walt.passes.core.Barcode
+import `is`.walt.passes.core.ImageBytes
 import `is`.walt.passes.core.ImageRole
 import `is`.walt.passes.core.Pass
 import `is`.walt.passes.core.PassFields
 import `is`.walt.passes.core.PassInstant
 import `is`.walt.passes.core.PassType
 import `is`.walt.passes.core.SignatureStatus
+import `is`.walt.passes.core.TransitType
 import `is`.walt.passes.ui.PassFaceFixtures.GROUND
 import `is`.walt.passes.ui.PassFaceFixtures.HOST_SURFACE
 import `is`.walt.passes.ui.PassFaceFixtures.INK
@@ -38,10 +46,14 @@ import `is`.walt.passes.ui.PassFaceFixtures.pass
 import `is`.walt.passes.ui.PassFaceFixtures.qr
 import `is`.walt.passes.ui.core.isolated
 import `is`.walt.passes.ui.internal.FACE_ROW_GAP
+import `is`.walt.passes.ui.internal.FOOTER_HEIGHT
+import `is`.walt.passes.ui.internal.FOOTER_WIDTH
 import `is`.walt.passes.ui.internal.LOGO_HEIGHT
 import `is`.walt.passes.ui.internal.LOGO_MAX_WIDTH
 import `is`.walt.passes.ui.internal.PassFaceColors
 import `is`.walt.passes.ui.internal.PassFaceTags
+import `is`.walt.passes.ui.internal.THUMBNAIL_HEIGHT
+import `is`.walt.passes.ui.internal.THUMBNAIL_WIDTH
 import `is`.walt.passes.ui.internal.faceImageBounds
 import org.junit.Rule
 import org.junit.Test
@@ -126,29 +138,37 @@ class PassFaceInstrumentedTest {
     /** Marks stacked on a letter are drawn past its line, so each text is cut near its own bounds. */
     @Test
     fun marksStackedOnIssuerTextReachNeitherTheBadgeNorTheNameLine() {
-        fun face(above: String, below: String) =
-            pass(
-                logoText = "Ha${below}rbour Line",
-                fields =
-                    PassFields(
-                        header = listOf(field("gate", "Ga${below}te", "A${below}12")),
-                        primary = listOf(field("primary", "Li${above}sbon", "L${above}IS")),
-                    ),
-            )
-        show(face(above = "", below = ""))
-        assertMarksLeaveALineNothingCuts()
-        val plainBadge = captured(composeRule.onNodeWithTag(PassFaceTags.BADGE))
-        val plainName = captured(composeRule.onNodeWithTag(PassFaceTags.NAME))
+        // A generic pass draws its first primary field in display type, a boarding pass its first two.
+        for (type in listOf(PassType.Generic, PassType.BoardingPass)) {
+            fun face(above: String, below: String) =
+                pass(
+                    type = type,
+                    logoText = "Ha${below}rbour Line",
+                    fields =
+                        PassFields(
+                            header = listOf(field("gate", "Ga${below}te", "A${below}12")),
+                            primary =
+                                listOf(
+                                    field("from", "Li${above}sbon", "L${above}IS"),
+                                    field("to", "Po${above}rto", "O${above}PO"),
+                                ),
+                        ),
+                )
+            show(face(above = "", below = ""))
+            assertMarksLeaveALineNothingCuts()
+            val plainBadge = captured(composeRule.onNodeWithTag(PassFaceTags.BADGE))
+            val plainName = captured(composeRule.onNodeWithTag(PassFaceTags.NAME))
 
-        show(face(above = MARKS_ABOVE, below = MARKS_BELOW))
+            show(face(above = MARKS_ABOVE, below = MARKS_BELOW))
 
-        assertNoInkAdded(captured(composeRule.onNodeWithTag(PassFaceTags.BADGE)), plainBadge)
-        assertNoInkAdded(captured(composeRule.onNodeWithTag(PassFaceTags.NAME)), plainName)
+            assertNoInkAdded(captured(composeRule.onNodeWithTag(PassFaceTags.BADGE)), plainBadge)
+            assertNoInkAdded(captured(composeRule.onNodeWithTag(PassFaceTags.NAME)), plainName)
 
-        // The signed name is the issuer's string too: its own marks stop short of the badge under it.
-        show(shown.copy(organizationName = "Ac${MARKS_BELOW}me Rail"))
+            // The signed name is the issuer's string too: its own marks stop short of the badge under it.
+            show(shown.copy(organizationName = "Ac${MARKS_BELOW}me Rail"))
 
-        assertNoInkAdded(captured(composeRule.onNodeWithTag(PassFaceTags.BADGE)), plainBadge)
+            assertNoInkAdded(captured(composeRule.onNodeWithTag(PassFaceTags.BADGE)), plainBadge)
+        }
     }
 
     @Test
@@ -244,7 +264,148 @@ class PassFaceInstrumentedTest {
         }
     }
 
+    // -- A boarding pass's route line and footer, a generic pass's thumbnail -------------------
+
+    @Test
+    fun theRouteLineIsPaintedInThePassLabelColourARuleEitherSideOfItsPictogram() {
+        show(boarding())
+
+        val line = captured(composeRule.onNodeWithTag(PassFaceTags.ROUTE_LINE))
+        val middle = line.height / 2
+        val pictogram = with(composeRule.density) { 10.dp.roundToPx() }.let { line.width / 2 - it..line.width / 2 + it }
+
+        assertThat(line.pixels.all { it.liesBetween(listOf(GROUND, LABEL)) }).isTrue()
+        for (x in listOf(line.width / 4, line.width * 3 / 4)) {
+            assertThat(line.at(x, middle).isNear(LABEL.toArgb())).isTrue()
+            assertThat(line.at(x, 2)).isEqualTo(GROUND.toArgb())
+            assertThat(line.at(x, line.height - 3)).isEqualTo(GROUND.toArgb())
+        }
+        assertThat(pictogram.any { x -> (0 until line.height).any { y -> line.at(x, y).isNear(LABEL.toArgb()) } })
+            .isTrue()
+    }
+
+    @Test
+    fun everyTransitTypeDrawsAPictogramOfItsOwnAndABoardingPassThatStatesNoneTheGenericOne() {
+        val lines =
+            TransitType.entries.associateWith { transit ->
+                show(boarding(transit = transit))
+                captured(composeRule.onNodeWithTag(PassFaceTags.ROUTE_LINE))
+            }
+
+        for ((transit, line) in lines) {
+            for ((other, otherLine) in lines.filterKeys { it != transit }) {
+                assertWithMessage("$transit and $other").that(line.pixelsApartFrom(otherLine)).isAtLeast(DISTINCT)
+            }
+        }
+        show(boarding(transit = null))
+        val unstated = captured(composeRule.onNodeWithTag(PassFaceTags.ROUTE_LINE))
+        assertThat(unstated.pixelsApartFrom(lines.getValue(TransitType.Generic))).isEqualTo(0)
+    }
+
+    /** The pictogram faces the destination: mirrored with the row, where an image or a code never is. */
+    @Test
+    fun inARightToLeftLayoutThePictogramFacesTheOtherWay() {
+        show(boarding(transit = TransitType.Air))
+        val leftToRight = captured(composeRule.onNodeWithTag(PassFaceTags.ROUTE_LINE))
+
+        direction = LayoutDirection.Rtl
+        show(boarding(transit = TransitType.Air))
+        val rightToLeft = captured(composeRule.onNodeWithTag(PassFaceTags.ROUTE_LINE))
+
+        assertThat(leftToRight.pixelsApartFrom(leftToRight.mirrored())).isAtLeast(DISTINCT)
+        assertThat(rightToLeft.pixelsApartFrom(leftToRight.mirrored())).isEqualTo(0)
+    }
+
+    @Test
+    fun theFooterIsFittedInItsSlotOnTheFacesGroundAndTheCodePanelUnderItStaysWhite() {
+        // The first has the slot's own shape, 286 to 15; the second is square, so it is as high as the slot.
+        for (footer in listOf(PassFaceFixtures.solidPng(286, 15, IMAGE_RED), PassFaceFixtures.solidPng(60, 60, IMAGE_RED))) {
+            show(boarding(images = mapOf(ImageRole.Footer to footer), barcode = qr()))
+            awaitDecodeOf(footer, FOOTER_WIDTH, FOOTER_HEIGHT)
+
+            val slot = captured(composeRule.onNodeWithTag(PassFaceTags.FOOTER))
+            val panel = captured(composeRule.onNodeWithTag(PassFaceTags.CODE_PANEL))
+
+            assertThat(slot.at(slot.width / 2, slot.height / 2)).isEqualTo(IMAGE_RED.toArgb())
+            assertThat(slot.at(slot.width / 2, 1)).isEqualTo(IMAGE_RED.toArgb())
+            assertThat(slot.at(2, slot.height / 2)).isEqualTo(GROUND.toArgb())
+            assertThat(slot.at(slot.width - 3, slot.height / 2)).isEqualTo(GROUND.toArgb())
+            assertThat(panel.at(panel.width / 2, 3)).isEqualTo(Color.White.toArgb())
+        }
+        val square = captured(composeRule.onNodeWithTag(PassFaceTags.FOOTER))
+        assertThat(square.at(square.width / 4, square.height / 2)).isEqualTo(GROUND.toArgb())
+    }
+
+    /** Three to one, wider than a slot may be: the slot is three to two and shows the middle half, unstretched. */
+    @Test
+    fun aThumbnailWiderThanItsSlotIsCroppedToItsRoundedShapeAndNeverStretched() {
+        val bands = listOf(IMAGE_RED, IMAGE_GREEN, IMAGE_BLUE)
+        val thumbnail = PassFaceFixtures.bandedPng(300, 100, bands)
+        show(pass(images = mapOf(ImageRole.Thumbnail to thumbnail)))
+        awaitDecodeOf(thumbnail, THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT)
+
+        val slot = captured(composeRule.onNodeWithTag(PassFaceTags.THUMBNAIL))
+        val middle = slot.height / 2
+
+        assertThat(slot.width.toFloat() / slot.height).isWithin(0.05f).of(1.5f)
+        // A sixth of the slot is the first band, four sixths the second: stretched to fit, each would take a third.
+        assertThat(slot.at(slot.width / 12, middle)).isEqualTo(IMAGE_RED.toArgb())
+        assertThat(slot.at(slot.width / 4, middle)).isEqualTo(IMAGE_GREEN.toArgb())
+        assertThat(slot.at(slot.width / 2, middle)).isEqualTo(IMAGE_GREEN.toArgb())
+        assertThat(slot.at(slot.width * 3 / 4, middle)).isEqualTo(IMAGE_GREEN.toArgb())
+        assertThat(slot.at(slot.width - slot.width / 12, middle)).isEqualTo(IMAGE_BLUE.toArgb())
+        for (corner in slot.corners()) assertThat(corner).isEqualTo(GROUND.toArgb())
+    }
+
+    @Test
+    fun aThumbnailOfTheSlotsOwnShapeFillsItAndAPassWithNoneLeavesTheGround() {
+        val thumbnail = PassFaceFixtures.solidPng(80, 100, IMAGE_BLUE)
+        show(pass(images = mapOf(ImageRole.Thumbnail to thumbnail)))
+        awaitDecodeOf(thumbnail, THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT)
+
+        val slot = captured(composeRule.onNodeWithTag(PassFaceTags.THUMBNAIL))
+        for (x in listOf(1, slot.width / 2, slot.width - 2)) {
+            assertThat(slot.at(x, slot.height / 2)).isEqualTo(IMAGE_BLUE.toArgb())
+        }
+        assertThat(slot.at(slot.width / 2, 1)).isEqualTo(IMAGE_BLUE.toArgb())
+        assertThat(slot.at(slot.width / 2, slot.height - 2)).isEqualTo(IMAGE_BLUE.toArgb())
+
+        show(pass())
+        composeRule.onNodeWithTag(PassFaceTags.THUMBNAIL).assertDoesNotExist()
+        val face = captured(composeRule.onNodeWithTag(FACE))
+        assertThat(face.pixels.none { it.isNear(IMAGE_BLUE.toArgb()) }).isTrue()
+    }
+
     // -- helpers -------------------------------------------------------------------------------
+
+    private var direction by mutableStateOf(LayoutDirection.Ltr)
+
+    private fun boarding(
+        transit: TransitType? = TransitType.Train,
+        images: Map<ImageRole, ImageBytes> = emptyMap(),
+        barcode: Barcode? = null,
+    ) = pass(
+        type = PassType.BoardingPass,
+        fields = PassFields(primary = listOf(field("from", "Lisbon", "LIS"), field("to", "Porto", "OPO"))),
+        barcode = barcode,
+        images = images,
+        transitType = transit,
+    )
+
+    private fun awaitDecodeOf(image: ImageBytes, slotWidth: Dp, slotHeight: Dp) {
+        val bounds = faceImageBounds(slotWidth, slotHeight, composeRule.density)
+        composeRule.waitUntil(WAIT_MS) { cache.lookup(image, bounds).cached() is PassImage.Decoded }
+        composeRule.waitForIdle()
+    }
+
+    /** How many pixels differ by more than an antialiased edge's rounding. */
+    private fun Capture.pixelsApartFrom(other: Capture): Int {
+        assertThat(listOf(width, height)).isEqualTo(listOf(other.width, other.height))
+        return pixels.indices.count { !pixels[it].isNear(other.pixels[it]) }
+    }
+
+    private fun Capture.mirrored(): Capture =
+        Capture(width, height, IntArray(pixels.size) { pixels[it - it % width + (width - 1 - it % width)] })
 
     private var composed = false
 
@@ -253,27 +414,30 @@ class PassFaceInstrumentedTest {
         if (!composed) {
             composed = true
             composeRule.setContent {
-                PassFaceHost {
-                    Column(Modifier.background(HOST_SURFACE).padding(12.dp).width(361.dp)) {
-                        // The control: the marks under test on a line nothing cuts.
-                        Box(Modifier.testTag(CONTROL).padding(CONTROL_MARGIN)) {
-                            val marked = "A${MARKS_ABOVE}B$MARKS_BELOW"
-                            Text(marked, color = Color.White, style = MaterialTheme.typography.labelSmall)
-                        }
-                        PassFront(
-                            pass = shown,
-                            signatureStatus = SignatureStatus.Unsigned,
-                            telemetry = NoopUiTelemetryGuard,
-                            modifier = Modifier.testTag(FACE),
-                            userLabel = label,
-                            nowEpochMillis = 0L,
-                            imageCache = cache,
-                        )
-                    }
-                }
+                CompositionLocalProvider(LocalLayoutDirection provides direction) { PassFaceHost { Screen() } }
             }
         }
         composeRule.waitForIdle()
+    }
+
+    @Composable
+    private fun Screen() {
+        Column(Modifier.background(HOST_SURFACE).padding(12.dp).width(361.dp)) {
+            // The control: the marks under test on a line nothing cuts.
+            Box(Modifier.testTag(CONTROL).padding(CONTROL_MARGIN)) {
+                val marked = "A${MARKS_ABOVE}B$MARKS_BELOW"
+                Text(marked, color = Color.White, style = MaterialTheme.typography.labelSmall)
+            }
+            PassFront(
+                pass = shown,
+                signatureStatus = SignatureStatus.Unsigned,
+                telemetry = NoopUiTelemetryGuard,
+                modifier = Modifier.testTag(FACE),
+                userLabel = label,
+                nowEpochMillis = 0L,
+                imageCache = cache,
+            )
+        }
     }
 
     /**
@@ -315,5 +479,11 @@ class PassFaceInstrumentedTest {
         const val BLEND_TOLERANCE = 2
         // In no fixture colour and no Material default.
         val LOGO_RED = Color(0xFFD8102A)
+        val IMAGE_RED = Color(0xFFC81E5A)
+        val IMAGE_GREEN = Color(0xFF2AA05A)
+        val IMAGE_BLUE = Color(0xFF2A4BD8)
+
+        // More pixels than antialiasing moves between two captures of one drawing.
+        const val DISTINCT = 24
     }
 }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,6 +44,9 @@ internal object PassFaceTags {
     const val LETTER_TILE = "pass-face-letter-tile"
     const val NAME = "pass-face-name"
     const val BADGE = "pass-face-badge"
+    const val ROUTE_LINE = "pass-face-route-line"
+    const val THUMBNAIL = "pass-face-thumbnail"
+    const val FOOTER = "pass-face-footer"
     const val CODE_PANEL = "pass-face-code-panel"
     const val FOOT = "pass-face-foot"
 }
@@ -60,12 +64,14 @@ internal fun IssuerText(
     modifier: Modifier = Modifier,
     textAlign: TextAlign? = null,
     maxLines: Int = Int.MAX_VALUE,
+    autoSize: TextAutoSize? = null,
 ) {
     Text(
         text = isolated(text),
         style = style,
         color = color,
         modifier = modifier.clipToOwnSlot(),
+        autoSize = autoSize,
         textAlign = textAlign,
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
@@ -90,7 +96,10 @@ internal fun Modifier.clipToOwnSlot(above: Dp = SLOT_RISE, below: Dp = SLOT_RISE
         }
     }
 
-/** A field's label over its value, as `formatFieldValue` prints it, read by TalkBack as one item. */
+/**
+ * A field's label over [value], read by TalkBack as one item; [valueAutoSize], when given, picks the value's size.
+ * A caller that passes [value] passes `fieldValueText(field)`: the route does, to size the text it draws.
+ */
 @Suppress("LongParameterList")
 @Composable
 internal fun PassFieldCell(
@@ -100,15 +109,10 @@ internal fun PassFieldCell(
     align: TextAlign,
     modifier: Modifier = Modifier,
     maxLines: Int = Int.MAX_VALUE,
+    valueAutoSize: TextAutoSize? = null,
+    value: String = fieldValueText(field),
 ) {
-    val strings = LocalLocalizedStrings.current
-    val fieldValues = LocalFieldValueContext.current
-    val label = strings.lookupOrSelf(field.label)
-    // Only a relative date reads the clock, so only it reformats when the host's now moves.
-    val now = if (field.valueStyle.isRelative) fieldValues.nowEpochMillis else 0L
-    val value = remember(field, strings, fieldValues.locale, fieldValues.timeZoneId, now) {
-        formatFieldValue(field, strings, fieldValues.locale, fieldValues.timeZoneId, now)
-    }
+    val label = LocalLocalizedStrings.current.lookupOrSelf(field.label)
     Column(
         modifier = modifier.semantics(mergeDescendants = true) {},
         horizontalAlignment = align.toHorizontal(),
@@ -116,7 +120,19 @@ internal fun PassFieldCell(
         label?.takeIf { it.isNotBlank() }?.let {
             IssuerText(it, MaterialTheme.typography.labelSmall, colors.label, textAlign = align, maxLines = maxLines)
         }
-        IssuerText(value, valueStyle, colors.ink, textAlign = align, maxLines = maxLines)
+        IssuerText(value, valueStyle, colors.ink, textAlign = align, maxLines = maxLines, autoSize = valueAutoSize)
+    }
+}
+
+/** The field's value as `formatFieldValue` prints it for the face's locale, zone and clock. */
+@Composable
+internal fun fieldValueText(field: PassField): String {
+    val strings = LocalLocalizedStrings.current
+    val fieldValues = LocalFieldValueContext.current
+    // Only a relative date reads the clock, so only it reformats when the host's now moves.
+    val now = if (field.valueStyle.isRelative) fieldValues.nowEpochMillis else 0L
+    return remember(field, strings, fieldValues.locale, fieldValues.timeZoneId, now) {
+        formatFieldValue(field, strings, fieldValues.locale, fieldValues.timeZoneId, now)
     }
 }
 

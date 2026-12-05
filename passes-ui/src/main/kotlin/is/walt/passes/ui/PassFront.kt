@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,30 +20,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import `is`.walt.passes.core.Pass
-import `is`.walt.passes.core.PassField
 import `is`.walt.passes.core.PassLocale
-import `is`.walt.passes.core.PassType
 import `is`.walt.passes.core.SignatureStatus
 import `is`.walt.passes.core.lookupOrSelf
 import `is`.walt.passes.core.resolveLocalizedStrings
 import `is`.walt.passes.ui.internal.CARD_PADDING
 import `is`.walt.passes.ui.internal.CARD_RADIUS
 import `is`.walt.passes.ui.internal.FACE_ROW_GAP
-import `is`.walt.passes.ui.internal.FIELD_GAP
 import `is`.walt.passes.ui.internal.FieldValueContext
 import `is`.walt.passes.ui.internal.LocalFieldValueContext
 import `is`.walt.passes.ui.internal.LocalLocalizedStrings
 import `is`.walt.passes.ui.internal.PassCodePanel
-import `is`.walt.passes.ui.internal.PassFaceColors
 import `is`.walt.passes.ui.internal.PassFaceContext
 import `is`.walt.passes.ui.internal.PassFaceHeader
 import `is`.walt.passes.ui.internal.PassFaceTags
-import `is`.walt.passes.ui.internal.PassFieldCell
 import `is`.walt.passes.ui.internal.PassFieldRows
-import `is`.walt.passes.ui.internal.alignOr
+import `is`.walt.passes.ui.internal.PassFooter
+import `is`.walt.passes.ui.internal.PassPrimaryFields
 import `is`.walt.passes.ui.internal.clipToOwnSlot
 import `is`.walt.passes.ui.internal.passFaceColors
 import `is`.walt.passes.ui.internal.toBand
@@ -104,7 +98,10 @@ public fun PassFront(
     }
 }
 
-/** Header, the signed name on a line of its own, the badge under it, the style's fields, then the code or a foot. */
+/**
+ * Header, the signed name on a line of its own, the badge under it, the style's fields, a boarding pass's footer, then
+ * the code or a foot.
+ */
 @Composable
 private fun PassFace(
     pass: Pass,
@@ -129,9 +126,10 @@ private fun PassFace(
             if (showSignatureBadge) {
                 SignatureTrustBadge(band)
             }
-            PrimaryFields(pass.type, pass.frontFields.primary, face.colors)
+            PassPrimaryFields(pass, face)
             PassFieldRows(pass.frontFields.secondary, face.colors)
             PassFieldRows(pass.frontFields.auxiliary, face.colors)
+            PassFooter(pass, face)
         }
         val barcode = pass.barcode
         if (barcode != null) {
@@ -158,23 +156,6 @@ private fun logoTextToDraw(pass: Pass, userLabel: String?): String? {
         val logoText = strings.lookupOrSelf(pass.logoText)?.takeIf { it.isNotBlank() }
         val signedNameLeads = resolvePassDisplayIdentity(pass.organizationName, userLabel, strings).eyebrow == null
         logoText?.takeUnless { signedNameLeads && isSameName(it, strings.lookupOrSelf(pass.organizationName)) }
-    }
-}
-
-/** A boarding pass sets its first two primary fields at the row's ends; every other style stacks its own. */
-@Composable
-private fun PrimaryFields(type: PassType, fields: List<PassField>, colors: PassFaceColors) {
-    val style = MaterialTheme.typography.headlineSmall
-    if (type != PassType.BoardingPass) {
-        fields.forEach { PassFieldCell(it, colors, style, it.alignOr(TextAlign.Start), Modifier.fillMaxWidth()) }
-        return
-    }
-    if (fields.isEmpty()) return
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(FIELD_GAP)) {
-        fields.take(2).forEachIndexed { index, field ->
-            val align = if (index == 0) TextAlign.Start else TextAlign.End
-            PassFieldCell(field, colors, style, align, Modifier.weight(1f))
-        }
     }
 }
 
