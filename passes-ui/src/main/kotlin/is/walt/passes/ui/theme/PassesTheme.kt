@@ -11,7 +11,7 @@ import `is`.walt.passes.ui.internal.LocalDisplayFace
 
 /**
  * The host's entry point: every passes-ui composable is called inside it, within the host's own `MaterialTheme`
- * (ADR 0003 D1, D3). [displayFace] is for a pass face's `logoText` and primary values; without one they draw as before.
+ * (ADR 0003 D1, D3). [displayFace] is for a pass face's `logoText` and primary values, which need none.
  */
 @Composable
 public fun PassesTheme(

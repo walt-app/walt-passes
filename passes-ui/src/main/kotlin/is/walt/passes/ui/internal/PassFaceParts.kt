@@ -111,7 +111,7 @@ internal fun Density.slotReach(size: Size, above: Dp = SLOT_RISE, below: Dp = SL
 
 /**
  * A field's label over [value], read by TalkBack as one item; [valueAutoSize], when given, picks the value's size.
- * A caller that passes [value] passes `fieldValueText(field)`: the route does, to size the text it draws.
+ * A caller that passes [value] passes `fieldValueText(field)`: a primary field does, to judge and size what it draws.
  */
 @Suppress("LongParameterList")
 @Composable

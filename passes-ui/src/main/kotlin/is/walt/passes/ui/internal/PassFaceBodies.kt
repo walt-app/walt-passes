@@ -115,7 +115,8 @@ private fun BoardingRoute(fields: List<PassField>, transit: TransitType, colors:
     val texts =
         listOf(StyledText(isolated(originValue), originStyle), StyledText(isolated(destinationValue), destinationStyle))
     val measurer = rememberTextMeasurer(cacheSize = ROUTE_SIZES_CACHED)
-    val oneSize = remember(type, texts, measurer) { type.autoSize?.let { LargestOnOneLineEach(it.sizes, texts, measurer) } }
+    val oneSize =
+        remember(type, texts, measurer) { type.autoSize?.let { LargestOnOneLineEach(it.sizes, texts, measurer) } }
     Layout(
         content = {
             // Keyed: a text node whose own text has not changed keeps the size it was laid out at.

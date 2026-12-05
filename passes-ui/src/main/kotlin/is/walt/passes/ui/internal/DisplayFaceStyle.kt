@@ -1,13 +1,16 @@
 package `is`.walt.passes.ui.internal
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.TextStyle
 import `is`.walt.passes.ui.theme.DisplayFace
 
-/** The host's display face, or null when it gave none. Only `PassesTheme` provides it. */
-internal val LocalDisplayFace = staticCompositionLocalOf<DisplayFace?> { null }
+/**
+ * The host's display face, or null when it gave none; only `PassesTheme` provides it. Not static: when a host hands
+ * a new one, only the strings that read it are composed again.
+ */
+internal val LocalDisplayFace = compositionLocalOf<DisplayFace?> { null }
 
 /** [regular] in the host's display face when that draws all of [text]: the string as drawn, before its isolates. */
 @Composable

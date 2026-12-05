@@ -45,7 +45,7 @@ class PassFaceDisplayFaceTest : PassFaceTestBase() {
 
     override val displayFace = DISPLAY_FACE
 
-    // -- Which strings take it -----------------------------------------------------------------
+    // -- Which strings take it --------------------------------------------------------------------
 
     @Test
     fun logoTextAndEveryPrimaryValueTakeItOnAGenericPass() {
@@ -104,7 +104,7 @@ class PassFaceDisplayFaceTest : PassFaceTestBase() {
         assertThat(textsShown()).containsAtLeast("Add this pass?", "Acme Rail", "Unsigned")
     }
 
-    // -- Whole strings -------------------------------------------------------------------------
+    // -- Whole strings ----------------------------------------------------------------------------
 
     @Test
     fun aStringItDoesNotDrawWholeIsDrawnAsWithNoDisplayFace() {
@@ -146,7 +146,7 @@ class PassFaceDisplayFaceTest : PassFaceTestBase() {
         assertThat(textsInTheDisplayFace()).containsExactly("Front\nrow")
     }
 
-    // -- The string judged is the string drawn ---------------------------------------------------
+    // -- The string judged is the string drawn ----------------------------------------------------
 
     @Test
     fun logoTextIsJudgedAfterThePasssStrings() {
@@ -182,23 +182,29 @@ class PassFaceDisplayFaceTest : PassFaceTestBase() {
         assertThat(textsInTheDisplayFace()).containsExactly("$12.50")
     }
 
-    // -- What it takes from the host's style -------------------------------------------------------
+    // -- What it takes from the host's style ------------------------------------------------------
 
     @Test
     fun onlyFamilyWeightAndLetterSpacingCross() {
-        val shown = pass(logoText = "Harbour Line", fields = primaries("AB", "CD"), expirationDate = PassInstant(EXPIRY))
+        val texts = listOf("Harbour Line", "AB", "CD")
+        val fields = primaries(texts[1], texts[2])
+        val shown = pass(logoText = texts[0], fields = fields, expirationDate = PassInstant(EXPIRY))
+        // Once current and once washed, where the ink is the host's and must stay the wash's.
         for (now in listOf(0L, EXPIRY + 1)) {
             show(shown, now = now, displayFace = null)
-            val regular = listOf("Harbour Line", "AB", "CD").map(::styleOf)
+            val regular = texts.map(::styleOf)
 
             show(shown, now = now, displayFace = LOUD)
 
-            val expected = regular.map { it.copy(fontFamily = DISPLAY_FAMILY, fontWeight = FontWeight.Black, letterSpacing = 0.05.em) }
-            assertWithMessage("at $now").that(listOf("Harbour Line", "AB", "CD").map(::styleOf)).isEqualTo(expected)
+            val expected =
+                regular.map {
+                    it.copy(fontFamily = DISPLAY_FAMILY, fontWeight = FontWeight.Black, letterSpacing = 0.05.em)
+                }
+            assertWithMessage("at $now").that(texts.map(::styleOf)).isEqualTo(expected)
         }
     }
 
-    // -- A route's two ends ----------------------------------------------------------------------------
+    // -- A route's two ends -----------------------------------------------------------------------
 
     @Test
     fun aRoutesEndsAreJudgedApartAndStillDrawnAtOneSize() {
@@ -215,14 +221,15 @@ class PassFaceDisplayFaceTest : PassFaceTestBase() {
         val regularHeight = lineHeightOf("LIS")
 
         // Spaced this far apart the origin no longer fits at the size both ends fit at in the regular type.
-        show(route, displayFace = DisplayFace(TextStyle(fontFamily = DISPLAY_FAMILY, letterSpacing = 0.5.em), DISPLAY_FACE.draws))
+        val spaced = TextStyle(fontFamily = DISPLAY_FAMILY, letterSpacing = 0.5.em)
+        show(route, displayFace = DisplayFace(spaced, DISPLAY_FACE.draws))
 
         assertThat(layoutOfText("LIS").lineCount).isEqualTo(1)
         assertThat(lineHeightOf("LIS")).isLessThan(regularHeight)
         assertThat(lineHeightOf("Åbo")).isEqualTo(lineHeightOf("LIS"))
     }
 
-    // -- Where it never goes ---------------------------------------------------------------------------
+    // -- Where it never goes ----------------------------------------------------------------------
 
     @Test
     fun noOtherTextOnTheFaceTakesIt() {
@@ -259,7 +266,7 @@ class PassFaceDisplayFaceTest : PassFaceTestBase() {
         assertThat(textsInTheDisplayFace()).isEmpty()
     }
 
-    // -- helpers ---------------------------------------------------------------------------------------
+    // -- helpers ----------------------------------------------------------------------------------
 
     private fun primaries(vararg values: String) =
         PassFields(primary = values.mapIndexed { index, value -> field("primary$index", value = value) })

@@ -463,6 +463,21 @@ declares and whatever the host's type carries, and the `altText` cannot be selec
 colour glyph in it, such as an emoji, keeps its own colours. A washed face's panel is
 the same white, undimmed (section 5).
 
+A host may give `PassesTheme` a display face: a text style and a predicate saying which
+code points its font draws (ADR 0003, display face). The face draws `logoText` and
+primary field values in it, and nothing else: the signed name's line, a user label, the
+letter tile, the badge, the expired label, a code's `altText` and every other field's
+text keep the type they have without it. From the host's style it takes the font
+family, the weight and the letter spacing, never a colour, a size or any paint. A
+string takes it only when the predicate accepts every code point in it, judged as it is
+drawn and without the isolates the face adds; otherwise the whole string keeps the
+regular type, so no word mixes two faces, where a glyph from another face could pass
+for part of the name. No trust signal rests on it. That the predicate is true to the
+font is the host's to hold: one that accepts a code point the font does not draw gets
+that glyph from a fallback face. Issuer text in the display face reads as the host's
+own headings do where the host sets those in it, and what bounds that is position, as
+for artwork: it is inside the card.
+
 **Reuse and concurrency.** At most two pass image decodes run at once in the process. A
 host may hoist a `PassImageCache` and pass it to every `BoundedImage` in a list, or to
 `PassFront` on a detail screen. It keeps what those decoded or refused, keyed by the
@@ -650,6 +665,22 @@ memory corruption. What a decode costs was measured only for the cases named her
   stacks those marks further than the cut allows. `OnlyBoundedImageTakesImageBytesTest`
   reads the sources: `BoundedImage` is the only public function, constructor or property
   in `passes-ui` whose signature names `ImageBytes`.
+- `PassFaceDisplayFaceTest` pins the host's display face under Robolectric, with a
+  predicate that refuses everything but printable Basic Latin, the isolates included:
+  on `logoText` and every primary value of every style, on `PassImportConfirm`'s face
+  and not on the confirm's own words, and on a washed face in the wash ink; a string
+  with one refused code point drawn exactly as with no display face, and each string
+  judged alone; a string judged after `pass.strings` and after value formatting; only
+  family, weight and letter spacing taken from a host style that states more; a route's
+  two ends judged apart and sized each in its own style; and no other text on the face
+  taking it, the name line, a user label, the letter tile, the badge, the expired label
+  and `altText` included. `DisplayFaceStyleTest` pins the pick itself: the line feed
+  that is not asked about, every other control that is, and a code point past the basic
+  plane arriving whole. `DisplayFaceReachTest` reads the sources: `PassesTheme` alone
+  provides the display face, one function reads it, and only the header's `logoText`
+  and the primary fields call that function. `ComposableSurfaceLockTest` pins
+  `PassesTheme` to its three parameters and one overload, and `DisplayFace` to a style
+  and a predicate. None can pin that a host's predicate is true to its font.
 - `PublicApiSurfaceTest` pins `ImageRenderBounds.Default` to 1920 x 1920 and rejects
   non-positive dimensions at construction. It pins `PassImageCache` to a budget-only
   constructor and `clear()` with no companion methods, its 32 MiB default, and its

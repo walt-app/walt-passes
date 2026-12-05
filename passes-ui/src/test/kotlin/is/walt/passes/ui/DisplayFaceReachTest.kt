@@ -32,7 +32,8 @@ class DisplayFaceReachTest {
         assertThat(calls).containsExactly("PassFaceHeader.kt", 1, "PassFaceBodies.kt", 3)
     }
 
-    private fun filesWith(text: Regex): List<String> = sources.filter { text.containsMatchIn(it.readText()) }.map { it.name }
+    private fun filesWith(text: Regex): List<String> =
+        sources.filter { text.containsMatchIn(it.readText()) }.map { it.name }
 
     private companion object {
         // A call, not the declaration.
