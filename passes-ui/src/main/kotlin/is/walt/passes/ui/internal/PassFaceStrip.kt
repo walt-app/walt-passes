@@ -2,6 +2,7 @@ package `is`.walt.passes.ui.internal
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -20,32 +21,13 @@ import `is`.walt.passes.core.ImageBytes
 import `is`.walt.passes.core.ImageKind
 import `is`.walt.passes.core.Pass
 import `is`.walt.passes.core.PassField
-import `is`.walt.passes.core.PassLocale
 import `is`.walt.passes.core.PassType
-import `is`.walt.passes.core.pickImage
 import `is`.walt.passes.ui.ImageRenderBounds
 import `is`.walt.passes.ui.rememberPassImage
 
 /**
- * The image of [kind] this pass's face draws, or null when it has none or its style draws none: the one table of
- * the roles each style draws. A strip rules out an event ticket's background and thumbnail, drawn or refused.
- */
-internal fun Pass.faceImage(kind: ImageKind, locale: PassLocale, density: Float): ImageBytes? {
-    val insteadOfAStrip = type == PassType.EventTicket && pickImage(ImageKind.Strip, locale, density) == null
-    val drawn =
-        when (kind) {
-            ImageKind.Logo, ImageKind.Icon -> true
-            ImageKind.Footer -> type == PassType.BoardingPass
-            ImageKind.Strip -> type == PassType.EventTicket || type == PassType.StoreCard || type == PassType.Coupon
-            ImageKind.Thumbnail -> type == PassType.Generic || insteadOfAStrip
-            ImageKind.Background -> insteadOfAStrip
-        }
-    return if (drawn) pickImage(kind, locale, density)?.bytes else null
-}
-
-/**
  * [strip] from edge to edge of the card, cropped to a slot as high as PassKit's strip box for the style, with the
- * first primary field in display type over its foot. A value too long for the slot makes it taller.
+ * first primary field in display type over its foot. A value too long for the slot runs on under it, on the ground.
  */
 @Composable
 internal fun StripPrimary(strip: ImageBytes, first: PassField?, style: PassType, face: PassFaceContext) {
@@ -54,9 +36,10 @@ internal fun StripPrimary(strip: ImageBytes, first: PassField?, style: PassType,
     val bounds = remember(height, density) { faceImageBounds(STRIP_WIDTH, height, density) }
     val image = rememberPassImage(strip, bounds, face.imageCache, face.telemetry)
     Box(Modifier.toTheCardsEdges().heightIn(min = height)) {
+        // The slot never grows with the text, or a pass could make its picture as tall as it has text for.
         PassFaceImage(
             image = image,
-            modifier = Modifier.matchParentSize().testTag(PassFaceTags.STRIP),
+            modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().height(height).testTag(PassFaceTags.STRIP),
             contentScale = ContentScale.Crop,
         )
         if (first != null) {

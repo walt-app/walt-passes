@@ -131,32 +131,30 @@ class PassFaceStripTest : PassFaceTestBase() {
         assertThat(boundsOfText("Shop").top).isAtLeast(strip.bottom)
     }
 
-    /** The value shrinks first, then wraps: the slot grows to hold it, so no line is cut or leaves the strip. */
+    /** The strip keeps its box whatever stands over it: a pass cannot buy a taller picture with more text. */
     @Test
-    fun aPrimaryValueTooLongForTheStripMakesItsSlotTallerAndIsNotCut() {
-        val long = "Twenty percent off everything in the autumn collection, this week and the next, in every shop"
+    fun aPrimaryValueTooLongForTheStripRunsOnUnderItAndTheStripKeepsItsHeight() {
+        val fields = PassFields(primary = listOf(field("deal", "Deal", LONG)), secondary = listOf(field("shop")))
         show(pass())
 
         for ((type, height) in STRIP_STYLES) {
-            shown = striped(type, PassFields(primary = listOf(field("deal", "Deal", long))), barcode = qr())
+            shown = striped(type, fields, barcode = qr())
             composeRule.waitForIdle()
 
             val strip = boundsOf(PassFaceTags.STRIP)
-            val value = boundsOfText(long)
+            val value = boundsOfText(LONG)
 
-            assertWithMessage(type.name).that(layoutOfText(long).lineCount).isGreaterThan(1)
-            assertWithMessage(type.name).that(layoutOfText(long).isCut()).isFalse()
-            assertWithMessage(type.name).that(strip.height).isGreaterThan(px(height))
-            assertWithMessage(type.name)
-                .that(boundsOfText("Deal").top - strip.top)
-                .isWithin(1f).of(px(TEXT_INSET))
-            assertWithMessage(type.name).that(strip.bottom - value.bottom).isWithin(1f).of(px(TEXT_INSET))
+            assertWithMessage(type.name).that(layoutOfText(LONG).isCut()).isFalse()
+            assertWithMessage(type.name).that(strip.height).isWithin(1f).of(px(height))
+            assertWithMessage(type.name).that(boundsOfText("Deal").top - strip.top).isWithin(1f).of(px(TEXT_INSET))
+            assertWithMessage(type.name).that(value.bottom).isGreaterThan(strip.bottom)
+            assertWithMessage(type.name).that(boundsOfText("Shop").top).isAtLeast(value.bottom + px(TEXT_INSET) - 1f)
             assertWithMessage(type.name).that(strip.top).isAtLeast(boundsOf(PassFaceTags.BADGE).bottom)
             assertNothingLeavesTheFace()
         }
     }
 
-    /** The slot is set by the style, the face's width and the text: an image's header or its refusal moves nothing. */
+    /** The slot is set by the style and the face's width alone: an image's header or its refusal moves nothing. */
     @Test
     fun aRefusedStripOrOneOfAnotherShapeLeavesItsSlotAndTheRestOfTheFaceWhereTheyWere() {
         show(pass())
@@ -461,6 +459,11 @@ class PassFaceStripTest : PassFaceTestBase() {
             )
 
         val DEAL = field("deal", "Deal", "20% off")
+
+        // More lines at the smallest display size than either strip box holds.
+        const val LONG =
+            "Twenty percent off everything in the autumn collection, this week and the next, in every shop " +
+                "and at the market stall on Sundays"
         val STRIP = PassFaceFixtures.solidPng(375, 144, Color.Magenta)
         val EVENT_STRIP = PassFaceFixtures.solidPng(375, 98, Color.Yellow)
         val BACKGROUND = PassFaceFixtures.solidPng(180, 220, Color.Green)

@@ -41,6 +41,7 @@ abstract class PassFaceDeviceTestBase {
     protected var shown by mutableStateOf(pass())
     protected var label by mutableStateOf<String?>(null)
     protected var direction by mutableStateOf(LayoutDirection.Ltr)
+    protected var status by mutableStateOf<SignatureStatus>(SignatureStatus.Unsigned)
     protected val cache = PassImageCache()
 
     private var composed = false
@@ -66,7 +67,7 @@ abstract class PassFaceDeviceTestBase {
             }
             PassFront(
                 pass = shown,
-                signatureStatus = SignatureStatus.Unsigned,
+                signatureStatus = status,
                 telemetry = NoopUiTelemetryGuard,
                 modifier = Modifier.testTag(FACE),
                 userLabel = label,

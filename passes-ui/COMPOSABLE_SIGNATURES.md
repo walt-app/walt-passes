@@ -72,11 +72,12 @@ fails fast.
  *   type, and later ones are stacked under it. On an event ticket, a store card or a
  *   coupon with a strip, the strip runs from edge to edge of the card, cropped to a
  *   slot as high as PassKit's strip box for the style, and that first field stands
- *   over its foot in the pass's colours; a value too long for the slot makes it
- *   taller. With no strip the field is drawn alone, with the thumbnail at the row's
- *   end on a generic pass and an event ticket. A display value too wide for its slot
- *   steps down the host's type scale until it sits on one line, and wraps at
- *   `headlineSmall`'s size; a boarding pass's two are drawn at one size.
+ *   over its foot in the pass's colours; a value too long for the slot runs on under
+ *   it, and the strip keeps its height. With no strip the field is drawn alone, with
+ *   the thumbnail at the row's end on a generic pass and an event ticket. A display
+ *   value too wide for its slot steps down the host's type scale until it sits on one
+ *   line, and wraps at `headlineSmall`'s size; a boarding pass's two are drawn at one
+ *   size.
  * - Secondary and auxiliary fields for every style, four to a row, each aligned as it
  *   states, then a boarding pass's footer image.
  * - The code on a literally white panel, at `BarcodeView`'s minimum sizes and narrower
@@ -87,9 +88,9 @@ fails fast.
  * generic pass's thumbnail; the strip of an event ticket, a store card or a coupon;
  * and, on an event ticket with no strip, its thumbnail and its background, which lies
  * soft behind the whole face (ADR 0003, face amendment). They decode as
- * `BoundedImage`'s do, at bounds the slot sets, and a refusal reports to
- * `onImageDecodeRejected`. They carry no content description, nor do the route's rule
- * and pictogram, which the kernel draws itself.
+ * `BoundedImage`'s do, at bounds the slot sets, the background in a fixed box of 18 x
+ * 22 pixels, and a refusal reports to `onImageDecodeRejected`. They carry no content
+ * description, nor do the route's rule and pictogram, which the kernel draws itself.
  * Every issuer string is drawn inside bidi isolates and cut near its own bounds, so
  * it reorders nothing beside it and is drawn over no other slot. Field values print as
  * `formatFieldValue` gives them for `locale`, the device's zone and `nowEpochMillis`.

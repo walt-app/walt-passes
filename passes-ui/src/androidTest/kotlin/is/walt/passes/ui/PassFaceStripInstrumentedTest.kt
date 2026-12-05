@@ -1,6 +1,7 @@
 package `is`.walt.passes.ui
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -14,7 +15,9 @@ import `is`.walt.passes.core.Barcode
 import `is`.walt.passes.core.ImageBytes
 import `is`.walt.passes.core.ImageRole
 import `is`.walt.passes.core.PassFields
+import `is`.walt.passes.core.PassInstant
 import `is`.walt.passes.core.PassType
+import `is`.walt.passes.core.SignatureStatus
 import `is`.walt.passes.ui.PassFaceFixtures.GROUND
 import `is`.walt.passes.ui.PassFaceFixtures.HOST_SURFACE
 import `is`.walt.passes.ui.PassFaceFixtures.INK
@@ -30,6 +33,7 @@ import `is`.walt.passes.ui.internal.STRIP_HEIGHT
 import `is`.walt.passes.ui.internal.STRIP_WIDTH
 import `is`.walt.passes.ui.internal.THUMBNAIL_HEIGHT
 import `is`.walt.passes.ui.internal.THUMBNAIL_WIDTH
+import `is`.walt.passes.ui.theme.toComposeColor
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -110,21 +114,28 @@ class PassFaceStripInstrumentedTest : PassFaceDeviceTestBase() {
         assertThat(value.pixels.any { it.isNear(INK.toArgb()) }).isTrue()
     }
 
-    /** A value that fills the strip stands a row gap under the badge, and its marks are cut inside the strip. */
+    /**
+     * The field stands 10 dp inside the strip's top and is cut 8 dp above itself, so marks the control shows rising
+     * past 12 dp add no ink to the strip's top edge, nor to the badge and the name line above it.
+     */
     @Test
-    fun marksStackedOnAPrimaryFieldThatFillsItsStripReachNeitherTheBadgeNorTheNameLine() {
+    fun marksStackedOnAPrimaryFieldThatFillsItsStripStayInsideTheStrip() {
         for ((type, height) in STRIP_STYLES) {
             val strip = PassFaceFixtures.solidPng(375, height.value.toInt(), IMAGE_BLUE)
             fun face(marks: String) =
                 PassFields(primary = listOf(field("deal", "De${marks}al", "T${marks}wenty $LONG")))
                     .let { striped(type, strip, it) }
+            val topEdge = 0 until with(composeRule.density) { 1.dp.roundToPx() }
             show(face(marks = ""))
+            awaitDecodeOf(strip, STRIP_WIDTH, height)
             assertMarksLeaveALineNothingCuts()
             val plainBadge = captured(composeRule.onNodeWithTag(PassFaceTags.BADGE))
             val plainName = captured(composeRule.onNodeWithTag(PassFaceTags.NAME))
+            val plainEdge = captured(composeRule.onNodeWithTag(PassFaceTags.STRIP)).rows(topEdge)
 
             show(face(MARKS_ABOVE))
 
+            assertNoInkAdded(captured(composeRule.onNodeWithTag(PassFaceTags.STRIP)).rows(topEdge), plainEdge)
             assertNoInkAdded(captured(composeRule.onNodeWithTag(PassFaceTags.BADGE)), plainBadge)
             assertNoInkAdded(captured(composeRule.onNodeWithTag(PassFaceTags.NAME)), plainName)
         }
@@ -148,7 +159,8 @@ class PassFaceStripInstrumentedTest : PassFaceDeviceTestBase() {
         val across = (face.width / 5 until face.width * 4 / 5).map { face.at(it, row) }
         val ramp = across.count { !it.isNear(IMAGE_RED.toArgb()) && !it.isNear(IMAGE_BLUE.toArgb()) }
         val decoded = BACKGROUND_DECODE_BOUNDS
-        val onePixelDrawn = maxOf(face.width.toFloat() / decoded.maxWidthPx, face.height.toFloat() / decoded.maxHeightPx)
+        val onePixelDrawn =
+            maxOf(face.width.toFloat() / decoded.maxWidthPx, face.height.toFloat() / decoded.maxHeightPx)
 
         for (corner in face.corners()) assertThat(corner).isEqualTo(HOST_SURFACE.toArgb())
         assertThat(across.first().isNear(IMAGE_RED.toArgb())).isTrue()
@@ -223,6 +235,59 @@ class PassFaceStripInstrumentedTest : PassFaceDeviceTestBase() {
         assertThat(face.pixels.none { it.isNear(IMAGE_GREEN.toArgb()) }).isTrue()
     }
 
+    // -- Both: every signature status, and the expired overlay ----------------------------------
+
+    /** Layout tests cannot tell a drawn image from an empty slot of its size, so this reads the pixels. */
+    @Test
+    fun aStripAndABackgroundArePaintedTheSameAtEverySignatureStatus() {
+        val bands = listOf(IMAGE_RED, IMAGE_GREEN, IMAGE_BLUE)
+        val strip = PassFaceFixtures.bandedPng(600, 100, bands)
+        show(striped(PassType.StoreCard, strip))
+        awaitDecodeOf(strip, STRIP_WIDTH, STRIP_HEIGHT)
+        val unsignedStrip = captured(composeRule.onNodeWithTag(PassFaceTags.STRIP))
+        assertThat(unsignedStrip.at(unsignedStrip.width / 2, unsignedStrip.height / 8)).isEqualTo(IMAGE_GREEN.toArgb())
+        for (next in STATUSES) {
+            status = next
+            composeRule.waitForIdle()
+            assertNoInkAdded(captured(composeRule.onNodeWithTag(PassFaceTags.STRIP)), unsignedStrip)
+        }
+
+        // Under the badge, whose words and width are the one part of the face a status changes.
+        fun underTheBadge() =
+            captured(composeRule.onNodeWithTag(FACE)).let { it.rows(it.height * 2 / 3 until it.height) }
+        val background = PassFaceFixtures.bandedPng(180, 220, bands)
+        status = SignatureStatus.Unsigned
+        show(eventTicket(mapOf(ImageRole.Background to background)))
+        awaitDecodeOf(background, BACKGROUND_DECODE_BOUNDS)
+        val unsignedFace = underTheBadge()
+        assertThat(unsignedFace.pixels.any { it.isNear(IMAGE_GREEN.toArgb()) }).isTrue()
+        for (next in STATUSES) {
+            status = next
+            composeRule.waitForIdle()
+            assertNoInkAdded(underTheBadge(), unsignedFace)
+        }
+    }
+
+    @Test
+    fun theExpiredOverlayDimsAStripAndABackgroundWithTheRestOfTheFace() {
+        fun dimmed(colour: Color) = Color.Black.copy(alpha = SCRIM_ALPHA / 255f).compositeOver(colour)
+        val strip = PassFaceFixtures.solidPng(375, 144, IMAGE_BLUE)
+        show(striped(PassType.Coupon, strip).copy(expirationDate = PassInstant(-1L)))
+        awaitDecodeOf(strip, STRIP_WIDTH, STRIP_HEIGHT)
+
+        val slot = captured(composeRule.onNodeWithTag(PassFaceTags.STRIP))
+        assertNear(slot.at(2, slot.height / 8), dimmed(IMAGE_BLUE))
+        composeRule.onNodeWithText("Expired").assertExists()
+
+        val background = PassFaceFixtures.solidPng(180, 220, IMAGE_GREEN)
+        show(eventTicket(mapOf(ImageRole.Background to background)).copy(expirationDate = PassInstant(-1L)))
+        awaitDecodeOf(background, BACKGROUND_DECODE_BOUNDS)
+
+        val face = captured(composeRule.onNodeWithTag(FACE))
+        assertNear(face.at(face.width / 2, 2), dimmed(IMAGE_GREEN))
+        composeRule.onNodeWithText("Expired").assertExists()
+    }
+
     // -- helpers -------------------------------------------------------------------------------
 
     private fun striped(
@@ -247,8 +312,16 @@ class PassFaceStripInstrumentedTest : PassFaceDeviceTestBase() {
         // Long enough to wrap until its field fills the strip from the top inset down.
         const val LONG = "percent off everything in the autumn collection, this week and the next, in every shop"
 
-        // The unsigned badge's colours in the fixture theme.
-        val BADGE_GROUND = Color(0xFFFFE0E0)
-        val BADGE_INK = Color(0xFF101010)
+        val BADGE_GROUND = PassFaceFixtures.semantics.signatureBadge.unsignedBackground.toComposeColor()
+        val BADGE_INK = PassFaceFixtures.semantics.signatureBadge.unsignedForeground.toComposeColor()
+
+        val STATUSES =
+            listOf(
+                SignatureStatus.Unsigned,
+                SignatureStatus.SelfSigned,
+                SignatureStatus.CertChainIncomplete,
+                SignatureStatus.AppleVerified,
+            )
+        const val SCRIM_ALPHA = 96
     }
 }

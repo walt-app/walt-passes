@@ -46,6 +46,20 @@ class PassFaceRolesTest {
         }
     }
 
+    /** `pickImage` falls back to a localized strip for any locale, so it rules the other two out for every one. */
+    @Test
+    fun aStripAmongOneLocalesImagesRulesOutAnEventTicketsBackgroundAndThumbnailForEveryLocale() {
+        val ticket =
+            PassFaceFixtures.pass(type = PassType.EventTicket, images = everyRole - ImageRole.Strip)
+                .copy(localizedImages = mapOf(PassLocale("de") to mapOf(ImageRole.Strip to image)))
+
+        for (locale in listOf("de", "fr", "en").map(::PassLocale)) {
+            assertWithMessage(locale.tag).that(ticket.faceImage(ImageKind.Strip, locale, density = 1f)).isEqualTo(image)
+            assertWithMessage(locale.tag).that(ticket.faceImage(ImageKind.Background, locale, density = 1f)).isNull()
+            assertWithMessage(locale.tag).that(ticket.faceImage(ImageKind.Thumbnail, locale, density = 1f)).isNull()
+        }
+    }
+
     private fun drawnOf(type: PassType, images: Map<ImageRole, ImageBytes>): Set<ImageKind> {
         val pass = PassFaceFixtures.pass(type = type, images = images)
         return ImageKind.entries.filter { pass.faceImage(it, PassLocale("en"), density = 1f) != null }.toSet()
