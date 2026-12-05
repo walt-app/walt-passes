@@ -1,0 +1,239 @@
+package `is`.walt.passes.ui.internal
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LastBaseline
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import `is`.walt.passes.core.ImageBytes
+import `is`.walt.passes.core.ImageKind
+import `is`.walt.passes.core.Pass
+import `is`.walt.passes.core.PassField
+import `is`.walt.passes.core.PassType
+import `is`.walt.passes.core.PngHeader
+import `is`.walt.passes.core.TransitType
+import `is`.walt.passes.core.pickImage
+import `is`.walt.passes.ui.rememberPassImage
+
+/**
+ * The primary fields as the pass's style sets them: a boarding pass's route, a generic pass's first field beside its
+ * thumbnail, and every other style's stacked.
+ */
+@Composable
+internal fun PassPrimaryFields(pass: Pass, face: PassFaceContext) {
+    val fields = pass.frontFields.primary
+    when (pass.type) {
+        PassType.BoardingPass -> BoardingRoute(fields, pass.transitType ?: TransitType.Generic, face.colors)
+        PassType.Generic -> GenericPrimary(pass, face)
+        PassType.EventTicket, PassType.StoreCard, PassType.Coupon ->
+            fields.forEach { StackedPrimaryField(it, face.colors) }
+    }
+}
+
+@Composable
+private fun StackedPrimaryField(field: PassField, colors: PassFaceColors) {
+    val style = MaterialTheme.typography.headlineSmall
+    PassFieldCell(field, colors, style, field.alignOr(TextAlign.Start), Modifier.fillMaxWidth())
+}
+
+/**
+ * Origin and destination, the first two primary fields, in display type at the row's ends with the route line
+ * between them. A lone field is drawn without the line; fields past the second are not drawn.
+ */
+@Composable
+private fun BoardingRoute(fields: List<PassField>, transit: TransitType, colors: PassFaceColors) {
+    val origin = fields.firstOrNull() ?: return
+    val destination = fields.getOrNull(1)
+    val type = primaryValueType(MaterialTheme.typography.displayLarge)
+    if (destination == null) {
+        val wholeRow = Modifier.fillMaxWidth()
+        PassFieldCell(origin, colors, type.style, TextAlign.Start, wholeRow, valueAutoSize = type.autoSize)
+        return
+    }
+    Layout(
+        content = {
+            PassFieldCell(origin, colors, type.style, TextAlign.Start, valueAutoSize = type.autoSize)
+            RouteLine(transit, colors.label)
+            PassFieldCell(destination, colors, type.style, TextAlign.End, valueAutoSize = type.autoSize)
+        },
+        modifier = Modifier.fillMaxWidth(),
+        measurePolicy = RouteMeasurePolicy,
+    )
+}
+
+/**
+ * Each end takes at most half the row less the line's least width, and the line what they leave. The two values stand
+ * on the baseline of their last lines, whatever their sizes, and the line sits on it.
+ */
+private val RouteMeasurePolicy =
+    MeasurePolicy { (originCell, lineBox, destinationCell), constraints ->
+        val least = ROUTE_LINE_MIN_WIDTH.roundToPx()
+        val end =
+            if (constraints.hasBoundedWidth) {
+                Constraints(maxWidth = ((constraints.maxWidth - least) / 2).coerceAtLeast(0))
+            } else {
+                Constraints()
+            }
+        val origin = originCell.measure(end)
+        val destination = destinationCell.measure(end)
+        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else origin.width + least + destination.width
+        val line = lineBox.measure(Constraints.fixedWidth((width - origin.width - destination.width).coerceAtLeast(0)))
+
+        val baseline = maxOf(origin.lastBaseline(), destination.lastBaseline(), line.height)
+        val originTop = baseline - origin.lastBaseline()
+        val destinationTop = baseline - destination.lastBaseline()
+        layout(width, maxOf(originTop + origin.height, destinationTop + destination.height)) {
+            origin.placeRelative(0, originTop)
+            line.placeRelative(origin.width, baseline - line.height)
+            destination.placeRelative(width - destination.width, destinationTop)
+        }
+    }
+
+private fun Placeable.lastBaseline(): Int = this[LastBaseline].takeUnless { it == AlignmentLine.Unspecified } ?: height
+
+/**
+ * A rule from each end towards the transit pictogram at its middle, in the pass's label colour: the kernel's drawing,
+ * with nothing for TalkBack to read. Too narrow for the rule, it shows the pictogram alone.
+ */
+@Composable
+private fun RouteLine(transit: TransitType, color: Color) {
+    val glyph = rememberVectorPainter(transitGlyph(transit))
+    val tint = remember(color) { ColorFilter.tint(color) }
+    val rightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
+    Spacer(
+        Modifier
+            .height(ROUTE_LINE_HEIGHT)
+            .testTag(PassFaceTags.ROUTE_LINE)
+            .drawBehind {
+                val box = ROUTE_GLYPH_SIZE.toPx()
+                val inset = ROUTE_LINE_INSET.toPx()
+                val rule = Size((size.width - box) / 2 - ROUTE_GLYPH_GAP.toPx() - inset, ROUTE_RULE.toPx())
+                if (rule.width > 0f) {
+                    val top = (size.height - rule.height) / 2
+                    drawRect(color, Offset(inset, top), rule)
+                    drawRect(color, Offset(size.width - inset - rule.width, top), rule)
+                }
+                // The pictogram faces the destination, which a right-to-left layout puts on the left.
+                scale(scaleX = if (rightToLeft) -1f else 1f, scaleY = 1f) {
+                    translate((size.width - box) / 2, (size.height - box) / 2) {
+                        with(glyph) { draw(Size(box, box), colorFilter = tint) }
+                    }
+                }
+            },
+    )
+}
+
+/**
+ * The first primary field in display type with the thumbnail at the row's end, their feet level; later primary fields
+ * stacked under them in the regular size.
+ */
+@Composable
+private fun GenericPrimary(pass: Pass, face: PassFaceContext) {
+    val fields = pass.frontFields.primary
+    val first = fields.firstOrNull()
+    val thumbnail = pass.pickImage(ImageKind.Thumbnail, face.locale, LocalDensity.current.density)?.bytes
+    if (first != null || thumbnail != null) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(FIELD_GAP),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            if (first != null) {
+                val type = primaryValueType(MaterialTheme.typography.headlineLarge)
+                val align = first.alignOr(TextAlign.Start)
+                PassFieldCell(first, face.colors, type.style, align, Modifier.weight(1f), valueAutoSize = type.autoSize)
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
+            if (thumbnail != null) PassThumbnail(thumbnail, face)
+        }
+    }
+    fields.drop(1).forEach { StackedPrimaryField(it, face.colors) }
+}
+
+@Composable
+private fun PassThumbnail(bytes: ImageBytes, face: PassFaceContext) {
+    val density = LocalDensity.current
+    val bounds = remember(density) { faceImageBounds(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT, density) }
+    val image = rememberPassImage(bytes, bounds, face.imageCache, face.telemetry)
+    val slot = remember(bytes) { thumbnailSlotSize(bytes) }
+    PassFaceImage(
+        image = image,
+        modifier = Modifier.size(slot).clip(RoundedCornerShape(THUMBNAIL_RADIUS)).testTag(PassFaceTags.THUMBNAIL),
+        contentScale = ContentScale.Crop,
+    )
+}
+
+/**
+ * The thumbnail's slot, from the image's header alone: its shape, held between 2:3 and 3:2 as PassKit holds it, as
+ * large as the box takes. An image outside those shapes is cropped to the slot. Bytes with no header get the box.
+ */
+internal fun thumbnailSlotSize(bytes: ImageBytes): DpSize {
+    val header = PngHeader.read(bytes.bytes) ?: return DpSize(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT)
+    val shape = (header.width.toFloat() / header.height.toFloat()).coerceIn(THUMBNAIL_NARROWEST, THUMBNAIL_WIDEST)
+    val widthAtFullHeight = THUMBNAIL_HEIGHT * shape
+    return if (widthAtFullHeight <= THUMBNAIL_WIDTH) {
+        DpSize(widthAtFullHeight, THUMBNAIL_HEIGHT)
+    } else {
+        DpSize(THUMBNAIL_WIDTH, THUMBNAIL_WIDTH / shape)
+    }
+}
+
+/** A boarding pass's footer image, fitted in a strip as high as PassKit's footer box, under the fields. */
+@Composable
+internal fun PassFooter(pass: Pass, face: PassFaceContext) {
+    val density = LocalDensity.current
+    val bytes = pass.pickImage(ImageKind.Footer, face.locale, density.density)?.bytes ?: return
+    val bounds = remember(density) { faceImageBounds(FOOTER_WIDTH, FOOTER_HEIGHT, density) }
+    val image = rememberPassImage(bytes, bounds, face.imageCache, face.telemetry)
+    PassFaceImage(image, Modifier.fillMaxWidth().height(FOOTER_HEIGHT).testTag(PassFaceTags.FOOTER))
+}
+
+// The least the line takes: the pictogram between its two insets.
+internal val ROUTE_LINE_MIN_WIDTH = 44.dp
+private val ROUTE_LINE_HEIGHT = 24.dp
+private val ROUTE_LINE_INSET = 12.dp
+private val ROUTE_GLYPH_SIZE = 20.dp
+private val ROUTE_GLYPH_GAP = 4.dp
+private val ROUTE_RULE = 2.dp
+
+// PassKit's footer box is 286 x 15 points.
+internal val FOOTER_WIDTH = 286.dp
+internal val FOOTER_HEIGHT = 15.dp
+
+// A portrait box; PassKit's thumbnail box is 90 x 90 points.
+internal val THUMBNAIL_WIDTH = 80.dp
+internal val THUMBNAIL_HEIGHT = 100.dp
+private val THUMBNAIL_RADIUS = 8.dp
+private const val THUMBNAIL_NARROWEST = 2f / 3f
+private const val THUMBNAIL_WIDEST = 3f / 2f

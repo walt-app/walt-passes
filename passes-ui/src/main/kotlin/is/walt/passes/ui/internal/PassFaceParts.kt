@@ -44,6 +44,9 @@ internal object PassFaceTags {
     const val LETTER_TILE = "pass-face-letter-tile"
     const val NAME = "pass-face-name"
     const val BADGE = "pass-face-badge"
+    const val ROUTE_LINE = "pass-face-route-line"
+    const val THUMBNAIL = "pass-face-thumbnail"
+    const val FOOTER = "pass-face-footer"
     const val CODE_PANEL = "pass-face-code-panel"
     const val FOOT = "pass-face-foot"
 }
@@ -93,7 +96,10 @@ internal fun Modifier.clipToOwnSlot(above: Dp = SLOT_RISE, below: Dp = SLOT_RISE
         }
     }
 
-/** A field's label over its value, as `formatFieldValue` prints it, read by TalkBack as one item. */
+/**
+ * A field's label over its value, as `formatFieldValue` prints it, read by TalkBack as one item. [valueAutoSize], when
+ * given, picks the value's size.
+ */
 @Suppress("LongParameterList")
 @Composable
 internal fun PassFieldCell(
@@ -103,6 +109,7 @@ internal fun PassFieldCell(
     align: TextAlign,
     modifier: Modifier = Modifier,
     maxLines: Int = Int.MAX_VALUE,
+    valueAutoSize: TextAutoSize? = null,
 ) {
     val strings = LocalLocalizedStrings.current
     val fieldValues = LocalFieldValueContext.current
@@ -119,7 +126,7 @@ internal fun PassFieldCell(
         label?.takeIf { it.isNotBlank() }?.let {
             IssuerText(it, MaterialTheme.typography.labelSmall, colors.label, textAlign = align, maxLines = maxLines)
         }
-        IssuerText(value, valueStyle, colors.ink, textAlign = align, maxLines = maxLines)
+        IssuerText(value, valueStyle, colors.ink, textAlign = align, maxLines = maxLines, autoSize = valueAutoSize)
     }
 }
 

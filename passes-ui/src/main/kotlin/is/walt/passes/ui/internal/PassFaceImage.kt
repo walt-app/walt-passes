@@ -9,20 +9,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import `is`.walt.passes.ui.ImageRenderBounds
 import `is`.walt.passes.ui.PassImage
 
 /**
- * What `rememberPassImage` gave, fitted in the slot [modifier] sizes: clipped to it, with no description. A pending or
- * refused image draws nothing at the same size.
+ * What `rememberPassImage` gave, in the slot [modifier] sizes: fitted, or under [ContentScale.Crop] filling it, clipped
+ * to it, with no description. A pending or refused image draws nothing at the same size.
  */
 @Composable
 internal fun PassFaceImage(
     image: PassImage?,
     modifier: Modifier = Modifier,
     alignment: Alignment = Alignment.Center,
+    contentScale: ContentScale = ContentScale.Fit,
 ) {
     val bitmap = (image as? PassImage.Decoded)?.bitmap
     if (bitmap == null) {
@@ -34,6 +36,7 @@ internal fun PassFaceImage(
         contentDescription = null,
         modifier = modifier.clipToBounds(),
         alignment = alignment,
+        contentScale = contentScale,
     )
 }
 

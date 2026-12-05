@@ -1,34 +1,18 @@
 package `is`.walt.passes.ui
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertWidthIsEqualTo
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
@@ -36,9 +20,9 @@ import com.google.common.truth.Truth.assertWithMessage
 import `is`.walt.passes.core.Barcode
 import `is`.walt.passes.core.BarcodeFormat
 import `is`.walt.passes.core.ImageBytes
+import `is`.walt.passes.core.ImageKind
 import `is`.walt.passes.core.ImageRole
 import `is`.walt.passes.core.LocalizedStrings
-import `is`.walt.passes.core.Pass
 import `is`.walt.passes.core.PassField
 import `is`.walt.passes.core.PassFields
 import `is`.walt.passes.core.PassLocale
@@ -54,30 +38,17 @@ import `is`.walt.passes.ui.internal.LOGO_HEIGHT
 import `is`.walt.passes.ui.internal.LOGO_MAX_WIDTH
 import `is`.walt.passes.ui.internal.PassFaceTags
 import `is`.walt.passes.ui.internal.faceImageBounds
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.runBlocking
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.util.concurrent.CyclicBarrier
-import java.util.concurrent.TimeUnit
 
 /** The parts of [PassFront] every pass style shares, as ADR 0003's face amendment sets them. */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], qualifiers = "w480dp-h2000dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Suppress("LargeClass")
-class PassFaceTest {
-
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    private val telemetry = RefusalRecorder()
-    private var shown by mutableStateOf(pass())
-    private var status by mutableStateOf<SignatureStatus>(SignatureStatus.Unsigned)
+class PassFaceTest : PassFaceTestBase() {
 
     // -- The signed name and logoText ----------------------------------------------------------
 
@@ -241,16 +212,21 @@ class PassFaceTest {
 
     /** A refusal is the one trace a decode leaves, so undrawn roles hold bytes that every decode refuses. */
     @Test
-    fun rolesTheFaceDoesNotDrawAreNeverDecoded() {
-        val undrawn =
-            ImageRole.entries
-                .filterNot { it.name.startsWith("Logo") }
-                .associateWith { PassFaceFixtures.notAPng(it.ordinal) }
+    fun rolesAStyleDoesNotDrawAreNeverDecoded() {
         val cache = PassImageCache()
-        show(pass(images = undrawn + (ImageRole.Logo to WIDE_LOGO)), cache = cache)
+        show(pass(images = mapOf(ImageRole.Logo to WIDE_LOGO)), cache = cache)
         awaitDecodeOf(WIDE_LOGO, cache)
 
         for (type in PassType.entries) {
+            // The logo draws, so the icon does not; the roles left out are the ones this style draws when it has them.
+            val drawn =
+                when (type) {
+                    PassType.BoardingPass -> setOf(ImageKind.Logo, ImageKind.Footer)
+                    PassType.Generic -> setOf(ImageKind.Logo, ImageKind.Thumbnail)
+                    else -> setOf(ImageKind.Logo)
+                }
+            val undrawn =
+                ImageRole.entries.filterNot { it.kind in drawn }.associateWith { PassFaceFixtures.notAPng(it.ordinal) }
             shown = pass(type = type, images = undrawn + (ImageRole.Logo to WIDE_LOGO))
             awaitDecodesAskedFor()
 
@@ -321,15 +297,7 @@ class PassFaceTest {
         show(pass(logoText = "Harbour Line", fields = fields, barcode = qr(), images = images), cache = cache)
         awaitDecodeOf(WIDE_LOGO, cache)
 
-        val faces =
-            STATUSES.map { next ->
-                status = next
-                composeRule.waitForIdle()
-                allNodes().filterNot { it.tag() == PassFaceTags.BADGE }.map { it.describe() }
-            }
-
-        assertThat(faces.distinct()).hasSize(1)
-        assertThat(faces.first()).isNotEmpty()
+        assertOneFaceAtEveryStatus()
         assertThat(telemetry.refusals).isEmpty()
     }
 
@@ -539,11 +507,9 @@ class PassFaceTest {
 
         val face = boundsOf(FACE)
         for (node in allNodes()) {
-            assertWithMessage("${node.describe()} inside the face").that(face.contains(node.laidOut())).isTrue()
+            assertWithMessage("${node.describe()} inside the face").that(face.holds(node.laidOut())).isTrue()
             val layout = node.textLayout() ?: continue
-            // Not hasVisualOverflow: for a plain string its width test compares with the width on offer.
-            val cut = layout.didOverflowHeight || (0 until layout.lineCount).any(layout::isLineEllipsized)
-            assertWithMessage("${node.texts()} is cut").that(cut).isFalse()
+            assertWithMessage("${node.texts()} is cut").that(layout.isCut()).isFalse()
         }
     }
 
@@ -565,114 +531,18 @@ class PassFaceTest {
 
     // -- helpers -------------------------------------------------------------------------------
 
-    private fun show(
-        pass: Pass,
-        userLabel: String? = null,
-        cache: PassImageCache? = null,
-        width: Dp = FACE_WIDTH,
-        fontScale: Float = 1f,
-    ) {
-        shown = pass
-        composeRule.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
-                PassFaceHost {
-                    Box(Modifier.width(width)) {
-                        PassFront(
-                            pass = shown,
-                            signatureStatus = status,
-                            telemetry = telemetry,
-                            modifier = Modifier.testTag(FACE),
-                            userLabel = userLabel,
-                            nowEpochMillis = 0L,
-                            imageCache = cache,
-                        )
-                    }
-                }
-            }
-        }
-        composeRule.waitForIdle()
-    }
-
-    private fun awaitDecodeOf(image: ImageBytes, cache: PassImageCache) {
-        composeRule.waitUntil(WAIT_MS) { cache.lookup(image, logoBounds()).cached() is PassImage.Decoded }
-        composeRule.waitForIdle()
-    }
-
-    /**
-     * Lets every decode asked for so far finish and report. Both decode slots are held at once, which their queue
-     * allows only once all that was ahead of them has run; a decode still on its thread would otherwise go unseen.
-     */
-    private fun awaitDecodesAskedFor() {
-        composeRule.waitForIdle()
-        val bothSlots = CyclicBarrier(DECODE_PARALLELISM)
-        runBlocking {
-            List(DECODE_PARALLELISM) {
-                async(passImageDecodeDispatcher) { bothSlots.await(WAIT_MS, TimeUnit.MILLISECONDS) }
-            }.awaitAll()
-        }
-        composeRule.waitForIdle()
-    }
+    private fun awaitDecodeOf(image: ImageBytes, cache: PassImageCache) = awaitDecodeOf(image, cache, logoBounds())
 
     private fun logoBounds() = faceImageBounds(LOGO_MAX_WIDTH, LOGO_HEIGHT, composeRule.density)
 
-    private fun px(dp: Dp): Float = with(composeRule.density) { dp.toPx() }
-
-    private fun allNodes(): List<SemanticsNode> {
-        fun SemanticsNode.withDescendants(): List<SemanticsNode> =
-            listOf(this) + children.flatMap { it.withDescendants() }
-        return composeRule.onRoot(useUnmergedTree = true).fetchSemanticsNode().withDescendants()
-    }
-
-    private fun boundsOf(tag: String): Rect = composeRule.onNodeWithTag(tag, useUnmergedTree = true).bounds()
-
-    private fun boundsOfText(text: String): Rect =
-        composeRule.onNodeWithText(isolated(text), useUnmergedTree = true).bounds()
-
-    private fun SemanticsNodeInteraction.bounds(): Rect = fetchSemanticsNode().laidOut()
-
-    /** Where a node is laid out. `boundsInRoot` is cut to the face's clip, so it cannot show a node leaving it. */
-    private fun SemanticsNode.laidOut(): Rect =
-        layoutInfo.coordinates.let { it.findRootCoordinates().localBoundingBoxOf(it, clipBounds = false) }
-
-    /** Every text on the face with where it sits, which is what a refused image must not move. */
-    private fun layoutOfTexts(): List<String> = allNodes().filter { it.texts().isNotEmpty() }.map { it.describe() }
-
-    private fun SemanticsNode.texts(): List<String> =
-        config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
-
-    private fun SemanticsNode.tag(): String? = config.getOrNull(SemanticsProperties.TestTag)
-
-    private fun SemanticsNode.describe(): String =
-        "${tag()} ${texts()} ${config.getOrNull(SemanticsProperties.ContentDescription)} ${laidOut()}"
-
-    private fun SemanticsNode.textLayout(): TextLayoutResult? {
-        val results = mutableListOf<TextLayoutResult>()
-        config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
-        return results.firstOrNull()
-    }
-
-    private fun Rect.contains(other: Rect): Boolean =
-        other.left >= left - 1f && other.top >= top - 1f && other.right <= right + 1f && other.bottom <= bottom + 1f
-
     private companion object {
-        const val FACE = "face"
-        const val WAIT_MS = 5_000L
         const val FSI = "⁨"
         const val PDI = "⁩"
-        val FACE_WIDTH = 361.dp
         val ONE_LINE = 24.dp
         val CARD_INSET = 18.dp
 
         // The gap after the logo, and the gap before the header fields.
         val LOGO_TEXT_GAPS = 20.dp
-
-        val STATUSES =
-            listOf(
-                SignatureStatus.Unsigned,
-                SignatureStatus.SelfSigned,
-                SignatureStatus.CertChainIncomplete,
-                SignatureStatus.AppleVerified,
-            )
 
         // Wider than PassKit's logo box of 3.2 to 1, so the slot is at its widest.
         val WIDE_LOGO = PassFaceFixtures.solidPng(120, 30, Color.Red)

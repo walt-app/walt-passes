@@ -2,6 +2,7 @@ package `is`.walt.passes.ui.internal
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import `is`.walt.passes.core.ImageBytes
@@ -46,5 +47,37 @@ class PassFaceImageBoundsTest {
     fun bytesWithNoPngHeaderGetTheTilesSquare() {
         assertThat(logoSlotWidth(PassFaceFixtures.notAPng())).isEqualTo(LOGO_HEIGHT)
         assertThat(logoSlotWidth(ImageBytes(ByteArray(0)))).isEqualTo(LOGO_HEIGHT)
+    }
+
+    @Test
+    fun theThumbnailSlotTakesTheImagesShapeAsLargeAsItsBoxHolds() {
+        fun slotOf(width: Int, height: Int) = thumbnailSlotSize(PassFaceFixtures.headerOnlyPng(width, height))
+
+        assertThat(slotOf(80, 100)).isEqualTo(DpSize(80.dp, 100.dp))
+        assertThat(slotOf(270, 270)).isEqualTo(DpSize(80.dp, 80.dp))
+        assertThat(slotOf(50, 75)).isEqualTo(DpSize(100.dp * (2f / 3f), 100.dp))
+        assertThat(slotOf(90, 60)).isEqualTo(DpSize(80.dp, 80.dp / 1.5f))
+    }
+
+    /** PassKit crops a thumbnail outside 2:3 to 3:2, so no header can ask for a sliver of a slot. */
+    @Test
+    fun aThumbnailOfAnyShapeGetsASlotBetweenTwoToThreeAndThreeToTwo() {
+        assertThat(thumbnailSlotSize(PassFaceFixtures.headerOnlyPng(4_096, 1))).isEqualTo(DpSize(80.dp, 80.dp / 1.5f))
+        assertThat(thumbnailSlotSize(PassFaceFixtures.headerOnlyPng(1, 4_096)))
+            .isEqualTo(DpSize(100.dp * (2f / 3f), 100.dp))
+    }
+
+    @Test
+    fun aThumbnailWithNoPngHeaderGetsTheWholeBox() {
+        assertThat(thumbnailSlotSize(PassFaceFixtures.notAPng())).isEqualTo(DpSize(80.dp, 100.dp))
+        assertThat(thumbnailSlotSize(ImageBytes(ByteArray(0)))).isEqualTo(DpSize(80.dp, 100.dp))
+    }
+
+    @Test
+    fun theFooterAndTheThumbnailDecodeAtTwiceTheirBoxes() {
+        val density = Density(2f)
+
+        assertThat(faceImageBounds(FOOTER_WIDTH, FOOTER_HEIGHT, density)).isEqualTo(ImageRenderBounds(1_144, 60))
+        assertThat(faceImageBounds(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT, density)).isEqualTo(ImageRenderBounds(320, 400))
     }
 }
