@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
@@ -78,6 +79,21 @@ class PassFaceStripInstrumentedTest : PassFaceDeviceTestBase() {
         for (x in listOf(slot.width / 4, slot.width / 2, slot.width * 3 / 4)) {
             assertThat(slot.at(x, row)).isEqualTo(IMAGE_GREEN.toArgb())
         }
+        assertThat(slot.at(slot.width - slot.width / 25, row)).isEqualTo(IMAGE_BLUE.toArgb())
+    }
+
+    /** The row runs from the right, so the field stands at the strip's right; the picture is drawn as it is. */
+    @Test
+    fun inARightToLeftLayoutAStripIsNotMirrored() {
+        val strip = PassFaceFixtures.bandedPng(600, 100, listOf(IMAGE_RED, IMAGE_GREEN, IMAGE_BLUE))
+        direction = LayoutDirection.Rtl
+        show(striped(PassType.Coupon, strip))
+        awaitDecodeOf(strip, STRIP_WIDTH, STRIP_HEIGHT)
+
+        val slot = captured(composeRule.onNodeWithTag(PassFaceTags.STRIP))
+        val row = slot.height / 8
+
+        assertThat(slot.at(slot.width / 25, row)).isEqualTo(IMAGE_RED.toArgb())
         assertThat(slot.at(slot.width - slot.width / 25, row)).isEqualTo(IMAGE_BLUE.toArgb())
     }
 

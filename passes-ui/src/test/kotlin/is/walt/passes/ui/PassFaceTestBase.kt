@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -38,6 +39,7 @@ import `is`.walt.passes.ui.internal.PassFaceTags
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
+import org.junit.Before
 import org.junit.Rule
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.TimeUnit
@@ -54,6 +56,13 @@ abstract class PassFaceTestBase {
 
     /** The cache a face is shown with unless [show] is given another. */
     protected open val cache: PassImageCache? = null
+
+    // Robolectric's native graphics abort the JVM when two threads race to be their first user, as two images of one
+    // face decoding at once can be. One decode on the test's thread is that first use.
+    @Before
+    fun useNativeGraphicsOnceFromThisThread() {
+        decodePassImage(PassFaceFixtures.solidPng(1, 1, Color.Black).bytes, ImageRenderBounds.Default)
+    }
 
     @Suppress("LongParameterList")
     protected fun show(
