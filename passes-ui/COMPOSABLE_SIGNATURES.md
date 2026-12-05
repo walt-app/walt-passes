@@ -84,7 +84,8 @@ type scale. With one (ADR 0003, display face):
   two ends are judged apart.
 - **What the host holds.** `draws` must be true to the font. The kernel cannot check
   it, and a code point it accepts that the font does not draw comes from a fallback
-  face inside the word. It is called during composition, once for each code point, so
+  face inside the word. The font has no colour glyphs: one that does keeps its colours
+  on a washed face. `draws` is called during composition, once for each code point, so
   keep it cheap, and keep one `DisplayFace` across recompositions: a new one has every
   such string judged again.
 
