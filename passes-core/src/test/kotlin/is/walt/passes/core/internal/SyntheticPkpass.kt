@@ -71,6 +71,22 @@ internal object SyntheticPkpass {
     }
 
     /**
+     * Build a self-signed pkpass whose `pass.json` and `manifest.json` are both written through [encode].
+     * The manifest hashes and the signature are over those bytes as shipped.
+     */
+    fun signedSelfSignedEncoded(
+        passJson: String,
+        encode: (String) -> ByteArray,
+    ): ByteArray {
+        val members = LinkedHashMap<String, ByteArray>()
+        members[PASS_JSON] = encode(passJson)
+        val manifest = encode(buildManifest(members).decodeToString())
+        members[MANIFEST_FILE_NAME] = manifest
+        members[SIGNATURE_FILE_NAME] = buildSelfSignedSignature(manifest)
+        return zip(members)
+    }
+
+    /**
      * Build a self-signed archive, then swap [replacedName]'s bytes for [replacement]
      * after the manifest and signature were computed over the originals.
      */

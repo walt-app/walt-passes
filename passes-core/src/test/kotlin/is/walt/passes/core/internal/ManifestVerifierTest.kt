@@ -364,6 +364,40 @@ class ManifestVerifierTest {
         assertFailedWith(verifyManifest(entries), ManifestFailure.HashMismatch("a.json"))
     }
 
+    @Test
+    fun manifestWithUtf8BomVerifiesAndKeepsItsBom() {
+        val passJson = "{}".toByteArray()
+        val manifestJson = manifestTextOf("pass.json" to sha1HexOf(passJson)).utf8WithBom()
+        val entries = mapOf("pass.json" to passJson, "manifest.json" to manifestJson)
+        // The signature is over the entry as shipped, so the bytes handed on keep the BOM.
+        assertOk(verifyManifest(entries), manifestJson)
+    }
+
+    @Test
+    fun manifestInUtf16VerifiesAndKeepsItsBytes() {
+        val passJson = "{}".toByteArray()
+        val text = manifestTextOf("pass.json" to sha1HexOf(passJson))
+        for (manifestJson in listOf(text.utf16LeWithBom(), text.utf16BeWithBom())) {
+            val entries = mapOf("pass.json" to passJson, "manifest.json" to manifestJson)
+            assertOk(verifyManifest(entries), manifestJson)
+        }
+    }
+
+    @Test
+    fun hashMismatchStillFiresBehindABom() {
+        val manifestJson = manifestTextOf("pass.json" to sha1HexOf("{}".toByteArray())).utf8WithBom()
+        val entries = mapOf("pass.json" to "{ }".toByteArray(), "manifest.json" to manifestJson)
+        assertFailedWith(verifyManifest(entries), ManifestFailure.HashMismatch("pass.json"))
+    }
+
+    @Test
+    fun manifestThatIsNotValidUtf8IsInvalidJson() {
+        // 0xC3 0x28 is not UTF-8. The manifest fails to decode; no byte is read as U+FFFD.
+        val manifestJson = "{\"pass.json\":\"".toByteArray() + byteArrayOf(0xC3.toByte(), 0x28) + "\"}".toByteArray()
+        val entries = mapOf("pass.json" to "{}".toByteArray(), "manifest.json" to manifestJson)
+        assertFailedWith(verifyManifest(entries), ManifestFailure.InvalidJson)
+    }
+
     private fun assertOk(
         actual: ManifestVerifyResult,
         expectedManifestBytes: ByteArray,
@@ -386,9 +420,11 @@ class ManifestVerifierTest {
     }
 }
 
-private fun manifestBytesOf(vararg pairs: Pair<String, String>): ByteArray {
+private fun manifestBytesOf(vararg pairs: Pair<String, String>): ByteArray = manifestTextOf(*pairs).toByteArray()
+
+private fun manifestTextOf(vararg pairs: Pair<String, String>): String {
     val map = pairs.associate { (k, v) -> k to JsonPrimitive(v) }
-    return Json.encodeToString(JsonObject.serializer(), JsonObject(map)).toByteArray()
+    return Json.encodeToString(JsonObject.serializer(), JsonObject(map))
 }
 
 private fun sha1HexOf(bytes: ByteArray): String {

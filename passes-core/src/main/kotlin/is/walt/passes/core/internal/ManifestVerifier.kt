@@ -58,8 +58,9 @@ internal fun verifyManifest(entries: Map<String, ByteArray>): ManifestVerifyResu
 }
 
 private fun parseManifest(manifestBytes: ByteArray): ManifestParse {
+    // Only the parse reads the decoded text. Hashes and the signature are over the entries' bytes as shipped.
     val root =
-        runCatching { Json.parseToJsonElement(manifestBytes.decodeToString()) }.getOrNull()
+        decodeText(manifestBytes)?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() }
             ?: return ManifestParse.Failed(ManifestFailure.InvalidJson)
     val declared = (root as? JsonObject)?.toStringMapOrNull()
     return declared?.let { ManifestParse.Ok(it) }
