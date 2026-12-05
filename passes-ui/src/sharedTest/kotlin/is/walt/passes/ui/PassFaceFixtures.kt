@@ -3,12 +3,28 @@ package `is`.walt.passes.ui
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontSynthesis
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.BaselineShift
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextGeometricTransform
+import androidx.compose.ui.text.style.TextIndent
+import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import `is`.walt.passes.core.Barcode
 import `is`.walt.passes.core.BarcodeFormat
 import `is`.walt.passes.core.ColorValue
@@ -56,6 +72,30 @@ internal object PassFaceFixtures {
         DisplayFace(
             style = TextStyle(fontFamily = DISPLAY_FAMILY, fontWeight = FontWeight.Black, letterSpacing = 0.05.em),
             draws = { it in 0x20..0x7E },
+        )
+
+    // The same three, in a host style that states every other attribute too: none of those may reach the face.
+    val LOUD_DISPLAY_STYLE =
+        DISPLAY_FACE.style.copy(
+            color = Color.Green,
+            fontSize = 96.sp,
+            fontStyle = FontStyle.Italic,
+            fontSynthesis = FontSynthesis.None,
+            fontFeatureSettings = "smcp",
+            baselineShift = BaselineShift.Superscript,
+            textGeometricTransform = TextGeometricTransform(scaleX = 2f),
+            background = Color.Yellow,
+            textDecoration = TextDecoration.Underline,
+            shadow = Shadow(Color.Blue, Offset(4f, 4f), blurRadius = 4f),
+            drawStyle = Stroke(width = 2f),
+            textAlign = TextAlign.Center,
+            textDirection = TextDirection.Rtl,
+            lineHeight = 120.sp,
+            textIndent = TextIndent(firstLine = 24.sp),
+            lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Top, LineHeightStyle.Trim.Both),
+            lineBreak = LineBreak.Heading,
+            hyphens = Hyphens.Auto,
+            textMotion = TextMotion.Animated,
         )
 
     fun field(

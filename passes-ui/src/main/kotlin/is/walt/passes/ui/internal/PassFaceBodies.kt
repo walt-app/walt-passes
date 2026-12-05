@@ -106,12 +106,11 @@ private fun BoardingRoute(fields: List<PassField>, transit: TransitType, colors:
         PrimaryFieldCell(origin, colors, type, Modifier.fillMaxWidth(), TextAlign.Start)
         return
     }
-    // Each end is judged for the display face on its own, so the two can differ in face.
     val originValue = fieldValueText(origin)
     val destinationValue = fieldValueText(destination)
     val originStyle = displayFaceOr(type.style, originValue)
     val destinationStyle = displayFaceOr(type.style, destinationValue)
-    // Both values are sized from both texts, each as drawn and in its own style, so the two come out at one size.
+    // Each end takes the display face on its own; both are sized from both texts as drawn, so they share one size.
     val texts =
         listOf(StyledText(isolated(originValue), originStyle), StyledText(isolated(destinationValue), destinationStyle))
     val measurer = rememberTextMeasurer(cacheSize = ROUTE_SIZES_CACHED)

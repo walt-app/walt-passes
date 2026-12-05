@@ -675,7 +675,7 @@ memory corruption. What a decode costs was measured only for the cases named her
   two ends judged apart and sized each in its own style; and no other text on the face
   taking it, the name line, a user label, the letter tile, the badge, the expired label
   and `altText` included. `DisplayFaceStyleTest` pins the pick itself: the line feed
-  that is not asked about, every other control that is, and a code point past the basic
+  that is not asked about, a carriage return and a bidi control that are, and a code point past the basic
   plane arriving whole. `DisplayFaceReachTest` reads the sources: `PassesTheme` alone
   provides the display face, one function reads it, and only the header's `logoText`
   and the primary fields call that function. `ComposableSurfaceLockTest` pins

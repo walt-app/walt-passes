@@ -1,13 +1,16 @@
 package `is`.walt.passes.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.em
-import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -221,12 +224,60 @@ class PassFaceDisplayFaceTest : PassFaceTestBase() {
         val regularHeight = lineHeightOf("LIS")
 
         // Spaced this far apart the origin no longer fits at the size both ends fit at in the regular type.
-        val spaced = TextStyle(fontFamily = DISPLAY_FAMILY, letterSpacing = 0.5.em)
-        show(route, displayFace = DisplayFace(spaced, DISPLAY_FACE.draws))
+        show(route, displayFace = SPACED)
 
         assertThat(layoutOfText("LIS").lineCount).isEqualTo(1)
         assertThat(lineHeightOf("LIS")).isLessThan(regularHeight)
         assertThat(lineHeightOf("Åbo")).isEqualTo(lineHeightOf("LIS"))
+    }
+
+    @Test
+    fun anEndTheFaceDoesNotDrawIsSizedInTheRegularType() {
+        // The long end sets the route's size, under the size a short one leaves it at.
+        val route = pass(PassType.BoardingPass, fields = primaries("LI", "Ålesund"))
+        show(pass(PassType.BoardingPass, fields = primaries("LI", "Åbo")), displayFace = null)
+        val largest = lineHeightOf("Åbo")
+        show(route, displayFace = null)
+        val regularHeight = lineHeightOf("Ålesund")
+        assertThat(regularHeight).isLessThan(largest)
+
+        // Sized as the spaced face would draw it, the long end would fit only at a smaller size.
+        show(route, displayFace = SPACED)
+
+        assertThat(textsInTheDisplayFace()).containsExactly("LI")
+        assertThat(lineHeightOf("Ålesund")).isEqualTo(regularHeight)
+        assertThat(lineHeightOf("LI")).isEqualTo(regularHeight)
+    }
+
+    @Test
+    fun aDisplayFaceHandedToAFaceAlreadyShownIsTakenAndGivenUp() {
+        var face by mutableStateOf<DisplayFace?>(null)
+        val route = pass(PassType.BoardingPass, logoText = "Harbour Line", fields = primaries("LIS", "Åbo"))
+        composeRule.setContent {
+            PassFaceHost(face) {
+                Box(Modifier.width(FACE_WIDTH)) { PassFront(route, SignatureStatus.Unsigned, telemetry) }
+            }
+        }
+        composeRule.waitForIdle()
+        assertThat(textsInTheDisplayFace()).isEmpty()
+        val regularHeight = lineHeightOf("LIS")
+
+        face = DISPLAY_FACE
+        composeRule.waitForIdle()
+        assertThat(textsInTheDisplayFace()).containsExactly("Harbour Line", "LIS")
+
+        // The same strings in another face: the route is sized again, both ends still as one.
+        face = SPACED
+        composeRule.waitForIdle()
+        assertThat(textsInTheDisplayFace()).containsExactly("Harbour Line", "LIS")
+        assertThat(lineHeightOf("LIS")).isLessThan(regularHeight)
+        assertThat(lineHeightOf("Åbo")).isEqualTo(lineHeightOf("LIS"))
+
+        face = null
+        composeRule.waitForIdle()
+        assertThat(textsInTheDisplayFace()).isEmpty()
+        assertThat(lineHeightOf("LIS")).isEqualTo(regularHeight)
+        assertThat(lineHeightOf("Åbo")).isEqualTo(regularHeight)
     }
 
     // -- Where it never goes ----------------------------------------------------------------------
@@ -303,22 +354,9 @@ class PassFaceDisplayFaceTest : PassFaceTestBase() {
         const val EXPIRY = 1_797_768_000_000L
         val STRIP = PassFaceFixtures.solidPng(375, 144, Color.Magenta)
 
-        // A host style that states far more than the face takes.
-        val LOUD =
-            DisplayFace(
-                style =
-                    TextStyle(
-                        color = Color.Green,
-                        fontSize = 96.sp,
-                        fontWeight = FontWeight.Black,
-                        fontStyle = FontStyle.Italic,
-                        fontFamily = DISPLAY_FAMILY,
-                        letterSpacing = 0.05.em,
-                        background = Color.Yellow,
-                        textDecoration = TextDecoration.Underline,
-                        lineHeight = 120.sp,
-                    ),
-                draws = DISPLAY_FACE.draws,
-            )
+        val LOUD = DisplayFace(PassFaceFixtures.LOUD_DISPLAY_STYLE, DISPLAY_FACE.draws)
+
+        // The fixture's face spaced so far apart that a short covered value is as wide as a long one.
+        val SPACED = DisplayFace(TextStyle(fontFamily = DISPLAY_FAMILY, letterSpacing = 0.5.em), DISPLAY_FACE.draws)
     }
 }

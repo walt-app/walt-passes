@@ -62,7 +62,7 @@ The host MUST wrap pass-rendering composables in `PassesTheme(...)`. Reading
 fails fast.
 
 `displayFace` is optional. Without one the pass face draws every string in the host's
-type scale, as it did before the parameter. With one (ADR 0003, display face):
+type scale. With one (ADR 0003, display face):
 
 - **Which strings.** The pass face draws `logoText` and primary field values in it: a
   boarding pass's origin and destination, every other style's display value, over a

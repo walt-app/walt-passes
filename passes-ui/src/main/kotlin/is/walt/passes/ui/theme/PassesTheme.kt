@@ -11,7 +11,7 @@ import `is`.walt.passes.ui.internal.LocalDisplayFace
 
 /**
  * The host's entry point: every passes-ui composable is called inside it, within the host's own `MaterialTheme`
- * (ADR 0003 D1, D3). [displayFace] is for a pass face's `logoText` and primary values, which need none.
+ * (ADR 0003 D1, D3). [displayFace] is optional and reaches only a pass face's `logoText` and primary values.
  */
 @Composable
 public fun PassesTheme(
@@ -36,7 +36,7 @@ public val LocalPassesSemantics: ProvidableCompositionLocal<PassesSemantics> =
         )
     }
 
-/** `passes-ui-core`'s `ArgbColor` under the import path it had before it moved there. */
+/** `passes-ui-core`'s `ArgbColor` under this package's import path, kept for existing imports. */
 public typealias ArgbColor = CoreArgbColor
 
 /** A packed-ARGB [ArgbColor] as a Compose [Color]; forwards to `passes-ui-core`. */

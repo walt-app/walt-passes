@@ -3,12 +3,11 @@ package `is`.walt.passes.ui.internal
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.google.common.truth.Truth.assertThat
+import `is`.walt.passes.ui.PassFaceFixtures
 import `is`.walt.passes.ui.core.isolated
 import `is`.walt.passes.ui.theme.DisplayFace
 import org.junit.Test
@@ -69,7 +68,7 @@ class DisplayFaceStyleTest {
     fun everyOtherControlIsTheHostsToJudge() {
         // A carriage return and a bidi control inside the string reach the predicate, which here refuses them.
         assertThat(latin.styleFor("Gate\r\n12", base)).isEqualTo(base)
-        assertThat(latin.styleFor("Gate ‮12", base)).isEqualTo(base)
+        assertThat(latin.styleFor("Gate \u202E12", base)).isEqualTo(base)
         assertThat(asked).containsAtLeast('\r'.code, 0x202E)
     }
 
@@ -82,29 +81,14 @@ class DisplayFaceStyleTest {
 
     @Test
     fun aCodePointPastTheBasicPlaneIsAskedAboutWhole() {
-        latin.styleFor("A😀", base)
+        latin.styleFor("A\uD83D\uDE00", base)
 
         assertThat(asked).containsExactly('A'.code, 0x1F600).inOrder()
     }
 
     @Test
     fun nothingElseTheHostsStyleStatesCrosses() {
-        val loud =
-            DisplayFace(
-                style =
-                    TextStyle(
-                        color = Color.Green,
-                        fontSize = 96.sp,
-                        fontWeight = FontWeight.Black,
-                        fontStyle = FontStyle.Italic,
-                        fontFamily = FontFamily.Serif,
-                        letterSpacing = 0.05.em,
-                        background = Color.Yellow,
-                        textDecoration = TextDecoration.Underline,
-                        lineHeight = 120.sp,
-                    ),
-                draws = { true },
-            )
+        val loud = DisplayFace(PassFaceFixtures.LOUD_DISPLAY_STYLE, draws = { true })
 
         val expected = base.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Black, letterSpacing = 0.05.em)
         assertThat(loud.styleFor("Gate 12", base)).isEqualTo(expected)

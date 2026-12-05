@@ -19,24 +19,27 @@ class DisplayFaceReachTest {
     fun onlyPassesThemeProvidesItAndOneFunctionReadsIt() {
         assertWithMessage("no sources scanned; wrong module dir").that(sources).isNotEmpty()
 
-        assertThat(filesWith(Regex("LocalDisplayFace provides"))).containsExactly("PassesTheme.kt")
-        assertThat(filesWith(Regex("LocalDisplayFace\\.current"))).containsExactly("DisplayFaceStyle.kt")
-        assertThat(filesWith(Regex("\\bdraws\\("))).containsExactly("DisplayFaceStyle.kt")
+        // Its declaration and the one read; the import and the one provider. A second reader adds a mention.
+        val mentions = countsOf(Regex("""\bLocalDisplayFace\b"""))
+        assertThat(mentions).containsExactly("DisplayFaceStyle.kt", 2, "PassesTheme.kt", 2)
+        assertThat(countsOf(Regex("""\bLocalDisplayFace\.current\b"""))).containsExactly("DisplayFaceStyle.kt", 1)
+        assertThat(countsOf(Regex("""\bLocalDisplayFace provides\b"""))).containsExactly("PassesTheme.kt", 1)
+        // The predicate called, by any spelling, or handed on.
+        val predicate = Regex("""\bdraws\s*(\(|\.invoke|::)|::draws\b""")
+        assertThat(countsOf(predicate)).containsExactly("DisplayFaceStyle.kt", 1)
     }
 
     @Test
     fun onlyTheHeadersLogoTextAndThePrimaryFieldsAskForIt() {
-        val calls = sources.associate { it.name to CALL.findAll(it.readText()).count() }.filterValues { it > 0 }
-
         // The header's logoText; a primary field's cell, and each end of a boarding pass's route.
-        assertThat(calls).containsExactly("PassFaceHeader.kt", 1, "PassFaceBodies.kt", 3)
+        assertThat(callsOf("displayFaceOr")).containsExactly("PassFaceHeader.kt", 1, "PassFaceBodies.kt", 3)
+        // A stacked primary, a lone origin and a style's display value; then a primary over a strip.
+        assertThat(callsOf("PrimaryFieldCell")).containsExactly("PassFaceBodies.kt", 3, "PassFaceStrip.kt", 1)
     }
 
-    private fun filesWith(text: Regex): List<String> =
-        sources.filter { text.containsMatchIn(it.readText()) }.map { it.name }
+    /** How often each file calls [function], its declaration apart. */
+    private fun callsOf(function: String): Map<String, Int> = countsOf(Regex("""(?<!fun )\b$function\("""))
 
-    private companion object {
-        // A call, not the declaration.
-        val CALL = Regex("""(?<!fun )\bdisplayFaceOr\(""")
-    }
+    private fun countsOf(text: Regex): Map<String, Int> =
+        sources.associate { it.name to text.findAll(it.readText()).count() }.filterValues { it > 0 }
 }
