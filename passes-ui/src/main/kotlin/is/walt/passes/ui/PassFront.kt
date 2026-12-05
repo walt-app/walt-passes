@@ -6,83 +6,55 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.runtime.CompositionLocalProvider
-import `is`.walt.passes.core.ColorValue
 import `is`.walt.passes.core.Pass
 import `is`.walt.passes.core.PassField
-import `is`.walt.passes.core.PassFields
 import `is`.walt.passes.core.PassLocale
 import `is`.walt.passes.core.PassType
 import `is`.walt.passes.core.SignatureStatus
-import `is`.walt.passes.core.TextAlignment
 import `is`.walt.passes.core.lookupOrSelf
 import `is`.walt.passes.core.resolveLocalizedStrings
+import `is`.walt.passes.ui.internal.CARD_PADDING
+import `is`.walt.passes.ui.internal.CARD_RADIUS
+import `is`.walt.passes.ui.internal.FACE_ROW_GAP
+import `is`.walt.passes.ui.internal.FIELD_GAP
 import `is`.walt.passes.ui.internal.FieldValueContext
 import `is`.walt.passes.ui.internal.LocalFieldValueContext
 import `is`.walt.passes.ui.internal.LocalLocalizedStrings
+import `is`.walt.passes.ui.internal.PassCodePanel
+import `is`.walt.passes.ui.internal.PassFaceColors
+import `is`.walt.passes.ui.internal.PassFaceContext
+import `is`.walt.passes.ui.internal.PassFaceHeader
+import `is`.walt.passes.ui.internal.PassFaceTags
+import `is`.walt.passes.ui.internal.PassFieldCell
+import `is`.walt.passes.ui.internal.PassFieldRows
+import `is`.walt.passes.ui.internal.alignOr
+import `is`.walt.passes.ui.internal.clipToOwnSlot
+import `is`.walt.passes.ui.internal.passFaceColors
 import `is`.walt.passes.ui.internal.toBand
 import `is`.walt.passes.ui.theme.LocalPassesSemantics
 import `is`.walt.passes.ui.theme.toComposeColor
 import java.util.TimeZone
 
 /**
- * Renders the front of a pass. Layout switches on [Pass.type]:
- *
- * - [PassType.BoardingPass]: prominent primary "from / to" row (typically two large
- *   primary fields), header above, secondary + auxiliary below, barcode at the foot.
- * - [PassType.EventTicket]: header, primary, secondary; barcode at the foot.
- * - [PassType.Coupon], [PassType.StoreCard], [PassType.Generic]: header / primary /
- *   secondary / auxiliary in a vertical stack.
- *
- * The pass's own [Pass.colors] override the host's MaterialTheme on the pass surface
- * only; the trust badge and expired overlay above this composable still read from
- * `LocalPassesSemantics`. See ADR 0003 D4.
- *
- * The signature trust badge and (when applicable) the expired overlay default to on.
- * A host that states either signal in its own chrome may turn the kernel's off
- * ([showSignatureBadge], [showExpiredOverlay]); ADR 0003 D5 sets the bounds.
- *
- * Field values print as [formatFieldValue] gives them for [locale], the device's zone and
- * [nowEpochMillis], so a host's own field rows can print the same text.
- *
- * @param locale Drives `pass.strings` substitution via [Pass.resolveLocalizedStrings]
- *   and value formatting.
- *   The default `PassLocale("en")` is a *fallback for tests and previews*; production
- *   callers (walt-android) MUST thread the device locale through, or the user sees
- *   English labels regardless of system language.
- * @param userLabel Optional user-supplied display-label override (ADR 0007 D1). When
- *   non-null, the front-of-card eyebrow renders the override as the primary identity
- *   line with the signed `organizationName` as a sub-line beneath — the trust-caption
- *   rule (ADR 0007 D5). When the override equals the signed `organizationName` after
- *   pass.strings substitution (case-insensitive ASCII compare), the eyebrow renders
- *   the signed name alone. Callers wire this from `StoredPass.userLabel`.
- * @param showSignatureBadge When `false`, the in-card `SignatureTrustBadge` pill is
- *   not rendered. Defaults to `true`. `onPassRendered` telemetry fires regardless:
- *   the band must still be derivable and recorded. A host that opts out states the
- *   band in words on the same screen, and on a stored pass's detail surface never opts
- *   out by status (ADR 0003 D5).
- * @param showExpiredOverlay When `false`, the black expired/voided scrim and pill
- *   are not rendered even if [ExpiredOverlayState.from] would otherwise produce a
- *   non-`None` state. Defaults to `true`. Hosts that opt out MUST present the
- *   expired/voided status in their own chrome (e.g. walt-android's "PAST PASS"
- *   eyebrow + "Expired {date}" pill on the archival detail surface). The expiry
- *   data is unchanged on the underlying [Pass]; this is a layout opt-out, not a
- *   data lie.
+ * The front of [pass] in its issuer's colours, with the kernel's own name line, signature badge, code panel and
+ * expired overlay. ADR 0003 (D4, D5, face amendment) and `COMPOSABLE_SIGNATURES.md` say what each parameter may do.
  */
 @Suppress("LongParameterList")
 @Composable
@@ -96,256 +68,113 @@ public fun PassFront(
     nowEpochMillis: Long = System.currentTimeMillis(),
     showSignatureBadge: Boolean = true,
     showExpiredOverlay: Boolean = true,
+    imageCache: PassImageCache? = null,
 ) {
     val band = signatureStatus.toBand()
-    val expired = remember(pass, nowEpochMillis) {
+    val expired = remember(pass.voided, pass.expirationDate, nowEpochMillis) {
         ExpiredOverlayState.from(pass, nowEpochMillis)
     }
-    // wpass-38y: PKPASS allows the front-side organizationName, field labels, and
-    // field values to be pass.strings keys; substitute them through the resolved
-    // strings table so localized labels render instead of raw `#KEY#` placeholders.
-    //
-    // The remember key is narrowed to the locales map (the only input
-    // resolveLocalizedStrings consults) instead of the full Pass — Pass.equals walks
-    // every image's contentEquals, which is megabytes of work on each recomposition
-    // for a real PKPASS.
+    // Keyed on what each reads, never the pass: Pass.equals compares every image's bytes.
     val strings = remember(pass.locales, locale) { pass.resolveLocalizedStrings(locale) }
-    androidx.compose.runtime.LaunchedEffect(pass, band) {
+    LaunchedEffect(pass.type, pass.serialNumber, pass.organizationName, band) {
         telemetry.onPassRendered(pass.type, band)
     }
 
-    val passBackground = pass.colors.background.toComposeOrDefault(MaterialTheme.colorScheme.surface)
-    val passForeground = pass.colors.foreground.toComposeOrDefault(MaterialTheme.colorScheme.onSurface)
-    val passLabel = pass.colors.label.toComposeOrDefault(passForeground.copy(alpha = 0.7f))
-
+    val colors = passFaceColors(pass.colors, MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.onSurface)
+    val face = remember(colors, locale, imageCache, telemetry) {
+        PassFaceContext(colors, locale, imageCache, telemetry)
+    }
     val fieldValues = FieldValueContext(locale, TimeZone.getDefault().id, nowEpochMillis)
 
     CompositionLocalProvider(LocalLocalizedStrings provides strings, LocalFieldValueContext provides fieldValues) {
-        Box(modifier = modifier) {
-            PassFrontSurface(
-                pass = pass,
-                band = band,
-                userLabel = userLabel,
-                locale = locale,
-                passBackground = passBackground,
-                passForeground = passForeground,
-                passLabel = passLabel,
-                showSignatureBadge = showSignatureBadge,
-            )
-            if (showExpiredOverlay && expired !is ExpiredOverlayState.None) {
-                ExpiredOverlay(state = expired, modifier = Modifier.matchParentSize())
+        // The surface clips to its shape, so nothing the face draws, the overlay included, leaves it.
+        Surface(
+            modifier = modifier.fillMaxWidth(),
+            color = colors.ground,
+            contentColor = colors.ink,
+            shape = RoundedCornerShape(CARD_RADIUS),
+        ) {
+            Box {
+                PassFace(pass, band, userLabel, showSignatureBadge, face)
+                if (showExpiredOverlay && expired !is ExpiredOverlayState.None) {
+                    ExpiredOverlay(state = expired, modifier = Modifier.matchParentSize())
+                }
             }
         }
     }
 }
 
-@Suppress("LongParameterList")
+/** Header, the signed name on a line of its own, the badge under it, the style's fields, then the code or a foot. */
 @Composable
-private fun PassFrontSurface(
+private fun PassFace(
     pass: Pass,
     band: SignatureBand,
     userLabel: String?,
-    locale: PassLocale,
-    passBackground: Color,
-    passForeground: Color,
-    passLabel: Color,
     showSignatureBadge: Boolean,
+    face: PassFaceContext,
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = passBackground,
-        contentColor = passForeground,
-        shape = RoundedCornerShape(16.dp),
-        tonalElevation = 0.dp,
-    ) {
+    Column {
         Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.padding(start = CARD_PADDING, end = CARD_PADDING, top = FACE_TOP_PADDING),
+            verticalArrangement = Arrangement.spacedBy(FACE_ROW_GAP),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                // ADR 0007 D6: the front-of-card eyebrow routes through PassIdentityBlock
-                // so the trust-caption rule is enforced by the same composable
-                // walt-android's tile / lane / detail surfaces call.
-                PassIdentityBlock(
-                    pass = pass,
-                    userLabel = userLabel,
-                    locale = locale,
-                    primaryColor = passLabel,
-                    modifier = Modifier.weight(1f),
-                )
-                if (showSignatureBadge) {
-                    SignatureTrustBadge(band = band)
-                }
-            }
-
-            when (pass.type) {
-                PassType.BoardingPass -> BoardingPassBody(pass.frontFields, passForeground, passLabel)
-                PassType.EventTicket -> EventTicketBody(pass.frontFields, passForeground, passLabel)
-                PassType.Coupon, PassType.StoreCard, PassType.Generic ->
-                    GenericBody(pass.frontFields, passForeground, passLabel)
-            }
-
-            pass.barcode?.let { barcode ->
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    BarcodeView(barcode = barcode)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun BoardingPassBody(fields: PassFields, foreground: Color, labelColor: Color) {
-    HeaderRow(fields.header, foreground, labelColor)
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        // Two primary slots ("from" / "to") read at the largest size; if a single
-        // primary is supplied it just takes the leading position.
-        fields.primary.take(2).forEachIndexed { index, field ->
-            PrimaryField(
-                field,
-                foreground,
-                labelColor,
-                modifier = Modifier.weight(1f),
-                align = if (index == 1) TextAlign.End else TextAlign.Start,
+            PassFaceHeader(pass, logoTextToDraw(pass, userLabel), face)
+            PassIdentityBlock(
+                pass = pass,
+                userLabel = userLabel,
+                modifier = Modifier.fillMaxWidth().testTag(PassFaceTags.NAME).clipToOwnSlot(),
+                locale = face.locale,
+                primaryColor = face.colors.label,
             )
-            if (index == 0 && fields.primary.size > 1) {
-                Box(modifier = Modifier.width(8.dp))
+            if (showSignatureBadge) {
+                SignatureTrustBadge(band)
             }
+            PrimaryFields(pass.type, pass.frontFields.primary, face.colors)
+            PassFieldRows(pass.frontFields.secondary, face.colors)
+            PassFieldRows(pass.frontFields.auxiliary, face.colors)
         }
-    }
-    SecondaryRow(fields.secondary, foreground, labelColor)
-    if (fields.auxiliary.isNotEmpty()) {
-        SecondaryRow(fields.auxiliary, foreground, labelColor)
-    }
-}
-
-@Composable
-private fun EventTicketBody(fields: PassFields, foreground: Color, labelColor: Color) {
-    HeaderRow(fields.header, foreground, labelColor)
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        fields.primary.forEach { PrimaryField(it, foreground, labelColor) }
-    }
-    SecondaryRow(fields.secondary, foreground, labelColor)
-}
-
-@Composable
-private fun GenericBody(fields: PassFields, foreground: Color, labelColor: Color) {
-    HeaderRow(fields.header, foreground, labelColor)
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        fields.primary.forEach { PrimaryField(it, foreground, labelColor) }
-    }
-    SecondaryRow(fields.secondary, foreground, labelColor)
-    if (fields.auxiliary.isNotEmpty()) {
-        SecondaryRow(fields.auxiliary, foreground, labelColor)
-    }
-}
-
-@Composable
-private fun HeaderRow(fields: List<PassField>, foreground: Color, labelColor: Color) {
-    if (fields.isEmpty()) return
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        fields.forEach { field ->
-            FieldCell(
-                field = field,
-                foreground = foreground,
-                labelColor = labelColor,
-                valueStyle = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.weight(1f),
+        val barcode = pass.barcode
+        if (barcode != null) {
+            PassCodePanel(
+                barcode = barcode,
+                modifier = Modifier
+                    .padding(horizontal = CARD_PADDING)
+                    .padding(top = CODE_TOP_GAP, bottom = CARD_PADDING),
             )
+        } else {
+            Spacer(Modifier.fillMaxWidth().height(CARD_PADDING).testTag(PassFaceTags.FOOT))
         }
     }
 }
 
+/**
+ * The pass's `logoText` after `pass.strings`, or null when the face draws none: it is blank, or it only repeats the
+ * signed name the name line shows as its first line (ADR 0007 D5's comparison).
+ */
 @Composable
-private fun PrimaryField(
-    field: PassField,
-    foreground: Color,
-    labelColor: Color,
-    modifier: Modifier = Modifier,
-    align: TextAlign = TextAlign.Start,
-) {
-    FieldCell(
-        field = field,
-        foreground = foreground,
-        labelColor = labelColor,
-        valueStyle = MaterialTheme.typography.headlineSmall,
-        modifier = modifier,
-        textAlign = align,
-    )
-}
-
-@Composable
-private fun SecondaryRow(fields: List<PassField>, foreground: Color, labelColor: Color) {
-    if (fields.isEmpty()) return
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        fields.forEach { field ->
-            FieldCell(
-                field = field,
-                foreground = foreground,
-                labelColor = labelColor,
-                valueStyle = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun FieldCell(
-    field: PassField,
-    foreground: Color,
-    labelColor: Color,
-    valueStyle: androidx.compose.ui.text.TextStyle,
-    modifier: Modifier = Modifier,
-    textAlign: TextAlign? = null,
-) {
-    val align = textAlign ?: when (field.textAlignment) {
-        TextAlignment.Left, TextAlignment.Natural -> TextAlign.Start
-        TextAlignment.Center -> TextAlign.Center
-        TextAlignment.Right -> TextAlign.End
-    }
-    // The label goes through pass.strings; the value prints as formatFieldValue gives a host.
+private fun logoTextToDraw(pass: Pass, userLabel: String?): String? {
     val strings = LocalLocalizedStrings.current
-    val fieldValues = LocalFieldValueContext.current
-    val displayLabel = strings.lookupOrSelf(field.label)
-    // Only a relative date reads the clock, so only it reformats when the host's now moves.
-    val now = if (field.valueStyle.isRelative) fieldValues.nowEpochMillis else 0L
-    val displayValue = remember(field, strings, fieldValues.locale, fieldValues.timeZoneId, now) {
-        formatFieldValue(field, strings, fieldValues.locale, fieldValues.timeZoneId, now)
+    return remember(pass.logoText, pass.organizationName, userLabel, strings) {
+        val logoText = strings.lookupOrSelf(pass.logoText)?.takeIf { it.isNotBlank() }
+        val signedNameLeads = resolvePassDisplayIdentity(pass.organizationName, userLabel, strings).eyebrow == null
+        logoText?.takeUnless { signedNameLeads && isSameName(it, strings.lookupOrSelf(pass.organizationName)) }
     }
-    Column(modifier = modifier) {
-        displayLabel?.takeIf { it.isNotBlank() }?.let { label ->
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = labelColor,
-                textAlign = align,
-                modifier = Modifier.fillMaxWidth(),
-            )
+}
+
+/** A boarding pass sets its first two primary fields at the row's ends; every other style stacks its own. */
+@Composable
+private fun PrimaryFields(type: PassType, fields: List<PassField>, colors: PassFaceColors) {
+    val style = MaterialTheme.typography.headlineSmall
+    if (type != PassType.BoardingPass) {
+        fields.forEach { PassFieldCell(it, colors, style, it.alignOr(TextAlign.Start), Modifier.fillMaxWidth()) }
+        return
+    }
+    if (fields.isEmpty()) return
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(FIELD_GAP)) {
+        fields.take(2).forEachIndexed { index, field ->
+            val align = if (index == 0) TextAlign.Start else TextAlign.End
+            PassFieldCell(field, colors, style, align, Modifier.weight(1f))
         }
-        Text(
-            text = displayValue,
-            style = valueStyle,
-            color = foreground,
-            textAlign = align,
-            modifier = Modifier.fillMaxWidth(),
-        )
     }
 }
 
@@ -371,20 +200,12 @@ private fun SignatureTrustBadge(band: SignatureBand) {
         style = MaterialTheme.typography.labelSmall,
         color = foreground.toComposeColor(),
         modifier = Modifier
+            .testTag(PassFaceTags.BADGE)
             .clip(RoundedCornerShape(100.dp))
             .background(background.toComposeColor())
             .padding(PaddingValues(horizontal = 12.dp, vertical = 4.dp)),
     )
 }
 
-private fun ColorValue?.toComposeOrDefault(default: Color): Color {
-    val v = this ?: return default
-    // Mask via Long to avoid sign-extension surprises if the stored Int ever has a
-    // bit set above the documented 24-bit range. The pass-core parser contract is
-    // 24-bit RGB, but the type itself is `Int`, so this is belt-and-suspenders.
-    val packed = v.rgb.toLong() and 0xFFFFFFL
-    val r = ((packed shr 16) and 0xFF).toInt()
-    val g = ((packed shr 8) and 0xFF).toInt()
-    val b = (packed and 0xFF).toInt()
-    return Color(red = r, green = g, blue = b)
-}
+private val FACE_TOP_PADDING = 16.dp
+private val CODE_TOP_GAP = 16.dp

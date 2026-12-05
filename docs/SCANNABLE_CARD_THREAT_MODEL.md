@@ -257,7 +257,7 @@ tests are expected to pin that:
   and supplied text of any length or glyph height neither moves nor covers the label;
 - every pkpass item shows the pass mark with host surface between it and any pass
   tile and speaks its `PassType`, and supplied text of any length or glyph height
-  neither moves nor covers the mark;
+  neither moves nor covers the mark, nor another item's name;
 - no item of another class draws the mark, and the mark's position holds only
   host-drawn content on every class;
 - a document item's tile shows only the thumbnail the kernel's importer stored for it,
@@ -444,15 +444,15 @@ kernel's.
 **What the placement gives up.** With the badge off and Details collapsed, a user who
 never opens Details meets no signature status on the detail surface, and the list
 carries none either (condition 1). The control that opens Details may sit a scroll below
-the face. The face is issuer content and, once `PassFront` draws pass images (ADR 0003,
-face amendment), carries the issuer's full artwork. An unsigned pass can then depict a
-seal, a pill reading "Verified" or verified wording at detail scale while its status
-sits folded away: nothing in view tells it from a signed original. Supplied text can
-print the row's exact words in host type as well: inside Details, in rows whose label
-the pass supplies and in rows the host labels but the pass fills, such as the
-organisation's name; and in view, in ADR 0007's Name row, whose user label a wallet
-file's sender can set, framed there as the user's own name, in any other host row the
-pass fills, and on a face the host draws itself. A pass added through a confirm that
+the face. The face is issuer content and, as `PassFront` draws pass images (ADR 0003,
+face amendment; the logo or icon so far), carries the issuer's artwork. An unsigned pass
+can then depict a seal, a pill reading "Verified" or verified wording at detail scale
+while its status sits folded away: nothing in view tells it from a signed original.
+Supplied text can print the row's exact words in host type as well: inside Details, in
+rows whose label the pass supplies and in rows the host labels but the pass fills, such
+as the organisation's name; and in view, in ADR 0007's Name row, whose user label a
+wallet file's sender can set, framed there as the user's own name, in any other host row
+the pass fills, and on a face the host draws itself. A pass added through a confirm that
 shows no face, singly or in bulk (a bundle, or a wallet file whose content is a
 sender's), or with no confirm at all, need never show its status in view. A replacement
 is quieter still: an import can replace a stored pass and its status (`SECURITY.md`,
@@ -472,11 +472,12 @@ already gone, and not at all for a replacement at the same status, such as one
   pass file's face the same at every status (ADR 0003, face amendment), so with Details
   closed a signed pass and an unsigned copy of it show and speak the same surface, and
   no host verified mark exists there for artwork to copy.
-- The row is the host's. It sits in host chrome, and `PassFront` clips every issuer
-  pixel to its own shape, so issuer text and artwork cannot suppress, restyle, cover or
-  move the row. Supplied text can print its words lower in Details; held to (e) and (f),
-  none of it sits above the row within Details, and rows whose label the pass supplies
-  sit apart under a host heading.
+- The row is the host's. It sits in host chrome, and `PassFront` clips everything the
+  face draws to its own shape, so the face's text and artwork cannot suppress, restyle,
+  cover or move the row. Supplied text that the host draws in rows of its own is the
+  host's to keep inside them (e). Supplied text can print its words lower in Details;
+  held to (e) and (f), none of it sits above the row within Details, and rows whose
+  label the pass supplies sit apart under a host heading.
 - It is in one labelled place: the same row in the same section on every pkpass detail
   surface, reached by scrolling the surface and one tap. A user who has looked once
   knows where to look. The bounds keep the row's words and place true once Details is
@@ -521,7 +522,9 @@ row shows in view or folded:
     the notice in (g) is not part of the detail surface;
 (e) every row outside the face whose label the pass supplies (its fields and back
     fields) sits apart under a host heading, in Details or in view, and never above the
-    row.
+    row. Each host row that shows supplied text, a user label's name row included, clips
+    that text to the row: marks stacked on a letter are drawn past its line, and a row
+    drawn after the face or after the status row would otherwise paint over it.
 
 It folds the row into Details only where the surface draws `PassFront` with the badge
 off and the kernel's words have shipped, and then it also holds (f) and (g):
@@ -568,6 +571,8 @@ host is expected to pin the bounds with its own tests:
   label, carry each of the four strings leaves the host's row where (e) and (f) put it,
   with the pass's own rows under the host heading wherever they show and never above the
   row, at every status;
+- a field label, a field value and a user label that are each one letter under 99
+  stacked marks add no ink to the row or to the face, wherever the host draws them;
 - each path that saves a pass, a restore included, shows a replacement at another status
   without interaction, in a notice kept until dismissed, one listing per bundle or
   restore, naming the pass by the original's shown name and user label, bidi-isolated,

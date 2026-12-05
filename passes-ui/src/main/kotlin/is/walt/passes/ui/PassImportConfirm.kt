@@ -48,11 +48,10 @@ import `is`.walt.passes.ui.theme.toComposeColor
  *
  * This is a leaf composable: walt-android wraps it in its own scaffold / nav back-
  * stack. The dimensions of the pass preview (PassFront fills available width) make a
- * bottom sheet awkward; a screen-level layout is preferred. Hosts whose target
- * viewport may be shorter than the pass preview + caption + action row (small phones
- * in landscape, foldable inner screens) MUST wrap this composable in a vertically
- * scrollable container; this composable does not impose its own scroll because the
- * host's scaffold typically owns the scroll axis.
+ * bottom sheet awkward; a screen-level layout is preferred. Every host wraps this
+ * composable in a vertically scrollable container: the preview with its code is taller
+ * than a small phone's screen. It imposes no scroll of its own because the host's
+ * scaffold typically owns the scroll axis.
  *
  * Android system back is wired to the same dismissal pair as the Cancel button —
  * [onImportDismissed] telemetry fires, then [onDismiss] is invoked. Hosts cannot

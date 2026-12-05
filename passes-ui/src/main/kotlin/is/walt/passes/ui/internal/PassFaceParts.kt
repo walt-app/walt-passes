@@ -1,0 +1,171 @@
+package `is`.walt.passes.ui.internal
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import `is`.walt.passes.core.PassField
+import `is`.walt.passes.core.PassLocale
+import `is`.walt.passes.core.TextAlignment
+import `is`.walt.passes.core.lookupOrSelf
+import `is`.walt.passes.ui.PassImageCache
+import `is`.walt.passes.ui.UiTelemetryGuard
+import `is`.walt.passes.ui.core.isolated
+import `is`.walt.passes.ui.formatFieldValue
+
+/** What every part of one pass face draws with. */
+internal data class PassFaceContext(
+    val colors: PassFaceColors,
+    val locale: PassLocale,
+    val imageCache: PassImageCache?,
+    val telemetry: UiTelemetryGuard,
+)
+
+/** Semantics tags on the parts of the face a test has no text to find by. */
+internal object PassFaceTags {
+    const val LOGO = "pass-face-logo"
+    const val LETTER_TILE = "pass-face-letter-tile"
+    const val NAME = "pass-face-name"
+    const val BADGE = "pass-face-badge"
+    const val CODE_PANEL = "pass-face-code-panel"
+    const val FOOT = "pass-face-foot"
+}
+
+/**
+ * Issuer text on the face: inside bidi isolates, so it cannot reorder what is drawn beside it, and cut near its own
+ * bounds, so marks stacked on a letter cannot be drawn over the slot above or below.
+ */
+@Suppress("LongParameterList")
+@Composable
+internal fun IssuerText(
+    text: String,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier,
+    textAlign: TextAlign? = null,
+    maxLines: Int = Int.MAX_VALUE,
+) {
+    Text(
+        text = isolated(text),
+        style = style,
+        color = color,
+        modifier = modifier.clipToOwnSlot(),
+        textAlign = textAlign,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/**
+ * Cuts what is drawn a little past its own bounds: room for a tall letter, and less than the gap to the next slot
+ * on that side, so that marks stacked on a letter never reach it.
+ */
+internal fun Modifier.clipToOwnSlot(above: Dp = SLOT_RISE, below: Dp = SLOT_RISE, beside: Dp = SLOT_SIDE): Modifier =
+    drawWithContent {
+        // Rounded as layout rounds a gap, so a cut that is a whole gap ends where the next box begins.
+        val side = beside.roundToPx().toFloat()
+        clipRect(
+            left = -side,
+            top = -above.roundToPx().toFloat(),
+            right = size.width + side,
+            bottom = size.height + below.roundToPx().toFloat(),
+        ) {
+            this@drawWithContent.drawContent()
+        }
+    }
+
+/** A field's label over its value, as `formatFieldValue` prints it, read by TalkBack as one item. */
+@Suppress("LongParameterList")
+@Composable
+internal fun PassFieldCell(
+    field: PassField,
+    colors: PassFaceColors,
+    valueStyle: TextStyle,
+    align: TextAlign,
+    modifier: Modifier = Modifier,
+    maxLines: Int = Int.MAX_VALUE,
+) {
+    val strings = LocalLocalizedStrings.current
+    val fieldValues = LocalFieldValueContext.current
+    val label = strings.lookupOrSelf(field.label)
+    // Only a relative date reads the clock, so only it reformats when the host's now moves.
+    val now = if (field.valueStyle.isRelative) fieldValues.nowEpochMillis else 0L
+    val value = remember(field, strings, fieldValues.locale, fieldValues.timeZoneId, now) {
+        formatFieldValue(field, strings, fieldValues.locale, fieldValues.timeZoneId, now)
+    }
+    Column(
+        modifier = modifier.semantics(mergeDescendants = true) {},
+        horizontalAlignment = align.toHorizontal(),
+    ) {
+        label?.takeIf { it.isNotBlank() }?.let {
+            IssuerText(it, MaterialTheme.typography.labelSmall, colors.label, textAlign = align, maxLines = maxLines)
+        }
+        IssuerText(value, valueStyle, colors.ink, textAlign = align, maxLines = maxLines)
+    }
+}
+
+/** One kind's fields in rows of equal columns, four to a row, so a pass with hundreds still draws each one. */
+@Composable
+internal fun PassFieldRows(fields: List<PassField>, colors: PassFaceColors) {
+    val rows = remember(fields) { fields.chunked(FIELDS_PER_ROW) }
+    rows.forEach { row ->
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(FIELD_GAP),
+        ) {
+            row.forEach { field ->
+                PassFieldCell(
+                    field = field,
+                    colors = colors,
+                    valueStyle = MaterialTheme.typography.bodyMedium,
+                    align = field.alignOr(TextAlign.Start),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+/** The field's stated alignment, left and right as the file says them, or [natural] when it states none. */
+internal fun PassField.alignOr(natural: TextAlign): TextAlign =
+    when (textAlignment) {
+        TextAlignment.Natural -> natural
+        TextAlignment.Left -> TextAlign.Left
+        TextAlignment.Center -> TextAlign.Center
+        TextAlignment.Right -> TextAlign.Right
+    }
+
+private fun TextAlign.toHorizontal(): Alignment.Horizontal =
+    when (this) {
+        TextAlign.Left -> AbsoluteAlignment.Left
+        TextAlign.Right -> AbsoluteAlignment.Right
+        TextAlign.Center -> Alignment.CenterHorizontally
+        TextAlign.End -> Alignment.End
+        else -> Alignment.Start
+    }
+
+internal val FIELD_GAP = 16.dp
+
+/** Between the face's rows: header, name line, badge and each row of fields. */
+internal val FACE_ROW_GAP = 12.dp
+
+// Less than the row gap above and below, and than the 10 dp or more between columns.
+private val SLOT_RISE = 8.dp
+private val SLOT_SIDE = 4.dp
+private const val FIELDS_PER_ROW = 4

@@ -23,6 +23,8 @@ import androidx.compose.ui.unit.dp
 import `is`.walt.passes.core.ScannableCard
 import `is`.walt.passes.ui.core.faceIsTinted
 import `is`.walt.passes.ui.core.isolated
+import `is`.walt.passes.ui.internal.CARD_PADDING
+import `is`.walt.passes.ui.internal.CARD_RADIUS
 
 /**
  * Scan surface for a [ScannableCard]: a card face holding a literal-white code panel, the label
@@ -154,8 +156,6 @@ internal fun inkOn(tint: Color): Color =
 private val CODE_QUIET_ZONE = 16.dp
 
 private val SCREEN_MARGIN = 24.dp
-private val CARD_RADIUS = 20.dp
-private val CARD_PADDING = 18.dp
 private val PANEL_RADIUS = 16.dp
 private val PANEL_TO_TEXT_GAP = 16.dp
 private val LABEL_TO_PAYLOAD_GAP = 4.dp

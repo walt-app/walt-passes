@@ -5,8 +5,8 @@ import `is`.walt.passes.core.ImageBytes
 import `is`.walt.passes.ui.internal.ByteBoundedLru
 
 /**
- * What [BoundedImage] decoded or refused, up to [maxBytes] of pixels and image bytes; only clearing is public.
- * Hoist one per list with `remember { PassImageCache() }`; clear it after the composition that drops a deleted item.
+ * What [BoundedImage] and [PassFront] decoded or refused, up to [maxBytes] of pixels and image bytes; only clearing
+ * is public. Hoist one per list or detail screen; clear it after the composition that drops a deleted item.
  */
 public class PassImageCache(maxBytes: Int = DEFAULT_MAX_BYTES) {
     private val entries = ByteBoundedLru<Key, PassImage>(maxBytes, ::weightOf)
