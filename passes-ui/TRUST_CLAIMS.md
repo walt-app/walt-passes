@@ -296,12 +296,12 @@ overlay faint. Neither reaches the wash on `PassFront`.
 - `PassFaceWashTest` pins the label on the face: for an expired pass, a voided one
   whatever its date, and an expiry equal to now; removed by `showExpiredOverlay` alone,
   whatever the badge switch, the user label, the cache or the layout direction; in the
-  first header field's slot with the next two after it, or at the header's end; the
-  size it has beside the widest logo alone when a long `logoText` and four long header
-  fields stand beside it too, at twice the font scale and in a narrow face; with no
-  image or text over it; read as one item ahead of the signed name. It also pins that a washed face neither draws nor decodes
-  a background, still draws its other images, its code, its name line and its badge,
-  and is one face at every signature status.
+  first header field's slot with the next two after it, or at the header's end; the size
+  it has beside the widest logo alone when a long `logoText` and four long header fields
+  stand beside it too, at twice the font scale and in a narrow face; with no image or
+  text over it; read as one item ahead of the signed name. It also pins that a washed
+  face neither draws nor decodes a background, still draws its other images, its code,
+  its name line and its badge, and is one face at every signature status.
 - `PassFaceWashHelpersTest` pins which strings are drawn through the ink and the
   arithmetic that turns black into the ink and white into nothing.
 - `TrustClaimSurfaceTest` covers the default label and each opt-out on `PassFront`, the
@@ -417,30 +417,30 @@ is refused. Each image is clipped to its slot, the card's shape clips everything
 face draws, and no image is drawn over the signed name's line, the badge, the expired
 label or the code panel. The footer sits on the face's ground above the white panel,
 never inside it. The strip has the primary fields' place, under the badge. An event
-ticket's background lies under the whole face: the name line, the badge and the fields are drawn over it, and the
-code panel is opaque white over it. Which image draws depends on the pass file, the
-locale, the screen's density and whether the face is washed (section 5: no background,
-the others without their colours), never on signature status. No parameter turns the
-images off, and only `showExpiredOverlay` changes them: off, an expired pass draws its
-own. A refused logo gives its slot to the icon and a refused icon to the letter tile,
-and the face then draws as it does for a pass without that image. Any other
-refused image leaves its slot empty at the size it had, so nothing else on the face
-moves. The footer is fitted whole in its strip. The thumbnail's slot takes the image's
-shape from its header, held between 2:3 and 3:2, and an image outside those shapes is
-cropped to the slot, never stretched. A strip's slot is as wide as the card and as high
-as PassKit's strip box for the style, whatever the image's header says and however much
-text stands over it. The image is cropped to it, never stretched, the field over it
-keeps the pass's colours, or takes the wash ink on a washed face, and a value too long
-for the slot runs on under it over the face's ground. So the largest sharp picture a
-pass can put on its face is that box, a row's gap under the badge, or with the badge off where the badge would stand. No image
-takes its size from its decoded pixels: each is measured at the size its slot fixed, so
-in a host that gives the face no width bound a strip or a footer, whose width is the
-face's, is not drawn. The background is cropped to the card and blurred by its decode
-alone: decoded inside 18 x 22 pixels and drawn scaled up with filtering, with no render
-effect and no other reader of its bytes. That box bounds the bitmap, not the decode's
-time: every row of the file is still read, so a background at the source ceiling costs
-what any image there costs (Residual risk, below). The images carry no content
-description.
+ticket's background lies under the whole face: the name line, the badge and the fields
+are drawn over it, and the code panel is opaque white over it. Which image draws depends
+on the pass file, the locale, the screen's density and whether the face is washed
+(section 5: no background, the others without their colours), never on signature status.
+No parameter turns the images off, and only `showExpiredOverlay` changes them: off, an
+expired pass draws its own. A refused logo gives its slot to the icon and a refused icon
+to the letter tile, and the face then draws as it does for a pass without that image.
+Any other refused image leaves its slot empty at the size it had, so nothing else on the
+face moves. The footer is fitted whole in its strip. The thumbnail's slot takes the
+image's shape from its header, held between 2:3 and 3:2, and an image outside those
+shapes is cropped to the slot, never stretched. A strip's slot is as wide as the card
+and as high as PassKit's strip box for the style, whatever the image's header says and
+however much text stands over it. The image is cropped to it, never stretched, the field
+over it keeps the pass's colours, or takes the wash ink on a washed face, and a value
+too long for the slot runs on under it over the face's ground. So the largest sharp
+picture a pass can put on its face is that box, a row's gap under the badge, or with the
+badge off where the badge would stand. No image takes its size from its decoded pixels:
+each is measured at the size its slot fixed, so in a host that gives the face no width
+bound a strip or a footer, whose width is the face's, is not drawn. The background is
+cropped to the card and blurred by its decode alone: decoded inside 18 x 22 pixels and
+drawn scaled up with filtering, with no render effect and no other reader of its bytes.
+That box bounds the bitmap, not the decode's time: every row of the file is still read,
+so a background at the source ceiling costs what any image there costs (Residual risk,
+below). The images carry no content description.
 
 The line between a boarding pass's origin and destination, with the pictogram for its
 `transitType`, is not a pass image: the kernel draws it from paths compiled into it, in
@@ -637,17 +637,17 @@ memory corruption. What a decode costs was measured only for the cases named her
   background; no background pixel on an event ticket that has a strip; a strip and a
   background painted the same at every signature status. `PassFaceInstrumentedTest`
   reads pixels on a device: the logo's own pixels inside its slot, the tile in the
-  face's colours at any name, one that opens with an emoji included, the face cut to its rounded shape, the code panel white with black ink
-  under pass colours, the footer fitted on the face's ground with the panel under it
-  still white, a thumbnail wider than its slot cropped to its rounded shape and not
-  stretched, the route line in the pass's label colour with a pictogram of its own for
-  each transit type, and no ink added by eighty marks stacked on one letter: to the
-  badge or the name line from the text around them, display type included, to the code
-  from its `altText`, or to the signed name from a user label. A control in the same
-  tests holds that the device stacks those marks further than the cut allows.
-  `OnlyBoundedImageTakesImageBytesTest` reads the sources: `BoundedImage` is the only
-  public function, constructor or property in `passes-ui` whose signature names
-  `ImageBytes`.
+  face's colours at any name, one that opens with an emoji included, the face cut to its
+  rounded shape, the code panel white with black ink under pass colours, the footer
+  fitted on the face's ground with the panel under it still white, a thumbnail wider
+  than its slot cropped to its rounded shape and not stretched, the route line in the
+  pass's label colour with a pictogram of its own for each transit type, and no ink
+  added by eighty marks stacked on one letter: to the badge or the name line from the
+  text around them, display type included, to the code from its `altText`, or to the
+  signed name from a user label. A control in the same tests holds that the device
+  stacks those marks further than the cut allows. `OnlyBoundedImageTakesImageBytesTest`
+  reads the sources: `BoundedImage` is the only public function, constructor or property
+  in `passes-ui` whose signature names `ImageBytes`.
 - `PublicApiSurfaceTest` pins `ImageRenderBounds.Default` to 1920 x 1920 and rejects
   non-positive dimensions at construction. It pins `PassImageCache` to a budget-only
   constructor and `clear()` with no companion methods, its 32 MiB default, and its
