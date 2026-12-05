@@ -42,7 +42,7 @@ import org.robolectric.annotation.Config
  * target, telemetry fires the documented events.
  */
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [34])
+@Config(sdk = [34], qualifiers = "w360dp-h640dp") // A small phone: the import confirm outgrows the default 470 dp.
 @Suppress("LargeClass")
 class TrustClaimSurfaceTest {
 

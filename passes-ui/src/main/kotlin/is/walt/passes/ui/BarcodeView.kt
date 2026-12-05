@@ -23,38 +23,16 @@ import `is`.walt.passes.core.BarcodeFormat
 import `is`.walt.passes.ui.internal.encodePassBarcodeMatrix
 
 /**
- * Renders [barcode] using ZXing. Enforces a minimum on-screen size so the barcode is
- * reliably scannable at gate distance: 240 dp x 240 dp for QR / Aztec; 320 dp x 96 dp
- * for PDF417 / Code128.
- *
- * `altText` from the [Barcode], when present, is rendered below the barcode at small
- * caption type. It is the accessibility-and-fallback text the PKPASS spec defines for
- * scanners that fail.
- *
- * The symbol carries the message in the pass's declared `messageEncoding`. A message that
- * cannot be encoded (unknown or unfit charset, or ZXing rejects it) renders as an empty
- * placeholder rather than throwing or showing an altered payload.
+ * [barcode]'s symbol at no less than 240 x 240 dp (QR, Aztec) or 320 x 96 dp (PDF417, Code 128), with its `altText`
+ * under it. A message that cannot be encoded as declared draws a blank of that size, never an altered payload.
  */
 @Composable
 public fun BarcodeView(
     barcode: Barcode,
     modifier: Modifier = Modifier,
 ) {
-    val zxingFormat = barcode.format.toZxing()
-    val (minWidthDp, minHeightDp) = when (barcode.format) {
-        BarcodeFormat.QR, BarcodeFormat.Aztec -> 240 to 240
-        BarcodeFormat.PDF417, BarcodeFormat.Code128 -> 320 to 96
-    }
-
-    val bitmap = remember(barcode.message, barcode.messageEncoding, zxingFormat, minWidthDp, minHeightDp) {
-        encodePassBarcodeMatrix(
-            message = barcode.message,
-            messageEncoding = barcode.messageEncoding,
-            format = zxingFormat,
-            widthPx = minWidthDp * 3,
-            heightPx = minHeightDp * 3,
-        )?.toBitmap()
-    }
+    val (minWidthDp, minHeightDp) = barcode.format.minSizeDp()
+    val bitmap = rememberPassBarcodeBitmap(barcode)
 
     Column(
         modifier = modifier,
@@ -70,8 +48,6 @@ public fun BarcodeView(
                 ),
             )
         } else {
-            // Encode-failure placeholder. Same dimensions as the barcode so the layout
-            // does not shift between the success and failure paths.
             Spacer(Modifier.defaultMinSize(minWidth = minWidthDp.dp, minHeight = minHeightDp.dp))
         }
 
@@ -84,6 +60,31 @@ public fun BarcodeView(
         }
     }
 }
+
+/** The smallest size, in dp, a symbol of this format is drawn at: wide enough to scan at gate distance. */
+internal fun BarcodeFormat.minSizeDp(): Pair<Int, Int> =
+    when (this) {
+        BarcodeFormat.QR, BarcodeFormat.Aztec -> 240 to 240
+        BarcodeFormat.PDF417, BarcodeFormat.Code128 -> 320 to 96
+    }
+
+/** [barcode]'s symbol, three pixels to the dp of its minimum size, or null when its message cannot be encoded. */
+@Composable
+internal fun rememberPassBarcodeBitmap(barcode: Barcode): Bitmap? {
+    val zxingFormat = barcode.format.toZxing()
+    val (minWidthDp, minHeightDp) = barcode.format.minSizeDp()
+    return remember(barcode.message, barcode.messageEncoding, zxingFormat) {
+        encodePassBarcodeMatrix(
+            message = barcode.message,
+            messageEncoding = barcode.messageEncoding,
+            format = zxingFormat,
+            widthPx = minWidthDp * BITMAP_PIXELS_PER_DP,
+            heightPx = minHeightDp * BITMAP_PIXELS_PER_DP,
+        )?.toBitmap()
+    }
+}
+
+private const val BITMAP_PIXELS_PER_DP = 3
 
 private fun BitMatrix.toBitmap(): Bitmap {
     val width = this.width

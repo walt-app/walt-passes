@@ -55,9 +55,11 @@ Equality edge case: when `userLabel.trim()` equals the displayed `organizationNa
 - `userLabel` non-null and different from it: the label as the primary line and the displayed `organizationName` as an eyebrow sub-line, both on the same surface.
 - `userLabel.trim()` equal to the displayed `organizationName` (D5 edge case): the displayed `organizationName` alone.
 
-`PassFront` routes its header eyebrow through it. `PassImportConfirm` does not: at import no `userLabel` exists, so the surface shows signed identity by construction.
+`PassFront` draws its name line through it. `PassImportConfirm` draws `PassFront` with no `userLabel`: at import none exists, so the surface shows signed identity by construction.
 
 A consumer's pkpass list item and any other pkpass chrome must call `PassIdentityBlock` rather than render `StoredPass.userLabel` directly. Surfacing `userLabel` as bare primary identity is a trust-claim violation, the same shape as a verifier-name swap.
+
+Both lines stay legible against each other's content: the block cuts each at the gap between them, so marks stacked on a letter of the label are not drawn over the signed name, nor the name's over the label. A sender can set a label (`SCANNABLE_CARD_THREAT_MODEL.md`), so the label is hostile input here. The block's outer edges are not cut: stacked marks, and a signed name too long for its one line, are drawn past the block's own box. `PassFront` cuts the block it draws; a host that draws the block or the pair elsewhere, a list item included, clips it to that item, so one item's text is not drawn over another item's name.
 
 Enforcement: `PublicApiSurfaceTest` in `passes-ui` asserts `PassIdentityBlock` exists and is public, so consumer list code compiles against a tested symbol. `TrustClaimSurfaceTest` exercises each render case and asserts the signed `organizationName` is on screen in every non-suppressed case. Consumer-side enforcement is code review; this ADR is what the reviewer cites.
 
@@ -81,9 +83,10 @@ A host's detail screen may name every entry in a row of its own, a pass's as a c
 
 A pkpass detail surface may show `userLabel` in a row of its own instead of through `PassIdentityBlock` when all of these hold:
 
-- `PassFront` carries the signed `organizationName` on a line of its own (ADR 0003, face amendment). Until that part of the face ships, the host passes `userLabel` to `PassFront` and shows no row of its own.
+- `PassFront` carries the signed `organizationName` on a line of its own (ADR 0003, face amendment). A host on an earlier kernel, whose face does not, passes `userLabel` to `PassFront` and shows no row of its own.
 - `PassFront` is on the same surface and comes first: above the row and before it in reading order, so the user meets the signed name no later than the label. The same surface is one screen on which each is reached by at most scrolling it, neither behind a tap, foldout, sheet or navigation. The host passes `PassFront` `userLabel = null`, so the label shows once.
 - The row shows a label only when `resolvePassDisplayIdentity(...).eyebrow` is non-null, and then draws its `primary`, which is bidi-isolated and holds the comparison and trim, never the raw label. With no label left after the comparison, the row shows the host's own empty state, never the signed name as the user's. D5's eyebrow is then the face's name line on the same surface.
 - Wherever the surface shows the label, it is host chrome in host typography and colours, labelled in host words as the user's own name for the pass (a "Name" row, for example), so it does not read as the issuer's.
+- The row clips the label to its own bounds. Marks stacked on a letter are drawn past its line, the row is drawn after the face, and `PassFront`'s clip holds only what the face itself draws, so an unclipped label could add ink to the face above it, its code included.
 
-What this gives up: the label and the signed name are no longer side by side, and on a short screen they may not be in view together. The order above and the row's framing as the user's name bound it. Every other place a label shows, a list item included, still goes through `PassIdentityBlock` or `resolvePassDisplayIdentity`'s pair. The host's tests: on a pkpass detail surface with a label set, the face shows the signed `organizationName` above the row, and the label shows only in host rows that name it as the user's; with no label set, or one equal to the signed name, the row shows no issuer text.
+What this gives up: the label and the signed name are no longer side by side, and on a short screen they may not be in view together. The order above and the row's framing as the user's name bound it. Every other place a label shows, a list item included, still goes through `PassIdentityBlock` or `resolvePassDisplayIdentity`'s pair. The host's tests: on a pkpass detail surface with a label set, the face shows the signed `organizationName` above the row, and the label shows only in host rows that name it as the user's; with no label set, or one equal to the signed name, the row shows no issuer text; a label of one letter under 99 stacked marks adds no ink to the face.

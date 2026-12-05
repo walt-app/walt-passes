@@ -8,22 +8,8 @@ import `is`.walt.passes.core.resolveLocalizedStrings
 import `is`.walt.passes.ui.core.isolated
 
 /**
- * Resolved visible identity for a pkpass, suitable for plugging into any consumer-
- * authored title + subtitle row (and used internally by [PassIdentityBlock]).
- *
- * Both strings are already FSI/PDI-fenced via [isolated]; callers MUST NOT re-wrap
- * them and MUST NOT inline the equality / trim / locale-substitution logic
- * themselves (ADR 0007 D6). Rendering [primary] alone when [eyebrow] is non-null is
- * a trust-claim violation: the signed `organizationName` MUST be displayed on the
- * same surface whenever an override is active (ADR 0007 D5).
- *
- * - [primary]: the fenced primary label. When an override survives the override
- *   rules it is the fenced override; otherwise it is the fenced (localized) signed
- *   `organizationName`.
- * - [eyebrow]: the fenced signed `organizationName`, present only when an override
- *   is active and distinct from the signed identity. `null` means the primary
- *   identity already IS the signed identity and the trust rule is satisfied
- *   trivially.
+ * A pkpass's visible identity, each string already bidi-isolated: [primary] alone, or a user label over the signed
+ * name as [eyebrow]. Draw both, except in a host's own name row beside `PassFront` (ADR 0007 D5, D6 amendment).
  */
 public data class PassDisplayIdentity(
     public val primary: String,
@@ -31,19 +17,8 @@ public data class PassDisplayIdentity(
 )
 
 /**
- * Computes the resolved visible identity per ADR 0007 D5 / D6. Primitive form;
- * the single source of truth for the trust-caption rule.
- *
- * Rules, in order:
- *  1. Substitute [organizationName] through [localizedStrings] (Apple's documented
- *     `.lproj/pass.strings` lookup; misses fall through to the raw value).
- *  2. Trim [userLabel]; treat empty as no-override.
- *  3. Case-insensitive ASCII compare the trimmed override against the trimmed
- *     substituted `organizationName`; equality suppresses the override.
- *  4. FSI/PDI-fence both surviving lines via [isolated].
- *
- * Pass [LocalizedStrings.Empty] when no strings table is available; every lookup
- * becomes a pass-through and the raw [organizationName] is fenced verbatim.
+ * ADR 0007 D5's rule, the one copy. [userLabel] counts when, trimmed, it is not empty and not [organizationName]
+ * after [localizedStrings]; then it is [PassDisplayIdentity.primary] and the signed name the eyebrow.
  */
 public fun resolvePassDisplayIdentity(
     organizationName: String,
@@ -54,7 +29,7 @@ public fun resolvePassDisplayIdentity(
 
     val override = userLabel
         ?.trim()
-        ?.takeIf { it.isNotEmpty() && !it.equals(displayOrganizationName.trim(), ignoreCase = true) }
+        ?.takeIf { it.isNotEmpty() && !isSameName(it, displayOrganizationName) }
 
     return if (override == null) {
         PassDisplayIdentity(primary = isolated(displayOrganizationName), eyebrow = null)
@@ -63,14 +38,11 @@ public fun resolvePassDisplayIdentity(
     }
 }
 
-/**
- * The [Pass]-bearing convenience overload. Resolves the pass's strings table for
- * [locale] via Apple's documented locale-fallback chain (see
- * [Pass.resolveLocalizedStrings]) and delegates to the Summary-shaped primitive
- * above. Detail-view callers holding a full [Pass] should prefer this overload;
- * list-row callers holding only a `PassSummary` should call the primitive
- * directly with `LocalizedStrings.Empty`.
- */
+/** D5's comparison, also what decides that a pass's `logoText` only repeats its signed name. */
+internal fun isSameName(name: String, displayOrganizationName: String): Boolean =
+    name.trim().equals(displayOrganizationName.trim(), ignoreCase = true)
+
+/** The same for a parsed [pass], with its strings resolved for [locale]. */
 public fun resolvePassDisplayIdentity(
     pass: Pass,
     userLabel: String?,

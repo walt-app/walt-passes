@@ -61,8 +61,8 @@ public interface UiTelemetryGuard {
     public fun onSecuritySheetDismissed(intentKind: SecurityIntentKind, type: PassType)
 
     /**
-     * A pass image or document thumbnail was refused and drew nothing. Fires each time a [BoundedImage] showing it
-     * starts or restarts, cached or not, so a host can drive its own fallback. Never for a merely large image.
+     * A pass image or document thumbnail was refused, not merely large: it drew nothing, or on a pass's face fell
+     * back. Fires each time a [BoundedImage] or a `PassFront` image slot showing it starts or restarts, cached or not.
      */
     public fun onImageDecodeRejected(reason: ImageDecodeRejection)
 

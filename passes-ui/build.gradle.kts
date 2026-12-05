@@ -7,6 +7,12 @@ plugins {
 android {
     namespace = "is.walt.passes.ui"
 
+    // Fixtures the Robolectric tests and the device tests of the pass face both build from.
+    sourceSets {
+        getByName("test").kotlin.srcDir("src/sharedTest/kotlin")
+        getByName("androidTest").kotlin.srcDir("src/sharedTest/kotlin")
+    }
+
     testOptions {
         // CopyNamesNoHostTest scans src/main; pin the module dir against a different cwd.
         unitTests.all {

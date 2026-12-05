@@ -24,8 +24,8 @@ import kotlinx.coroutines.withContext
 import java.nio.ByteBuffer
 
 /**
- * The only path from pass image bytes to pixels, and a list's for a document's stored thumbnail: a PNG decoded in
- * Kotlin to at most [bounds], kept in [cache] if given. A refusal draws nothing and reports to [telemetry].
+ * A host's one path from pass image bytes, or a document's stored thumbnail, to pixels: a PNG decoded in Kotlin to at
+ * most [bounds], kept in [cache] if given. A refusal draws nothing and reports to [telemetry].
  */
 @Composable
 @Suppress("LongParameterList")
@@ -37,28 +37,40 @@ public fun BoundedImage(
     bounds: ImageRenderBounds = ImageRenderBounds.Default,
     cache: PassImageCache? = null,
 ) {
-    // Read during composition, so a cached image draws in the first frame.
-    val lookup = remember(bytes, bounds, cache) { cache?.lookup(bytes, bounds) }
-    val cached = remember(lookup) { lookup?.cached() }
-    var bitmap by remember(bytes, bounds, cache) { mutableStateOf((cached as? PassImage.Decoded)?.bitmap) }
-
-    LaunchedEffect(bytes, bounds, cache) {
-        when (val image = cached ?: loadPassImage(bytes, bounds, lookup)) {
-            is PassImage.Decoded -> bitmap = image.bitmap
-            is PassImage.Refused -> telemetry.onImageDecodeRejected(image.reason)
-        }
-    }
-
-    val current = bitmap
-    if (current != null) {
+    val bitmap = (rememberPassImage(bytes, bounds, cache, telemetry) as? PassImage.Decoded)?.bitmap
+    if (bitmap != null) {
         Image(
-            painter = BitmapPainter(current.asImageBitmap()),
+            painter = BitmapPainter(bitmap.asImageBitmap()),
             contentDescription = contentDescription,
             modifier = modifier,
         )
     } else {
         Spacer(modifier)
     }
+}
+
+/**
+ * The load behind every pass image the kernel draws, [BoundedImage]'s and the pass face's: null while it decodes,
+ * then the bitmap or the refusal, which is reported to [telemetry] each time this enters composition with it.
+ */
+@Composable
+internal fun rememberPassImage(
+    bytes: ImageBytes,
+    bounds: ImageRenderBounds,
+    cache: PassImageCache?,
+    telemetry: UiTelemetryGuard,
+): PassImage? {
+    // Read during composition, so a cached image draws in the first frame.
+    val lookup = remember(bytes, bounds, cache) { cache?.lookup(bytes, bounds) }
+    val cached = remember(lookup) { lookup?.cached() }
+    var image by remember(bytes, bounds, cache) { mutableStateOf(cached) }
+
+    LaunchedEffect(bytes, bounds, cache) {
+        val loaded = cached ?: loadPassImage(bytes, bounds, lookup)
+        image = loaded
+        if (loaded is PassImage.Refused) telemetry.onImageDecodeRejected(loaded.reason)
+    }
+    return image
 }
 
 /**

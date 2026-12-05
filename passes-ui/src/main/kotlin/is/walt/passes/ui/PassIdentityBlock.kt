@@ -13,38 +13,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import `is`.walt.passes.core.Pass
 import `is`.walt.passes.core.PassLocale
+import `is`.walt.passes.ui.internal.clipToOwnSlot
 
 /**
- * The canonical Compose renderer of a pkpass's visible identity (ADR 0007 D6). Given
- * the parsed [pass] and an optional [userLabel] override, this composable renders:
- *
- * - [userLabel] == `null` (or trimmed-empty): the substituted signed
- *   `organizationName` alone, matching the pre-override eyebrow shape PassFront has
- *   always rendered.
- * - [userLabel] non-null and distinct from the substituted `organizationName`: the
- *   [userLabel] as the primary line and the signed `organizationName` as a sub-line
- *   eyebrow underneath. Both on the same surface, both legible (the trust-caption
- *   rule).
- * - [userLabel] non-null and equal to the substituted `organizationName` (case-
- *   insensitive ASCII compare after trim): the signed `organizationName` alone. The
- *   eyebrow is suppressed because the primary identity already IS the signed
- *   identity; the trust rule is satisfied trivially.
- *
- * Every Compose surface that presents a pkpass's primary visible identity SHOULD
- * route through this composable when a user-label override may be set. Consumers
- * whose row shape is incompatible with a vertically stacked Column (single-line
- * title + single-line subtitle in a fixed-layout list row, for example) MAY instead
- * call [resolvePassDisplayIdentity] directly to obtain the same FSI/PDI-fenced
- * `(primary, eyebrow)` pair and feed it into their own typography; that is the
- * only kernel-blessed bypass. Inlining the comparison, trim, or fence on the
- * consumer side is a trust-claim violation (ADR 0007 D5).
- *
- * Both lines are fenced with FSI/PDI via [resolvePassDisplayIdentity] — both the
- * user-supplied `userLabel` and the parsed-from-PKPASS `organizationName` are
- * untrusted strings that could carry bidi-override characters. The fence prevents
- * either line from reordering the other or surrounding chrome.
+ * A pkpass's identity as ADR 0007 D6 draws it: the signed name, or [userLabel] with the signed name under it. A row
+ * that cannot stack them draws [resolvePassDisplayIdentity]'s pair; a host's name row beside `PassFront`, its primary.
  */
-@Suppress("LongParameterList") // detekt functionThreshold=6; trips on six declared params.
+@Suppress("LongParameterList")
 @Composable
 public fun PassIdentityBlock(
     pass: Pass,
@@ -54,10 +29,7 @@ public fun PassIdentityBlock(
     primaryColor: Color = Color.Unspecified,
     eyebrowColor: Color = Color.Unspecified,
 ) {
-    // Key on the fields the resolver actually reads. `Pass`'s data-class equals walks
-    // every ImageBytes via contentEquals, which is measurable on multi-MB strip/thumb
-    // images during recomposition; substituting the load-bearing inputs keeps the
-    // remember scope correct without paying that cost.
+    // Keyed on what the resolver reads: Pass.equals compares every image's bytes.
     val identity = remember(pass.organizationName, pass.locales, userLabel, locale) {
         resolvePassDisplayIdentity(pass, userLabel, locale)
     }
@@ -82,17 +54,18 @@ public fun PassIdentityBlock(
 
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(LINE_GAP),
     ) {
-        // Primary line (user-supplied): cap at 2 lines, ellipsize.
+        // Each line is cut at the gap between the two, so marks stacked on one are never drawn over the other.
         Text(
             text = identity.primary,
             style = MaterialTheme.typography.labelLarge,
             color = resolvedPrimary,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.clipToOwnSlot(above = UNCUT, below = LINE_GAP, beside = UNCUT),
         )
-        // Eyebrow (signed identity): never truncated, so the issuer identity stays visible.
+        // The signed name: one unwrapped line, never ellipsized; whatever clips the block ends it.
         Text(
             text = identity.eyebrow,
             style = MaterialTheme.typography.labelSmall,
@@ -100,6 +73,12 @@ public fun PassIdentityBlock(
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Visible,
+            modifier = Modifier.clipToOwnSlot(above = LINE_GAP, below = UNCUT, beside = UNCUT),
         )
     }
 }
+
+private val LINE_GAP = 2.dp
+
+// Past any screen's edge: the block's outer sides are left as they were.
+private val UNCUT = 10_000.dp

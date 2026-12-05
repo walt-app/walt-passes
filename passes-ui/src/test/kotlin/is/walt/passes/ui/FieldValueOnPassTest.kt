@@ -21,6 +21,7 @@ import `is`.walt.passes.core.PassFields
 import `is`.walt.passes.core.PassLocale
 import `is`.walt.passes.core.PassType
 import `is`.walt.passes.core.SignatureStatus
+import `is`.walt.passes.ui.core.isolated
 import `is`.walt.passes.ui.theme.ArgbColor
 import `is`.walt.passes.ui.theme.ExpiredBadgeStyle
 import `is`.walt.passes.ui.theme.PassesSemantics
@@ -34,7 +35,7 @@ import org.robolectric.annotation.Config
 import java.time.OffsetDateTime
 import java.util.TimeZone
 
-/** [PassFront] and [PassBack] draw the text [formatFieldValue] gives a host for the same field. */
+/** [PassFront] and [PassBack] draw the text [formatFieldValue] gives a host for a field, the face inside isolates. */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34])
 class FieldValueOnPassTest {
@@ -72,7 +73,7 @@ class FieldValueOnPassTest {
         for (field in listOf(departs, fare)) {
             val expected = hostText(field, NOW)
             assertThat(expected).isNotEqualTo(field.value)
-            composeRule.onNodeWithText(expected).assertExists()
+            composeRule.onNodeWithText(isolated(expected)).assertExists()
         }
     }
 
@@ -92,11 +93,11 @@ class FieldValueOnPassTest {
             }
         }
         val before = hostText(departs, NOW)
-        composeRule.onNodeWithText(before).assertExists()
+        composeRule.onNodeWithText(isolated(before)).assertExists()
         now = NOW + DAY_MILLIS
         val after = hostText(departs, NOW + DAY_MILLIS)
         assertThat(after).isNotEqualTo(before)
-        composeRule.onNodeWithText(after).assertExists()
+        composeRule.onNodeWithText(isolated(after)).assertExists()
     }
 
     @Test

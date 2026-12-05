@@ -52,24 +52,35 @@ fails fast.
 
 ```kotlin
 /**
- * Renders the front of a pass. Layout switches on `pass.type`:
+ * The front of a pass in its issuer's colours (`Pass.colors`, ADR 0003 D4), on a rounded
+ * card that clips everything drawn on it. From the top:
  *
- * - BoardingPass: header / primary "from / to" prominence / secondary / auxiliary.
- * - EventTicket: header / primary / secondary.
- * - Coupon, StoreCard, Generic: header / primary / secondary / auxiliary with no
- *   special prominence.
+ * - Header row. The logo; without one, or when it is refused, the icon; without either,
+ *   a letter tile: the signed name's first letter or digit in the face's ink, never an
+ *   emoji. Then `logoText` on at most two lines, then up to three header fields at the
+ *   end, label and value on one line each. Header fields past the third are not drawn
+ *   on the face.
+ * - The signed `organizationName`, after `pass.strings`, on a line of its own through
+ *   `PassIdentityBlock`, under `userLabel` when one is passed. A `logoText` that only
+ *   repeats the signed name is not drawn, unless a user label leads that line.
+ * - The signature badge, under the name line, unless the host turns it off.
+ * - Primary fields: a boarding pass's first two at the ends of one row, every other
+ *   style's stacked. Then secondary and auxiliary fields for every style, four to a
+ *   row, each aligned as it states.
+ * - The code on a literally white panel, at `BarcodeView`'s minimum sizes and narrower
+ *   only where the face is, with its `altText` under it in black. A pass without a code
+ *   ends in a short foot.
  *
- * Every style ends in the barcode, when the pass has one. No style draws pass images
- * yet; ADR 0003's face amendment sets how the face will draw them. Field values print
- * as `formatFieldValue` gives them for `locale`, the device's zone and `nowEpochMillis`.
+ * Of a pass's images the face draws the logo or the icon, and no other role yet (ADR
+ * 0003, face amendment). They decode as `BoundedImage`'s do, at bounds the slot sets,
+ * and a refusal reports to `onImageDecodeRejected`. They carry no content description.
+ * Every issuer string is drawn inside bidi isolates and cut near its own bounds, so
+ * it reorders nothing beside it and is drawn over no other slot. Field values print as
+ * `formatFieldValue` gives them for `locale`, the device's zone and `nowEpochMillis`.
+ * TalkBack reads a field's label with its value, and the code as what it is ("QR code")
+ * followed by its `altText`.
  *
- * The pass's own [Pass.colors] override the host's MaterialTheme.colorScheme for the
- * pass surface only; chrome around the pass (the bottom sheet, the wallet list
- * background) keeps using the host theme.
- *
- * The signature trust badge and expired overlay default to on. A host that states
- * either signal in its own chrome may turn the kernel's off with the booleans below;
- * ADR 0003 D5 sets the bounds.
+ * An expired or voided pass still takes the overlay's scrim, now clipped to the card.
  */
 @Composable
 public fun PassFront(
@@ -82,8 +93,24 @@ public fun PassFront(
     nowEpochMillis: Long = System.currentTimeMillis(),
     showSignatureBadge: Boolean = true,
     showExpiredOverlay: Boolean = true,
+    imageCache: PassImageCache? = null,
 )
 ```
+
+What each optional parameter is for:
+
+- `locale` picks the `pass.strings` table, the localized images and the value formats.
+  The default is for tests and previews: a host passes the device's locale, or its user
+  reads English labels whatever the system language.
+- `userLabel` is the user's own name for the pass (ADR 0007). The face draws it over the
+  signed name. A host that shows the label in a row of its own passes `null`.
+- `nowEpochMillis` is the current time (`SECURITY.md`, the app's controls). It is a
+  parameter so that tests and previews can fix the instant.
+- `showSignatureBadge` and `showExpiredOverlay` are the two bounded opt-outs of ADR 0003
+  D5, for a host that states that signal itself. Neither is ever set by signature status.
+- `imageCache` keeps what the face's own decodes produced or refused, so a face shown
+  again draws its images in the first frame. A host that passes one clears it as
+  `TRUST_CLAIMS.md` section 6 says, and an import surface passes none.
 
 ## Pass back
 
@@ -327,8 +354,8 @@ public fun ExpiredOverlay(
 
 ```kotlin
 /**
- * The only path from pass image bytes to pixels, and a list's for a document's stored thumbnail: a PNG decoded in
- * Kotlin to at most [bounds], kept in [cache] if given. A refusal draws nothing and reports to [telemetry].
+ * A host's one path from pass image bytes, or a document's stored thumbnail, to pixels: a PNG decoded in Kotlin to at
+ * most [bounds], kept in [cache] if given. A refusal draws nothing and reports to [telemetry].
  */
 @Composable
 public fun BoundedImage(
@@ -341,8 +368,8 @@ public fun BoundedImage(
 )
 
 /**
- * What [BoundedImage] decoded or refused, up to [maxBytes] of pixels and image bytes; only clearing is public.
- * Hoist one per list with `remember { PassImageCache() }`; clear it after the composition that drops a deleted pass.
+ * What [BoundedImage] and `PassFront` decoded or refused, up to [maxBytes] of pixels and image bytes; only clearing
+ * is public. Hoist one per list or detail screen; clear it after the composition that drops a deleted item.
  */
 public class PassImageCache(maxBytes: Int = DEFAULT_MAX_BYTES) {
     public fun clear()
@@ -372,9 +399,12 @@ security-policy edit, not a refactor:
 4. `BoundedImage` has no nullable `bounds` and no parameter that reaches the source
    ceiling. `bounds` sets only the size of the bitmap produced: a larger
    `ImageRenderBounds(...)` yields a larger bitmap, never one larger than its source.
-   `cache` holds only what `BoundedImage` itself decoded or refused: `PassImageCache`
+   `cache` holds only what the kernel's own decodes produced or refused: `PassImageCache`
    has no public API (its other members are Kotlin `internal`) to put a bitmap in,
    take one out or change a limit, and no parameter hands `BoundedImage` pixels.
+   `PassFront.imageCache` is the same cache under the same rule: no parameter hands the
+   face a bitmap, turns its images off or chooses which draw. `BoundedImage` is the only
+   public function here that takes `ImageBytes`.
 5. The security confirmation sheets do not accept a "skip confirmation" parameter.
    The host's outbound `Intent` fires only on user confirm.
 6. `BarcodeCreateConfirmSheet` does not accept a `skipConfirmation`, per-arm

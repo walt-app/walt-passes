@@ -9,7 +9,8 @@ the host must do.
 ## 1. Signature trust badge
 
 **What the user sees.** A small pill on `PassFront`, color-coded by `SignatureStatus`,
-unless the host turns it off and states the status itself (below):
+in a slot of its own under the signed name's line, unless the host turns it off and
+states the status itself (below):
 
 | Status                  | Pill copy           | Meaning                                                                                  |
 |-------------------------|---------------------|------------------------------------------------------------------------------------------|
@@ -36,7 +37,7 @@ an import surface they show without interaction. On a stored pass's detail surfa
 host never sets the boolean, or picks the surface that shows the pass, by status; and
 it routes no pass by status to a save path that states none. A host that opts out
 without stating the band breaks the contract.
-`ComposableSurfaceLockTest.passFrontHasExactlyNineUserVisibleParameters` forces a
+`ComposableSurfaceLockTest.passFrontHasExactlyTenUserVisibleParameters` forces a
 reviewer conversation if anyone adds a further suppression parameter.
 
 **How tested.**
@@ -182,7 +183,9 @@ subject or body to forward.
 
 **What the user sees.** A pass that has either passed its `expirationDate` or been
 marked `voided: true` carries a dim scrim over its front and a pill reading
-"Expired" or "Voided".
+"Expired" or "Voided". The pill is centred on the face, so on a face made tall by many
+fields it can sit below the first screen while the dim alone shows above (ADR 0003,
+face amendment).
 
 **Trust claim.** A pass whose validity window has closed cannot present as valid
 *without the host disclosing that status elsewhere on the same screen*. `ExpiredOverlay`
@@ -202,19 +205,24 @@ code review. All of this assumes the host passes the current time as `nowEpochMi
 - `PublicApiSurfaceTest` covers `ExpiredOverlayState.from` end-to-end: voided over
   date, equal epoch as expired, future as none, no expiration as none.
 - `TrustClaimSurfaceTest` covers the default overlay and each opt-out on `PassFront`.
-- `ComposableSurfaceLockTest.passFrontHasExactlyNineUserVisibleParameters` pins the
+- `ComposableSurfaceLockTest.passFrontHasExactlyTenUserVisibleParameters` pins the
   widest `PassFront` overload, which has no `ExpiredOverlayState` parameter. No test
   forbids a second `PassFront` overload; review enforces it.
-- No screenshot test pins how the scrim and pill render; `TrustClaimSurfaceTest` asserts the pill text is displayed.
+- `PassFaceInstrumentedTest` pins on a device that the scrim dims the face and paints
+  nothing outside the card's rounded shape. No test pins how the pill renders;
+  `TrustClaimSurfaceTest` asserts its text is displayed.
 
 ## 6. Bounded image rendering
 
-**What the user sees.** Pass images (logo, icon, strip, background, thumbnail,
-footer, plus their @2x and @3x variants) are decoded to fit the bounds the caller of
-`BoundedImage` passes and drawn there. No kernel surface draws them yet: `PassFront`
-shows none (ADR 0003, face amendment). An image larger than the caller's bounds is
-scaled down to fit. An image the decoder refuses draws nothing. In a list that keeps
-a cache, an image already decoded draws at once when its row comes back into view. A
+**What the user sees.** Pass images (logo, icon, strip, background, thumbnail, footer,
+plus their @2x and @3x variants) are decoded to fit the bounds the caller of
+`BoundedImage` passes and drawn there. `PassFront` draws one of them itself: the pass's
+logo in a slot in its header, or its icon when the pass has no logo or the logo is
+refused, through the same decode. It draws no other role yet (ADR 0003, face amendment).
+With neither, the slot holds a letter tile: the signed name's first letter or digit in
+the face's own colours, never an emoji or a symbol. An image larger than its bounds is
+scaled down to fit. An image the decoder refuses draws nothing. In a list that keeps a
+cache, an image already decoded draws at once when its row comes back into view. A
 document's row in the list shows its stored thumbnail the same way
 (`SCANNABLE_CARD_THREAT_MODEL.md`, consumer list concession, condition 4); everything
 below holds for it as for a pass image. A refusal reaches `onImageDecodeRejected` as a
@@ -223,13 +231,14 @@ pass image's does.
 **Trust claim.** Four limits apply to every pass image, whatever configuration its
 bytes were imported or stored under. No parameter loosens the first three.
 
-- **PNG only, decoded in Kotlin.** `BoundedImage` decodes with `passes-core`'s
-  `PngDecoder`, a PNG decoder written in Kotlin, and builds the bitmap from the pixels
-  it returns. No platform image codec reads pass image bytes: not the platform's PNG
-  reader, and no JPEG, WebP, GIF, HEIF or other codec, header included. Bytes that do
-  not start with a PNG signature and IHDR chunk are refused as `NotPng`. `passes-ui`
-  does not depend on `passes-image-decode`, and `NoPlatformImageCodecTest` holds its
-  sources free of `ImageDecoder` and `BitmapFactory`.
+- **PNG only, decoded in Kotlin.** `BoundedImage` and `PassFront` decode through one
+  function, with `passes-core`'s `PngDecoder`, a PNG decoder written in Kotlin, and
+  build the bitmap from the pixels it returns. No platform image codec reads pass image
+  bytes: not the platform's PNG reader, and no JPEG, WebP, GIF, HEIF or other codec,
+  header included. Bytes that do not start with a PNG signature and IHDR chunk are
+  refused as `NotPng`. `passes-ui` does not depend on `passes-image-decode`, and
+  `NoPlatformImageCodecTest` holds its sources free of `ImageDecoder` and
+  `BitmapFactory`.
 - **Picture chunks only.** The decoder walks the chunks from IHDR to the end of the
   image data and reads nothing after it. Ahead of the image data it keeps PLTE, tRNS,
   sRGB, gAMA, cHRM and iCCP. Each kind is decided by its first chunk alone, kept when
@@ -259,13 +268,15 @@ bytes were imported or stored under. No parameter loosens the first three.
   a row needs, or one whose output would not fit one array. All are decided from the
   header, before anything is allocated.
 - **Output bound.** The bitmap handed to the UI never exceeds the caller's
-  `ImageRenderBounds` (default 1920 x 1920). A larger source is decoded at its size
-  divided by the smallest whole number that fits the bounds, keeping the middle pixel
-  of each block, as the platform samples when asked for that size. On its tighter axis
-  it comes back between half the bounds and the bounds, and its aspect ratio is kept
-  up to rounding. A smaller source is never upscaled. A host that draws a small tile
-  can pass a small box and decode a small bitmap; with a box of twice the drawn size,
-  a source at least as large as the tile comes back at least as large as the tile.
+  `ImageRenderBounds` (default 1920 x 1920). `PassFront` sets its own: twice the pixels
+  of the logo slot at its widest on this screen, and never over the default. A larger
+  source is decoded at its size divided by the smallest whole number that fits the
+  bounds, keeping the middle pixel of each block, as the platform samples when asked for
+  that size. On its tighter axis it comes back between half the bounds and the bounds,
+  and its aspect ratio is kept up to rounding. A smaller source is never upscaled. A
+  host that draws a small tile can pass a small box and decode a small bitmap; with a
+  box of twice the drawn size, a source at least as large as the tile comes back at
+  least as large as the tile.
 
 The bitmap is `ARGB_8888` in memory, never a hardware bitmap, with 16-bit samples
 rounded to 8 bits. It is tagged with the colour space above: the platform's named
@@ -276,34 +287,59 @@ A refused image draws nothing. Every input ends in pixels or a refusal; a fault 
 the decode that no check names is refused as `Other`. An `OutOfMemoryError`
 propagates.
 
-**Reuse and concurrency.** At most two pass image decodes run at once in the process.
-A host may hoist a `PassImageCache` and pass it to every `BoundedImage` in a list. It
-keeps what `BoundedImage` decoded or refused, keyed by the image bytes and the bounds,
-and drops the least recently used entry once the decoded pixels and image bytes it
-holds pass a budget the host sets (32 MiB by default). An entry over the budget is not
-kept. Through its public API the host can construct the cache and clear it, nothing
-else: it cannot put a bitmap in, take one out or change the limits above, which every
-decode meets before its result is kept. A cached image is drawn without a decode. A cached refusal is not
-decoded again but is reported to telemetry each time a row shows it, as a fresh one
-is, so a host can draw its own fallback from the event and deduplicates if it wants a
-count per image. Two rows that decode the same image at the same moment share the
-first result kept. A decode that has started is kept when its row leaves composition,
-unless the cache was cleared since the row asked for it; one still waiting for a
-decode slot then never runs.
+**On the face.** `PassFront` decodes an image only when it draws it: the icon is not
+decoded while the logo draws, and no other role is decoded at all. Each image is clipped
+to its slot, the card's shape clips everything the face draws, and no image is drawn
+over the signed name's line, the badge or the code panel. Which image draws depends on
+the pass file, the locale and the screen's density, never on signature status, and no
+parameter turns the images off. A refused logo gives its slot to the icon and a refused
+icon to the letter tile, and the face then draws as it does for a pass without that
+image: a refused image leaves nothing of its own. The images carry no content
+description.
+
+Issuer text cannot take the kernel's parts of the face either. Every text in the header
+has a line cap, so the header is never taller than the logo slot or two lines of header
+text, whichever is taller, and that is the most a pass can lower the signed name and the
+badge. Every issuer text is cut a little past its own bounds, so marks stacked on a
+letter are not drawn over the name line, the badge or another slot; a code's `altText`
+is cut short of the symbol above it; and inside the name line a user label and the
+signed name are each cut at the gap between them. Field text below the header has no
+line cap, and long values or many fields push the code panel down the face. The code
+panel is literally white with its `altText` in black, whatever colours the pass
+declares; until the wash lands, an expired pass's scrim dims the panel with the rest of
+the face.
+
+**Reuse and concurrency.** At most two pass image decodes run at once in the process. A
+host may hoist a `PassImageCache` and pass it to every `BoundedImage` in a list, or to
+`PassFront` on a detail screen. It keeps what those decoded or refused, keyed by the
+image bytes and the bounds, and drops the least recently used entry once the decoded
+pixels and image bytes it holds pass a budget the host sets (32 MiB by default). An
+entry over the budget is not kept. Through its public API the host can construct the
+cache and clear it, nothing else: it cannot put a bitmap in, take one out or change the
+limits above, which every decode meets before its result is kept. A cached image is
+drawn without a decode. A cached refusal is not decoded again but is reported to
+telemetry each time a row shows it, as a fresh one is, so a host can draw its own
+fallback from the event and deduplicates if it wants a count per image. Two rows that
+decode the same image at the same moment share the first result kept. A decode that has
+started is kept when its row leaves composition, unless the cache was cleared since the
+row asked for it; one still waiting for a decode slot then never runs.
 
 **What every host must do.** Draw pass images and stored document thumbnails only
-through `BoundedImage`, and decode their bytes with no platform image codec in its own
-process (`SECURITY.md`, the app's controls). The claim that no native image codec
-reads them holds only then. The host's test: no call site outside `BoundedImage` hands
-those bytes to `ImageDecoder`, `BitmapFactory` or an image loader.
+through `BoundedImage`, or leave them to `PassFront`, and decode their bytes with no
+platform image codec in its own process (`SECURITY.md`, the app's controls). The claim
+that no native image codec reads them holds only then. The host's test: no call site
+outside `BoundedImage` hands those bytes to `ImageDecoder`, `BitmapFactory` or an image
+loader.
 
 **What a host that keeps a cache must do.** Clear it after the composition that drops a
-deleted pass's or document's row, for example from an effect keyed on the list's
-items. A `PassImageCache` keeps a deleted item's image bytes and decoded pixels in
-memory until then, and the kernel cannot see a deletion. A row that composes after the
-clear but before that composition decodes and keeps the image again, so clearing as
-soon as the list's data drops the item is too early. The host's test: once a deleted
-item's row has left composition, the list's cache has been cleared.
+deleted pass's or document's row, for example from an effect keyed on the list's items.
+A `PassImageCache` keeps a deleted item's image bytes and decoded pixels in memory until
+then, and the kernel cannot see a deletion. A cache passed to `PassFront` is held to the
+same rule. An import surface passes `PassFront` no cache, so the bytes and pixels of a
+file the user declines are not kept (ADR 0003, face amendment). A row that composes
+after the clear but before that composition decodes and keeps the image again, so
+clearing as soon as the list's data drops the item is too early. The host's test: once a
+deleted item's row has left composition, the list's cache has been cleared.
 
 **Residual risk.** No native image codec reads a pass image, but native code still
 sees its bytes: the platform's zlib (`java.util.zip.Inflater`) inflates the image data
@@ -311,7 +347,9 @@ and a kept colour profile in the app process, as it inflates every archive entry
 import. A memory-safety bug in zlib that crafted data reaches is code execution in the
 app process, with everything the process can reach (`SECURITY.md`, Known residuals).
 An image in a stored pass is inflated each time it is shown and not already cached, so
-at least once in each app run that shows it. The decoder itself is Kotlin: a bug in it
+at least once in each app run that shows it. `PassImportConfirm` draws `PassFront`, so
+it inflates the logo or icon of a file the user has not yet accepted, each time it
+shows one, with no cache. The decoder itself is Kotlin: a bug in it
 is a refusal, a wrong picture, or time and memory within the limits below, not memory
 corruption. What a decode costs was measured only for the cases named here:
 
@@ -398,6 +436,27 @@ corruption. What a decode costs was measured only for the cases named here:
   from before a clear being dropped. Two tests in `BoundedImageDecodeInstrumentedTest`
   run on a device: a decoded bitmap counts at least a byte a pixel against the budget,
   and an image decoded once draws from the cache in the first frame it is shown again.
+- `PassFaceTest` pins, under Robolectric: the logo in a slot of its own shape, the icon
+  for a missing or refused logo, the letter tile for neither, a cached refusal falling
+  back in the first frame and still reported; that the icon is not decoded while the
+  logo draws and that no other role is decoded for any pass style, each read from the
+  refusals a decode would report; that a face whose logo, square or wide, is refused for
+  its size lays out as the face of a pass with no logo; that the slot overlaps neither
+  the name line, the badge nor the code panel; that header text of any length leaves the
+  signed name where it was; that the images and the tile are silent to TalkBack; that
+  `PassImportConfirm` runs the same decode; and that one pass draws the same face at
+  every signature status. `PassFaceImageBoundsTest` pins the face's bounds at twice the
+  slot and never over the default, at any density. `LetterTileTest` pins the tile's
+  letter: a letter or a digit, never an emoji. `PassFaceInstrumentedTest` reads pixels
+  on a device: the logo's own pixels inside its slot, the tile in the face's colours at
+  any name, one that opens with an emoji included, the face cut to its rounded shape,
+  the code panel white with black ink under pass colours, and no ink added by eighty
+  marks stacked on one letter: to the badge or the name line from the text around them,
+  to the code from its `altText`, or to the signed name from a user label. A control in
+  the same tests holds that the device stacks those marks further than the cut allows.
+  `OnlyBoundedImageTakesImageBytesTest` reads the sources: `BoundedImage` is the only
+  public function, constructor or property in `passes-ui` whose signature names
+  `ImageBytes`.
 - `PublicApiSurfaceTest` pins `ImageRenderBounds.Default` to 1920 x 1920 and rejects
   non-positive dimensions at construction. It pins `PassImageCache` to a budget-only
   constructor and `clear()` with no companion methods, its 32 MiB default, and its
