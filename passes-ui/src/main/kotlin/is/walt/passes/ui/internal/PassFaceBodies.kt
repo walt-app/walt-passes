@@ -76,7 +76,21 @@ internal fun PassPrimaryFields(pass: Pass, face: PassFaceContext) {
 @Composable
 private fun StackedPrimaryField(field: PassField, colors: PassFaceColors) {
     val style = MaterialTheme.typography.headlineSmall
-    PassFieldCell(field, colors, style, field.alignOr(TextAlign.Start), Modifier.fillMaxWidth())
+    PrimaryFieldCell(field, colors, PrimaryValueType(style, autoSize = null), Modifier.fillMaxWidth())
+}
+
+/** A primary field's cell at [type], its value in the host's display face when that draws all of it. */
+@Composable
+internal fun PrimaryFieldCell(
+    field: PassField,
+    colors: PassFaceColors,
+    type: PrimaryValueType,
+    modifier: Modifier = Modifier,
+    align: TextAlign = field.alignOr(TextAlign.Start),
+) {
+    val value = fieldValueText(field)
+    val style = displayFaceOr(type.style, value)
+    PassFieldCell(field, colors, style, align, modifier, valueAutoSize = type.autoSize, value = value)
 }
 
 /**
@@ -89,19 +103,19 @@ private fun BoardingRoute(fields: List<PassField>, transit: TransitType, colors:
     val destination = fields.getOrNull(1)
     val type = primaryValueType(MaterialTheme.typography.displayLarge)
     if (destination == null) {
-        val wholeRow = Modifier.fillMaxWidth()
-        PassFieldCell(origin, colors, type.style, TextAlign.Start, wholeRow, valueAutoSize = type.autoSize)
+        PrimaryFieldCell(origin, colors, type, Modifier.fillMaxWidth(), TextAlign.Start)
         return
     }
-    // Both values are sized from both texts, as drawn, so the two come out at one size.
     val originValue = fieldValueText(origin)
     val destinationValue = fieldValueText(destination)
-    val texts = listOf(isolated(originValue), isolated(destinationValue))
+    val originStyle = displayFaceOr(type.style, originValue)
+    val destinationStyle = displayFaceOr(type.style, destinationValue)
+    // Each end takes the display face on its own; both are sized from both texts as drawn, so they share one size.
+    val texts =
+        listOf(StyledText(isolated(originValue), originStyle), StyledText(isolated(destinationValue), destinationStyle))
     val measurer = rememberTextMeasurer(cacheSize = ROUTE_SIZES_CACHED)
     val oneSize =
-        remember(type, texts, measurer) {
-            type.autoSize?.let { LargestOnOneLineEach(it.sizes, texts, type.style, measurer) }
-        }
+        remember(type, texts, measurer) { type.autoSize?.let { LargestOnOneLineEach(it.sizes, texts, measurer) } }
     Layout(
         content = {
             // Keyed: a text node whose own text has not changed keeps the size it was laid out at.
@@ -109,7 +123,7 @@ private fun BoardingRoute(fields: List<PassField>, transit: TransitType, colors:
                 PassFieldCell(
                     field = origin,
                     colors = colors,
-                    valueStyle = type.style,
+                    valueStyle = originStyle,
                     align = TextAlign.Start,
                     valueAutoSize = oneSize,
                     value = originValue,
@@ -120,7 +134,7 @@ private fun BoardingRoute(fields: List<PassField>, transit: TransitType, colors:
                 PassFieldCell(
                     field = destination,
                     colors = colors,
-                    valueStyle = type.style,
+                    valueStyle = destinationStyle,
                     align = TextAlign.End,
                     valueAutoSize = oneSize,
                     value = destinationValue,
@@ -216,9 +230,7 @@ private fun DisplayPrimary(first: PassField?, display: TextStyle, thumbnail: Ima
         verticalAlignment = Alignment.Bottom,
     ) {
         if (first != null) {
-            val type = primaryValueType(display)
-            val align = first.alignOr(TextAlign.Start)
-            PassFieldCell(first, face.colors, type.style, align, Modifier.weight(1f), valueAutoSize = type.autoSize)
+            PrimaryFieldCell(first, face.colors, primaryValueType(display), Modifier.weight(1f))
         } else {
             Spacer(Modifier.weight(1f))
         }

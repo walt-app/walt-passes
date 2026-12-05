@@ -7,34 +7,26 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import `is`.walt.passes.ui.core.ArgbColor as CoreArgbColor
 import `is`.walt.passes.ui.core.toComposeColor as coreToComposeColor
+import `is`.walt.passes.ui.internal.LocalDisplayFace
 
 /**
- * The host's entry point into `passes-ui`. Wraps [content] in a [CompositionLocalProvider]
- * that supplies [LocalPassesSemantics]. Every passes-ui composable expects to be called
- * inside this scope; reading [LocalPassesSemantics] outside of it fails fast (see ADR 0003
- * D3).
- *
- * Color and typography for general chrome are supplied by the host's surrounding
- * `MaterialTheme` (e.g. walt-android's `WaltTheme`); `PassesTheme` does not redeclare them.
- * [semantics] is the small set of slots that have no Material3 analogue — see
- * [PassesSemantics].
+ * The host's entry point: every passes-ui composable is called inside it, within the host's own `MaterialTheme`
+ * (ADR 0003 D1, D3). [displayFace] is optional and reaches only a pass face's `logoText` and primary values.
  */
 @Composable
 public fun PassesTheme(
     semantics: PassesSemantics,
+    displayFace: DisplayFace? = null,
     content: @Composable () -> Unit,
 ) {
     CompositionLocalProvider(
         LocalPassesSemantics provides semantics,
+        LocalDisplayFace provides displayFace,
         content = content,
     )
 }
 
-/**
- * Composition-local accessor for the host-supplied [PassesSemantics]. Reading this
- * outside a [PassesTheme] scope throws — fail-fast keeps a forgotten `PassesTheme(...)`
- * scope from silently rendering with a developer-default trust-badge palette.
- */
+/** The host's [PassesSemantics]. Reading it outside a [PassesTheme] throws, so no surface draws a default badge. */
 public val LocalPassesSemantics: ProvidableCompositionLocal<PassesSemantics> =
     staticCompositionLocalOf {
         error(
@@ -44,20 +36,8 @@ public val LocalPassesSemantics: ProvidableCompositionLocal<PassesSemantics> =
         )
     }
 
-/**
- * Re-export of `passes-ui-core::ArgbColor` under the historical
- * `is.walt.passes.ui.theme.ArgbColor` import path. The value class itself moved to
- * `passes-ui-core` (wpass-r4z) so `passes-document-ui::DocumentSemantics` could share the
- * type without depending on `passes-ui`. The typealias keeps existing consumer
- * imports compiling — `import is.walt.passes.ui.theme.ArgbColor` continues to
- * resolve to the same value class.
- */
+/** `passes-ui-core`'s `ArgbColor` under this package's import path, kept for existing imports. */
 public typealias ArgbColor = CoreArgbColor
 
-/**
- * Convert a packed-ARGB [ArgbColor] (the contract type) to a Compose [Color] (the
- * runtime type). Forwards to the implementation in `passes-ui-core`. Existence of
- * this re-export is the same backwards-compatibility shim the [ArgbColor] typealias
- * provides, applied to the extension function.
- */
+/** A packed-ARGB [ArgbColor] as a Compose [Color]; forwards to `passes-ui-core`. */
 public fun ArgbColor.toComposeColor(): Color = coreToComposeColor()

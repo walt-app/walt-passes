@@ -14,7 +14,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import `is`.walt.passes.core.ImageBytes
@@ -44,17 +43,14 @@ internal fun StripPrimary(strip: ImageBytes, first: PassField?, style: PassType,
             contentScale = ContentScale.Crop,
         )
         if (first != null) {
-            val type = primaryValueType(MaterialTheme.typography.displaySmall)
-            PassFieldCell(
+            PrimaryFieldCell(
                 field = first,
                 colors = face.colors,
-                valueStyle = type.style,
-                align = first.alignOr(TextAlign.Start),
+                type = primaryValueType(MaterialTheme.typography.displaySmall),
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
                     .padding(horizontal = CARD_PADDING, vertical = STRIP_TEXT_INSET),
-                valueAutoSize = type.autoSize,
             )
         }
     }

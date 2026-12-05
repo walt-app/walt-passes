@@ -8,6 +8,7 @@ authoritative for exact signatures; imports assumed below:
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextStyle
 import is.walt.passes.core.Barcode
 import is.walt.passes.core.ImageBytes
 import is.walt.passes.core.LocalizedStrings
@@ -24,6 +25,7 @@ import is.walt.passes.ui.ImageRenderBounds
 import is.walt.passes.ui.PhoneIntent
 import is.walt.passes.ui.SecurityIntent
 import is.walt.passes.ui.UiTelemetryGuard
+import is.walt.passes.ui.theme.DisplayFace
 import is.walt.passes.ui.theme.PassesSemantics
 ```
 
@@ -31,23 +33,62 @@ import is.walt.passes.ui.theme.PassesSemantics
 
 ```kotlin
 /**
- * Provides the host's [PassesSemantics] to every passes-ui composable underneath. Wraps
- * the host's own MaterialTheme; the host is expected to call this inside its own theme
- * scope (e.g. inside walt-android's WaltTheme).
+ * Provides the host's [PassesSemantics] to every passes-ui composable underneath, and
+ * its [DisplayFace], when it has one, to the pass face. The host is expected to call
+ * this inside its own theme scope (e.g. inside walt-android's WaltTheme).
  */
 @Composable
 public fun PassesTheme(
     semantics: PassesSemantics,
+    displayFace: DisplayFace? = null,
     content: @Composable () -> Unit,
 )
 
 /** CompositionLocal accessor for the semantics. Reads default to an error in release. */
 public val LocalPassesSemantics: ProvidableCompositionLocal<PassesSemantics>
+
+/**
+ * The host's display face, a font with limited glyph coverage, for a pass face's
+ * `logoText` and primary values. [draws] says which code points [style]'s font draws.
+ */
+public data class DisplayFace(
+    public val style: TextStyle,
+    public val draws: (codePoint: Int) -> Boolean,
+)
 ```
 
 The host MUST wrap pass-rendering composables in `PassesTheme(...)`. Reading
 `LocalPassesSemantics.current` outside a `PassesTheme` scope is a programmer error and
 fails fast.
+
+`displayFace` is optional. Without one the pass face draws every string in the host's
+type scale. With one (ADR 0003, display face):
+
+- **Which strings.** The pass face draws `logoText` and primary field values in it: a
+  boarding pass's origin and destination, every other style's display value, over a
+  strip or not, and the primaries stacked under the first. `PassImportConfirm` draws
+  the same face, so its face takes it too. Nothing else does: not the signed name's
+  line or a user label, the letter tile, a field's label, a header, secondary or
+  auxiliary value, the badge, the expired label, a code's `altText`, or any other
+  surface. No public composition local carries it, so `PassesTheme` is the one way in.
+- **What it takes.** From `style`, the font family, the weight and the letter spacing,
+  each only where the style states it. Size, colour, line height and everything else
+  stay the face's own. Letter spacing is drawn as stated at every size a display value
+  steps to, so state it in em.
+- **Whole strings.** A string takes the display face only when `draws` accepts every
+  code point in it. Otherwise the whole string is drawn in the regular style, so no
+  word mixes two faces. The string judged is the one drawn: after `pass.strings` and
+  value formatting, without the bidi isolates the face wraps it in. A line feed is not
+  asked about. Every other code point is, a carriage return and a bidi control inside
+  the string included, and one past the basic plane arrives whole. A boarding pass's
+  two ends are judged apart.
+- **What the host holds.** `draws` must be true to the font. The kernel cannot check
+  it, and a code point it accepts that the font does not draw comes from a fallback
+  face inside the word. The font has no colour glyphs: one that does keeps its colours
+  on a washed face. `draws` is called during composition, once for each code point, so
+  keep it cheap, and keep one `DisplayFace` across recompositions: one that is not
+  equal to the last, as one with a newly built predicate is not, has every such string
+  judged again.
 
 ## Pass front
 
@@ -94,6 +135,8 @@ fails fast.
  * Every issuer string is drawn inside bidi isolates and cut near its own bounds, so
  * it reorders nothing beside it and is drawn over no other slot. Field values print as
  * `formatFieldValue` gives them for `locale`, the device's zone and `nowEpochMillis`.
+ * `logoText` and a primary value are drawn in the host's display face where
+ * `PassesTheme` has one and it draws the whole string ("Theming entry point", above).
  * TalkBack reads a field's label with its value, and the code as what it is ("QR code")
  * followed by its `altText`.
  *

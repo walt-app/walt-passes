@@ -48,21 +48,24 @@ internal data class LargestOnOneLine(val sizes: List<TextUnit>) : TextAutoSize {
         largestOnOneLine(sizes) { size -> performLayout(constraints, text, size).sitsOnOneLine() }
 }
 
+/** A text to size with the style it is drawn in. */
+internal data class StyledText(val text: String, val style: TextStyle)
+
 /**
  * Draws each of [texts] at one size: [largestOnOneLine] of [sizes] at which every one sits on a line of the width on
  * offer. Laid out with [measurer], since the scope lays out only the text it sizes; equal widths give equal sizes.
  */
 internal data class LargestOnOneLineEach(
     val sizes: List<TextUnit>,
-    val texts: List<String>,
-    val style: TextStyle,
+    val texts: List<StyledText>,
     val measurer: TextMeasurer,
 ) : TextAutoSize {
     override fun TextAutoSizeLayoutScope.getFontSize(constraints: Constraints, text: AnnotatedString): TextUnit {
         val width = Constraints(maxWidth = constraints.maxWidth)
         return largestOnOneLine(sizes) { size ->
-            val sized = style.copy(fontSize = size)
-            texts.all { measurer.measure(it, sized, constraints = width, density = this).sitsOnOneLine() }
+            texts.all { (text, style) ->
+                measurer.measure(text, style.copy(fontSize = size), constraints = width, density = this).sitsOnOneLine()
+            }
         }
     }
 }
