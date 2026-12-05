@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,14 +23,19 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.Fill
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -58,6 +64,7 @@ class ScannableCodePanelInstrumentedTest {
     private var control by mutableStateOf(false)
     private var hostWidth by mutableStateOf(361.dp)
     private var fontScale by mutableStateOf(1f)
+    private var paintedType by mutableStateOf(true)
 
     @Test
     fun thePanelIsWhiteWithBlackInkWhateverTheThemeAndTheFaceAroundIt() {
@@ -68,7 +75,7 @@ class ScannableCodePanelInstrumentedTest {
             show(card(format))
 
             val panel = captured(composeRule.onNodeWithTag(PANEL))
-            val text = captured(composeRule.onNodeWithText(isolated(shown.payload), useUnmergedTree = true))
+            val text = captured(readback())
             val rows = radius until panel.height - radius
             val body = rows.flatMap { y -> (2 until panel.width - 2).map { x -> panel.at(x, y) } }
 
@@ -80,6 +87,29 @@ class ScannableCodePanelInstrumentedTest {
             assertWithMessage(format.name).that(text.pixels.all { it.isGrey() }).isTrue()
             assertWithMessage(format.name).that(text.pixels.any { it.isNear(Color.Black.toArgb()) }).isTrue()
         }
+    }
+
+    @Test
+    fun theReadbackIsDrawnTheSameWhateverTheHostsTypeCarries() {
+        show(card())
+        val underPaintedType = captured(readback())
+
+        paintedType = false
+        composeRule.waitForIdle()
+
+        // Colour aside, the painted type also strikes the text through and draws it in outline.
+        assertNoInkAdded(underPaintedType, captured(readback()))
+    }
+
+    @Test
+    fun aLongPressUnderAHostsSelectionContainerPaintsNothingOnThePanel() {
+        show(card())
+        val before = captured(readback())
+
+        readback().performTouchInput { longClick() }
+        composeRule.waitForIdle()
+
+        assertNoInkAdded(captured(readback()), before)
     }
 
     /** A payload may hold combining marks, which stack past their line: the readback is cut near its own bounds. */
@@ -102,7 +132,7 @@ class ScannableCodePanelInstrumentedTest {
     fun atTwiceTheFontScaleOnANarrowFaceTheLastLineOfTheReadbackIsInked() {
         show(card(ScannableFormat.Code128, payload = LONG_LINEAR_PAYLOAD), width = 280.dp, scale = 2f)
 
-        val text = captured(composeRule.onNodeWithText(isolated(shown.payload), useUnmergedTree = true))
+        val text = captured(readback())
         val lastLine =
             (text.height * 3 / 4 until text.height).flatMap { y -> (0 until text.width).map { text.at(it, y) } }
         val inked = lastLine.any { it.isNear(Color.Black.toArgb()) }
@@ -126,42 +156,52 @@ class ScannableCodePanelInstrumentedTest {
         composeRule.waitForIdle()
     }
 
-    /** A dark face in a theme whose colours, content colour and type all paint in [THEME_INK], so any of it shows. */
+    /**
+     * A dark face in a theme whose colours, content colour, selection highlight and type all paint in [THEME_INK],
+     * inside a selection container as a host may wrap a screen in one: whatever of that reaches the panel shows.
+     */
     @Composable
     private fun Host() {
+        val colors = darkColorScheme(primary = THEME_INK, surface = FACE, onSurface = THEME_INK)
         CompositionLocalProvider(
             LocalDensity provides Density(LocalDensity.current.density, fontScale),
             LocalContentColor provides THEME_INK,
         ) {
-            MaterialTheme(darkColorScheme(surface = FACE, onSurface = THEME_INK), typography = PAINTED_TYPE) {
-                Column(Modifier.background(FACE).padding(12.dp).width(hostWidth)) {
-                    if (control) {
-                        // The marks under test, in the readback's type, on a line nothing cuts.
-                        Box(Modifier.testTag(CONTROL).padding(CONTROL_MARGIN)) {
-                            Text("A${MARKS_ABOVE}B$MARKS_BELOW", style = controlStyle())
+            MaterialTheme(colors, typography = if (paintedType) PAINTED_TYPE else Typography()) {
+                SelectionContainer {
+                    Column(Modifier.background(FACE).padding(12.dp).width(hostWidth)) {
+                        if (control) {
+                            // The marks under test, in the readback's type, on a line nothing cuts.
+                            Box(Modifier.testTag(CONTROL).padding(CONTROL_MARGIN)) {
+                                Text("A${MARKS_ABOVE}B$MARKS_BELOW", style = controlStyle())
+                            }
+                        } else {
+                            // Unpainted, so anything the panel draws past its own edge shows on them.
+                            Box(Modifier.testTag(OVER_PANEL).fillMaxWidth().height(STRIP))
+                            ScannableCodePanel(shown, Modifier.testTag(PANEL), showReadback = readback)
+                            Box(Modifier.testTag(UNDER_PANEL).fillMaxWidth().height(STRIP))
                         }
-                    } else {
-                        // Unpainted, so anything the panel draws past its own edge shows on them.
-                        Box(Modifier.testTag(OVER_PANEL).fillMaxWidth().height(STRIP))
-                        ScannableCodePanel(shown, Modifier.testTag(PANEL), showReadback = readback)
-                        Box(Modifier.testTag(UNDER_PANEL).fillMaxWidth().height(STRIP))
                     }
                 }
             }
         }
     }
 
-    /** The readback's type in plain white, so that only the marks ink the control's margin. */
+    /** The readback's type, plain and white, so that only the marks ink the control's margin. */
     @Composable
     private fun controlStyle() =
         MaterialTheme.typography.titleMedium.copy(
             color = Color.White,
             background = Color.Unspecified,
             shadow = null,
+            textDecoration = TextDecoration.None,
+            drawStyle = Fill,
             fontFamily = FontFamily.Monospace,
         )
 
     private fun code() = composeRule.onNodeWithContentDescription("QR code", useUnmergedTree = true)
+
+    private fun readback() = composeRule.onNodeWithText(isolated(shown.payload), useUnmergedTree = true)
 
     /**
      * Holds only if this device stacks the marks further from their line than the panel's foot is deep; without it,
@@ -198,8 +238,8 @@ class ScannableCodePanelInstrumentedTest {
         val FACE = Color(0xFF3B2E57)
         val THEME_INK = Color(0xFFE08A3C)
 
-        // The role the readback takes its type from, carrying every paint a text style can. The brush is a
-        // gradient: a text style keeps one over a colour set later, where a solid brush is only a colour.
+        // The role the readback takes its type from, carrying all a text style can paint or mark with. The brush
+        // is a gradient: a text style keeps one over a colour set later, where a solid brush is only a colour.
         val PAINTED_TYPE =
             Typography().run {
                 copy(
@@ -208,6 +248,8 @@ class ScannableCodePanelInstrumentedTest {
                             brush = Brush.linearGradient(listOf(THEME_INK, FACE)),
                             background = THEME_INK,
                             shadow = Shadow(THEME_INK, Offset(4f, 4f), blurRadius = 4f),
+                            textDecoration = TextDecoration.LineThrough,
+                            drawStyle = Stroke(width = 3f),
                         ),
                 )
             }

@@ -339,13 +339,6 @@ let the consumer tint the card face. Both are presentation-only and bound by fou
   state, so the kernel never learns why a colour was chosen and has nothing to leak in
   Threats 7 / 8.
 
-`ScannableCodePanel` takes no colour at all. A host that draws its own face around it
-colours that face as it may colour any item, by class or user choice, and no parameter
-carries any of it to the panel. The panel is `SCAN_CODE_PANEL` and its readback a fixed
-black in both themes: the text takes the host's type and none of the paint a text
-style can carry (a colour, a brush, a background, a shadow). What the host's own
-`modifier` draws is the host's chrome, as on every kernel composable.
-
 Both surfaces decide what counts as a tint with one predicate, `passes-ui-core`'s
 `faceIsTinted` (`isSpecified && alpha > 0f`), so a fully transparent tint falls back to
 the documented untinted default on either arm rather than painting nothing. It is pinned
@@ -354,6 +347,16 @@ by `FaceTintTest`; the scannable arm also pins that its face and ink resolve thr
 document arm's frame is a `Modifier.background` whose branch no unit-level assertion
 observes (its test checks only that the surface composes intact). The predicate decides
 legibility, not provenance.
+
+`ScannableCodePanel` is neither of those two surfaces and takes no colour at all. A
+host that draws its own face around it colours that face as it may colour any item, by
+class or user choice, and no parameter carries any of it to the panel. The panel is
+`SCAN_CODE_PANEL` and its readback is painted a fixed black in both themes: the text
+takes the host's type and none of what a text style can paint with (a colour, a brush,
+a background, a shadow), and it cannot be selected, so no selection highlight is drawn
+on the panel. A colour glyph in a payload, such as an emoji, keeps its own colours.
+What the host's own `modifier` draws over the panel or says about it is the host's, as
+on every kernel composable.
 
 **Bound of this row.** Granted: a consumer-chosen face tint on the two detail surfaces,
 the consumer's freedom to colour its own list items by class or user choice, the pass
@@ -810,19 +813,25 @@ convenience, not a trust claim:
 - The switch reaches only the payload text. It cannot hide the code, colour the panel
   or change the ink, and the code is described to TalkBack either way.
 
-`ScannableCardScreen` keeps its readback with no switch, as the colour row states for
-its two parameters. One switch was chosen over a second composable: the host's choice
-is the same either way, and one name keeps one parameter lock. In return the host
-draws no payload text of its own on a detail or scan surface, a card's or a
-composite's: where it wants the payload read back, it shows the kernel's. Two
-surfaces are not meant: a form in which the user edits a card's payload, and a C4
-confirmation, which shows the payload it asks about inside isolates. The kernel cannot
-see the host's chrome, so the host is expected to pin this with its own test.
+`ScannableCardScreen` keeps its readback with no switch: the colour row's rule that
+`faceTint` suppresses no content stands. One switch was chosen over a second
+composable: the host's choice is the same either way, and one name keeps one
+parameter lock.
+
+In return the host draws no payload text of its own where it shows a code: on a detail
+or scan surface, a card's or a composite's, and on the confirmation that shows a
+composite's decoded code before it is saved (Threat 14), where no validator has yet
+seen the reading. Where it wants the payload read back, it shows the kernel's readback
+of a card the validator built; otherwise it shows the code alone. Two surfaces are not
+meant: a form in which the user edits a card's payload, and a C4 confirmation, which
+shows the payload it asks about inside isolates. The kernel cannot see the host's
+chrome, so the host is expected to pin this with its own test.
 
 **Status.** Mitigated for bidi and control characters. Residual, not yet fixed:
 `ScannableCardScreen` cuts neither its label nor its readback, so marks stacked in
-either can be drawn over that card's own code, which may then fail to scan. Nothing
-outside the card is reached: the card clips what it draws to its shape.
+either can be drawn, in the face's ink, over that card's own code panel, and the code
+may then fail to scan. Nothing outside the card is reached: the card clips what it
+draws to its shape.
 
 ### 5. Payload-size denial of service - Denial of service
 
@@ -996,9 +1005,11 @@ data enters the system that the type-it-yourself ScannableCard lacks:
   the consumer to save is always the isolated decoder's reading of the image's own pixels.
   On an import through the gallery, the file picker or the camera, the consumer is to
   show that code before saving and raise the C4 sheet for a code
-  `requiresCreateConfirmation` flags. Decode is not the trust boundary; that confirmation
-  is. A misread the user does not recognise is the residual risk, bounded as Threat 9
-  bounds a typo: Walt is a display device, the POS is the authority.
+  `requiresCreateConfirmation` flags. No validator has seen the reading at that point,
+  so the consumer shows it as a symbol, or through a card the validator built, and draws
+  none of it as text of its own (Threat 4). Decode is not the trust boundary; that
+  confirmation is. A misread the user does not recognise is the residual risk, bounded
+  as Threat 9 bounds a typo: Walt is a display device, the POS is the authority.
 - **A restored composite's code is saved unconfirmed (accepted).** On a wallet-file
   restore the consumer may accept a decoded code without asking the user, so a file
   someone else produced can add a composite whose code the user never confirmed, a
@@ -1095,8 +1106,8 @@ v2"; each is deliberately absent because it re-opens a threat row above.
 | Control | Pinned by |
 |---------|-----------|
 | C1      | `ScannableCardSurfaceTest.scannableCardDoesNotShareSupertypeWithPass`; storage `PublicApiSurfaceTest` `SCANNABLE_CARDS` assertion (separate table). Consumer list concession: expected consumer-side tests, listed at the end of that concession |
-| C2      | Consumer-side: a test that the details section renders a "Pass type" row, a test that no deep link, shortcut, widget or exported intent opens a detail or scan surface directly, the list tests of the consumer list concession, and the signature row tests of the signature status concession. Kernel: `scannableCardScreenHasExactlyFourUserVisibleParameters` (the surface's parameter shape); for the panel, `scannableCodePanelHasExactlyThreeUserVisibleParameters` and `scannableCodePanelTakesAValidatedCardAndNoColour`, `ScannableCodePanelTest` (the readback isolated, off without hiding or silencing the code, the label never drawn or spoken, whole at twice the font scale) and, on a device, `ScannableCodePanelInstrumentedTest` (the panel white and its ink black under a dark theme whose colours, content colour and text style all paint in another colour; no ink from stacked marks on the code or outside the panel). Colour row: `ScannableCardTrustSurfaceTest.faceTintDoesNotSuppressLabelOrPayload` (and its dark-tint twin), `codePanelIsLiterallyWhiteNotAThemeTokenOrTheFaceTint`, `inkOnClearsWcagAaAgainstEveryTintIncludingTheWorstCase`, `DocumentFaceTintTest.faceTintLeavesThePageRenderRequestUnchanged`; the shared tint gate by `passes-ui-core`'s `FaceTintTest` |
-| C3      | Length-cap, charset and Cf/Cc rejection unit tests; `theTwoDimensionalFormatsEncodeAtTheirValidatorCap`, `theTwoDimensionalFormatsRoundTripAtTheirValidatorCap`, `BarcodeEncoderRoundTripTest.nonAsciiPayloadsSurviveOnTheCharsetPinnedFormats`, `BarcodeEncoderCharsetTest`; `noFormatIsDecodeOnly` and `isCreatableAgreesWithWhatTheValidatorAccepts`; byte-capable charset rules in `ScannableFormatConstraintsTest` |
+| C2      | Consumer-side: a test that the details section renders a "Pass type" row, a test that no deep link, shortcut, widget or exported intent opens a detail or scan surface directly, the list tests of the consumer list concession, and the signature row tests of the signature status concession. Kernel: `scannableCardScreenHasExactlyFourUserVisibleParameters` (the surface's parameter shape); for the panel, `scannableCodePanelHasExactlyThreeUserVisibleParameters` and `scannableCodePanelTakesAValidatedCardAndNoColour`, `ScannableCodePanelTest` (the readback isolated, off without hiding or silencing the code, the label never drawn or spoken, whole at twice the font scale) and, on a device, `ScannableCodePanelInstrumentedTest` (the panel white and its ink black under a dark theme whose colours, content colour, text style and selection highlight all paint in another colour; the readback drawn the same whatever the host's type carries; no ink from stacked marks on the code or outside the panel). Colour row: `ScannableCardTrustSurfaceTest.faceTintDoesNotSuppressLabelOrPayload` (and its dark-tint twin), `codePanelIsLiterallyWhiteNotAThemeTokenOrTheFaceTint`, `inkOnClearsWcagAaAgainstEveryTintIncludingTheWorstCase`, `DocumentFaceTintTest.faceTintLeavesThePageRenderRequestUnchanged`; the shared tint gate by `passes-ui-core`'s `FaceTintTest` |
+| C3      | Consumer-side (expected): a test that the host draws no payload text of its own on a detail or scan surface or on a composite's import confirmation (Threat 4). Kernel: length-cap, charset and Cf/Cc rejection unit tests; `theTwoDimensionalFormatsEncodeAtTheirValidatorCap`, `theTwoDimensionalFormatsRoundTripAtTheirValidatorCap`, `BarcodeEncoderRoundTripTest.nonAsciiPayloadsSurviveOnTheCharsetPinnedFormats`, `BarcodeEncoderCharsetTest`; `noFormatIsDecodeOnly` and `isCreatableAgreesWithWhatTheValidatorAccepts`; byte-capable charset rules in `ScannableFormatConstraintsTest` |
 | C4      | `QrPayloadClassifierTest`, `BarcodeCreateConfirmSheetTest`; consumer-side (expected), tests that a card code `requiresCreateConfirmation` flags is not saved unconfirmed on restore or on a format change, and that a composite's code from the user's own import is shown before it is saved, with the C4 sheet for a flagged one |
 | C5      | Encoder integration test; decode confinement by the isolated-decode tests (`BarcodeDecodeServiceInstrumentedTest`, `YPlaneFrameDecodeTest`); the stored list thumbnail by `ImageThumbnailInstrumentedTest` (fits the 600 x 800 box), `PdfImporterTest` (page 0 requested at 600 x 800) and `BoundedImageDecodeInstrumentedTest.aStoredDocumentThumbnailDecodesAtTileBounds` (PNGs encoded as the importers encode them decode at tile bounds); and, consumer-side, an instrumented composite-import test (no host-process decode of source bytes) and a guard test that no CameraX `ImageCapture` appears in the consumer's `src/main` |
 | C6      | No test in this repo (no schema snapshot); closest is `ScannableCardSurfaceTest.scannableCardConstructorIsExercisedWithEveryShape` |

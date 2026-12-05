@@ -305,9 +305,10 @@ letter are not drawn over the name line, the badge or another slot; a code's `al
 is cut short of the symbol above it; and inside the name line a user label and the
 signed name are each cut at the gap between them. Field text below the header has no
 line cap, and long values or many fields push the code panel down the face. The code
-panel is literally white with its `altText` in black, whatever colours the pass
-declares; until the wash lands, an expired pass's scrim dims the panel with the rest of
-the face.
+panel is literally white with its `altText` painted black, whatever colours the pass
+declares and whatever the host's type carries, and the `altText` cannot be selected; a
+colour glyph in it, such as an emoji, keeps its own colours. Until the wash lands, an
+expired pass's scrim dims the panel with the rest of the face.
 
 **Reuse and concurrency.** At most two pass image decodes run at once in the process. A
 host may hoist a `PassImageCache` and pass it to every `BoundedImage` in a list, or to

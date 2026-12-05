@@ -9,15 +9,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import `is`.walt.passes.core.BarcodeFormat
 import `is`.walt.passes.core.ScannableFormat
@@ -52,14 +55,16 @@ internal fun CodePanel(
     ) {
         code(Modifier.width(widthDp.dp).aspectRatio(widthDp.toFloat() / heightDp))
         if (text != null) {
-            Text(
-                text = isolated(text),
-                // The host's type in the panel's ink: a style's own brush, background and shadow would paint here.
-                style = textStyle.copy(color = CODE_PANEL_INK, background = Color.Unspecified, shadow = null),
-                textAlign = TextAlign.Center,
-                // Cut short of the code above it: a mark stacked on this text must not add ink to the symbol.
-                modifier = Modifier.padding(horizontal = TEXT_INSET).clipToOwnSlot(above = TEXT_RISE),
-            )
+            // Under a host's SelectionContainer a selection would paint the theme's highlight on the panel.
+            DisableSelection {
+                Text(
+                    text = isolated(text),
+                    style = textStyle.inPanelInk(),
+                    textAlign = TextAlign.Center,
+                    // Cut short of the code above it: a mark stacked on this text must not add ink to the symbol.
+                    modifier = Modifier.padding(horizontal = TEXT_INSET).clipToOwnSlot(above = TEXT_RISE),
+                )
+            }
         }
     }
 }
@@ -85,8 +90,18 @@ internal fun ScannableFormat.spokenName(): Int =
         -> R.string.pass_code_barcode
     }
 
+/** The host's type in the panel's ink and plainly drawn, whatever paint or marking the style itself carries. */
+private fun TextStyle.inPanelInk(): TextStyle =
+    copy(
+        color = CODE_PANEL_INK,
+        background = Color.Unspecified,
+        shadow = null,
+        textDecoration = TextDecoration.None,
+        drawStyle = Fill,
+    )
+
 /** The ink of the text on the white panel: fixed, never a pass colour or a theme token. */
-internal val CODE_PANEL_INK: Color = Color.Black
+private val CODE_PANEL_INK: Color = Color.Black
 
 private val PANEL_RADIUS = 12.dp
 private val PANEL_INSET = 14.dp
