@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -92,15 +93,17 @@ internal fun PassFaceHeader(pass: Pass, logoText: String?, face: PassFaceContext
  */
 @Composable
 private fun ExpiredLabel(words: ExpiredWords, ink: Color, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier.semantics(mergeDescendants = true) { testTag = PassFaceTags.EXPIRED_LABEL },
-        horizontalAlignment = Alignment.End,
-    ) {
-        if (words.date != null) {
-            Text(words.word, style = MaterialTheme.typography.labelSmall, color = ink, textAlign = TextAlign.End)
+    // The host's type, but no paint of the host's: not a style's own, nor a selection's highlight.
+    val small = MaterialTheme.typography.labelSmall.plainIn(ink)
+    val large = MaterialTheme.typography.titleMedium.plainIn(ink)
+    DisableSelection {
+        Column(
+            modifier = modifier.semantics(mergeDescendants = true) { testTag = PassFaceTags.EXPIRED_LABEL },
+            horizontalAlignment = Alignment.End,
+        ) {
+            if (words.date != null) Text(words.word, style = small, textAlign = TextAlign.End)
+            Text(words.date ?: words.word, style = large, textAlign = TextAlign.End)
         }
-        val large = MaterialTheme.typography.titleMedium
-        Text(words.date ?: words.word, style = large, color = ink, textAlign = TextAlign.End)
     }
 }
 

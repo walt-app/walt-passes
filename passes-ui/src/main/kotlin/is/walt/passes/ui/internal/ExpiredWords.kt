@@ -20,10 +20,15 @@ internal fun expiredWords(state: ExpiredOverlayState, locale: PassLocale, timeZo
         ExpiredOverlayState.None -> null
         ExpiredOverlayState.Voided -> ExpiredWords("Voided", date = null)
         is ExpiredOverlayState.Expired -> {
-            val date = formatMediumDate(state.expiredAt.epochMillis, locale, timeZoneId)
-            ExpiredWords("Expired", date?.takeIf { it.length <= MAX_DATE_CHARS })
+            val at = state.expiredAt.epochMillis
+            // Before 1970 no pass existed, and a medium date prints a year before year 1 with no era, as one to come.
+            expiredOn(if (at >= 0) formatMediumDate(at, locale, timeZoneId) else null)
         }
     }
 
-// Far past any locale's medium date; an instant whose date runs longer is stated without one.
-private const val MAX_DATE_CHARS = 32
+/** "Expired" with [date], or alone when there is none or it runs past [MAX_EXPIRED_DATE_CHARS]. */
+internal fun expiredOn(date: String?): ExpiredWords =
+    ExpiredWords("Expired", date?.takeIf { it.length <= MAX_EXPIRED_DATE_CHARS })
+
+/** Far past any locale's medium date, so no instant makes the label long. */
+internal const val MAX_EXPIRED_DATE_CHARS = 32

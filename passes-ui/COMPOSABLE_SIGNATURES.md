@@ -493,7 +493,8 @@ security-policy edit, not a refactor:
    single bounded host opt-out (ADR 0003 D5, TRUST_CLAIMS section 5), and the state
    assumes the current time as `nowEpochMillis` (`SECURITY.md`, the app's controls).
    `ExpiredBadgeStyle`'s wash ground and wash ink have no default and are refused
-   unless opaque and 4.5 to one apart, so no theme makes a washed face unreadable.
+   unless opaque and 4.5 to one apart, so no theme puts the wash ink under 4.5 to one
+   on the wash ground.
 3. The signature badge has no suppress parameter other than
    `PassFront.showSignatureBadge`, the single bounded host opt-out, after which the
    host states the band in the words `signatureStatusWords` returns (ADR 0003 D5);

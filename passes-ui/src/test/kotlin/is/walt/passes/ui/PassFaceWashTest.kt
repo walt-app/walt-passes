@@ -152,41 +152,34 @@ class PassFaceWashTest : PassFaceTestBase() {
         assertThat(boundsOf(PassFaceTags.EXPIRED_LABEL).left).isWithin(1f).of(boundsOf(PassFaceTags.NAME).left)
     }
 
-    /** The label is measured ahead of what stands beside it, so issuer content takes what it leaves. */
+    /** The label is measured ahead of the issuer text beside it, which takes what the label leaves. */
     @Test
-    fun noLogoLogoTextOrHeaderFieldCutsCoversOrShortensTheLabel() {
+    fun noLogoTextOrHeaderFieldCutsCoversOrNarrowsTheLabel() {
         val long = "Harbour Line and Northern Ferries Joint Ticketing Office ".repeat(8)
+        val logoAlone = pass(images = mapOf(ImageRole.Logo to LOGO), expirationDate = PassInstant(0L))
         val crowded =
-            pass(
+            logoAlone.copy(
                 logoText = long,
-                fields = PassFields(header = List(4) { field("f$it", label = long, value = long) }),
-                images = mapOf(ImageRole.Logo to LOGO),
-                expirationDate = PassInstant(0L),
+                frontFields = PassFields(header = List(4) { field("f$it", label = long, value = long) }),
             )
-        val alone = pass(expirationDate = PassInstant(0L))
-        show(alone)
-        val whole = boundsOf(PassFaceTags.EXPIRED_LABEL).width
 
         for (fontScale in listOf(1f, 2f)) for (width in listOf(FACE_WIDTH, 260.dp)) {
-            show(alone, width = width, fontScale = fontScale)
+            // The logo's slot, the widest a pass can ask for, is measured first; the label has the rest to itself.
+            show(logoAlone, width = width, fontScale = fontScale)
+            awaitDecodeOf(LOGO, cache, faceImageBounds(LOGO_MAX_WIDTH, LOGO_HEIGHT, composeRule.density))
             val uncrowded = boundsOf(PassFaceTags.EXPIRED_LABEL)
             show(crowded, width = width, fontScale = fontScale)
-            awaitDecodeOf(LOGO, cache, faceImageBounds(LOGO_MAX_WIDTH, LOGO_HEIGHT, composeRule.density))
             val which = "at $fontScale in $width"
             val label = boundsOf(PassFaceTags.EXPIRED_LABEL)
 
+            assertWithMessage("width $which").that(label.width).isWithin(1f).of(uncrowded.width)
+            assertWithMessage("height $which").that(label.height).isWithin(1f).of(uncrowded.height)
             for (layout in labelLayouts()) {
                 val widest = (0 until layout.lineCount).maxOf { layout.getLineRight(it) - layout.getLineLeft(it) }
                 assertWithMessage("cut $which").that(layout.isCut()).isFalse()
                 assertWithMessage("lines in its box $which").that(widest).isAtMost(label.width + 1f)
             }
             assertWithMessage("in the face $which").that(boundsOf(FACE).holds(label)).isTrue()
-            // The widest logo takes its slot first; beyond that, a crowded header leaves the label what it had alone.
-            if (width == FACE_WIDTH && fontScale == 1f) {
-                assertWithMessage("whole $which").that(label.width).isWithin(1f).of(whole)
-            } else {
-                assertWithMessage("lines $which").that(label.height).isAtLeast(uncrowded.height)
-            }
             val beside = allNodes().filter { it.texts().isNotEmpty() && it.id !in labelNodes().map { own -> own.id } }
             for (node in beside) {
                 val over = node.laidOut().overlaps(label)

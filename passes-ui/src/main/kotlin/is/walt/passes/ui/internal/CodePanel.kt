@@ -59,7 +59,7 @@ internal fun CodePanel(
             DisableSelection {
                 Text(
                     text = isolated(text),
-                    style = textStyle.inPanelInk(),
+                    style = textStyle.plainIn(CODE_PANEL_INK),
                     textAlign = TextAlign.Center,
                     // Cut short of the code above it: a mark stacked on this text must not add ink to the symbol.
                     modifier = Modifier.padding(horizontal = TEXT_INSET).clipToOwnSlot(above = TEXT_RISE),
@@ -90,10 +90,10 @@ internal fun ScannableFormat.spokenName(): Int =
         -> R.string.pass_code_barcode
     }
 
-/** The host's type in the panel's ink and plainly drawn, whatever paint or marking the style itself carries. */
-private fun TextStyle.inPanelInk(): TextStyle =
+/** The host's type in [ink] alone and plainly drawn, whatever paint or marking the style itself carries. */
+internal fun TextStyle.plainIn(ink: Color): TextStyle =
     copy(
-        color = CODE_PANEL_INK,
+        color = ink,
         background = Color.Unspecified,
         shadow = null,
         textDecoration = TextDecoration.None,

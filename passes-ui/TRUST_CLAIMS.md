@@ -214,7 +214,7 @@ subject or body to forward.
 
 **What the user sees.** On `PassFront`, a pass that has passed its `expirationDate` or
 is marked `voided: true` is washed. The face is drawn in the host's wash ground with
-every string in the host's wash ink, in place of the pass's colours; its background
+every issuer string in the host's wash ink, in place of the pass's colours; its background
 image is not drawn and its other images are drawn without their colours. The header
 carries the kernel's label where the first header field stood, or at the header's end
 when the pass has none: "Expired" over the day it expired, as the face's locale writes
@@ -229,8 +229,9 @@ scrim over what it covers and a pill reading "Expired" with that date, or "Voide
   and `nowEpochMillis`: voided wins over the date, and an expiry equal to now counts.
   No parameter displays another state. All of this assumes the host passes the current
   time as `nowEpochMillis` (`SECURITY.md`, the app's controls).
-- **No issuer colour is left.** The pass's colours are not drawn, a washed face decodes
-  no background, and every other image is drawn through a filter that keeps its greys
+- **No issuer colour is left outside the code panel,** apart from what "What it does
+  not hold" names. The pass's colours are not drawn, a washed face decodes no
+  background, and every other image is drawn through a filter that keeps its greys
   alone. A colour glyph, an emoji, takes no text colour, so issuer text that may hold
   one is drawn black and each pixel then takes the wash ink at the strength of its own
   darkness: letters come out in the ink and the glyph in tones of it. The test is the
@@ -238,17 +239,25 @@ scrim over what it covers and a pill reading "Expired" with that date, or "Voide
   a private-use one, or one the platform's Unicode does not know. The signed name's
   line is always drawn this way on a washed face.
 - **The label has a slot issuer content cannot take.** It is laid out as a header
-  field, the word over the date, and the header's row measures it ahead of the
-  `logoText` and the header fields beside it, which are cut to what it leaves. It has
+  field, the word over the date. The header's row measures the logo's slot, at most
+  109 dp wide, and then the label, ahead of the `logoText` and the header fields beside
+  it, which are cut to what it leaves. It has
   no line cap and no ellipsis, so it wraps where the row is narrower than it and is
-  never cut. No image shares its slot. Its words are the kernel's, in English in every
+  never cut. No image shares its slot. The word is in the host's small label type and
+  the date in its larger type, as a header field's label and value are, so the date is
+  the more prominent of the two. Its words are the kernel's, in English in every
   locale, and its date is ICU's text for the instant, left out if it would run past 32
-  characters. TalkBack reads the word and the date as one item, in the header.
+  characters or the expiry is before 1970, where a year before year 1 would print
+  with no era and read as one to come. It takes the host's type but no paint from it:
+  no background, shadow, brush, decoration or outline of the host's style, and no
+  selection highlight. TalkBack reads the word and the date as one item, in the header.
 - **The host's wash cannot hide it.** `ExpiredBadgeStyle` refuses, when it is
   constructed or copied, a wash ground or wash ink that is not opaque and a pair under
-  4.5 to one by WCAG's ratio. Every string on a washed face is in that ink, none
+  4.5 to one by WCAG's ratio, and the ground is painted as given, with no tint from
+  Material's elevation. Every issuer string and the label are in that ink, none
   thinned, and all but the tile's letter and a field over a strip stand on that flat
-  ground.
+  ground. The badge's words and a code's `altText` keep the colours they have on any
+  face.
 - **One switch.** `PassFront.showExpiredOverlay = false` removes the wash and its label
   on `PassFront`, and the face then draws as a current pass's does, for a host whose
   own chrome already presents the expired/voided state (e.g. walt-android's archival
@@ -259,9 +268,13 @@ scrim over what it covers and a pill reading "Expired" with that date, or "Voide
   state) keeps the breach legible in code review. `PassImportConfirm` takes the
   default, so a file already expired or voided is shown washed before it is accepted.
 
-**What it does not hold.** Every string on a washed face is in one ink, so only its slot
-and its words set the label apart from an issuer header field reading "Valid through
-2030", and an issuer design in greys looks much the same washed as not. The first
+**What it does not hold.** Every issuer string on a washed face is in the label's ink,
+so only its slot and its words set the label apart from an issuer header field reading
+"Valid through 2030", and an issuer design in greys looks much the same washed as not.
+Issuer words can stand beside the kernel's: a `logoText` ends 10 dp before the label
+and the next header field starts 16 dp after it, in the same ink, so a `logoText`
+reading "Not" or a field reading "Renewed" over a later date sits next to it, and a
+glyph drawn through the ink can look like a chip. The first
 primary field over a strip stands in the wash ink on the strip's own greys, so over a
 dark strip a dark ink is hard to read; the label stands on the flat ground. A colour
 glyph on a code point the test above passes over keeps its colours, and so does an
@@ -276,22 +289,24 @@ overlay faint. Neither reaches the wash on `PassFront`.
   date, equal epoch as expired, future as none, no expiration as none.
 - `ExpiredBadgeStyleTest` pins the wash pair: taken at 4.5 to one, refused just under
   it, refused when either colour is not opaque, held to the same rule through `copy`,
-  and with no default.
+  with no default, and a refusal that names the pair and its ratio.
 - `ExpiredWordsTest` pins the words: the date by locale and by zone, "Voided" with no
-  date, and that no instant, locale tag or zone id throws or lengthens the label.
+  date, no date for an expiry before 1970 or for a date over the bound, and that no
+  instant, locale tag or zone id throws or lengthens the label.
 - `PassFaceWashTest` pins the label on the face: for an expired pass, a voided one
   whatever its date, and an expiry equal to now; removed by `showExpiredOverlay` alone,
   whatever the badge switch, the user label, the cache or the layout direction; in the
-  first header field's slot with the next two after it, or at the header's end; whole
-  beside the widest logo, a long `logoText` and four long header fields, at twice the
-  font scale and in a narrow face; with no image or text over it; read as one item
-  ahead of the signed name. It also pins that a washed face neither draws nor decodes
+  first header field's slot with the next two after it, or at the header's end; the
+  size it has beside the widest logo alone when a long `logoText` and four long header
+  fields stand beside it too, at twice the font scale and in a narrow face; with no
+  image or text over it; read as one item ahead of the signed name. It also pins that a washed face neither draws nor decodes
   a background, still draws its other images, its code, its name line and its badge,
   and is one face at every signature status.
 - `PassFaceWashHelpersTest` pins which strings are drawn through the ink and the
   arithmetic that turns black into the ink and white into nothing.
-- `TrustClaimSurfaceTest` covers the default label and each opt-out on `PassFront`, and
-  the overlay's pill for each state and in the locale it is passed.
+- `TrustClaimSurfaceTest` covers the default label and each opt-out on `PassFront`, the
+  label on `PassImportConfirm` for an expired file and a voided one, and the overlay's
+  pill for each state and in the locale it is passed.
 - `ComposableSurfaceLockTest.passFrontHasExactlyTenUserVisibleParameters` pins the
   widest `PassFront` overload, which has no `ExpiredOverlayState` parameter. No test
   forbids a second `PassFront` overload; review enforces it.
@@ -303,8 +318,12 @@ overlay faint. Neither reaches the wash on `PassFront`.
   after a control that the device draws it in one; the logo, a strip, a thumbnail and
   a footer in greys alone, each in its slot; an event ticket's background gone and its
   thumbnail grey; the code panel white with black ink and the badge in its colours.
-  `ExpiredOverlayInstrumentedTest` reads the standalone overlay's scrim as black at
-  the host's strength, with the pill in the host's pill colour.
+  `PassFaceWashHostThemeInstrumentedTest` reads, under a host theme that would paint
+  over the wash: a wash ground in the scheme's surface colour untinted on an elevated
+  surface that does take the tint, and a label with nothing of a host style's
+  background, shadow, brush, decoration or outline. `ExpiredOverlayInstrumentedTest`
+  reads the standalone overlay's scrim as black at the host's strength, with the pill
+  in the host's pill colour.
 
 ## 6. Bounded image rendering
 
@@ -396,24 +415,24 @@ event ticket with no strip; and a background only on an event ticket with no str
 event ticket's strip rules out its background and thumbnail whether the strip decodes or
 is refused. Each image is clipped to its slot, the card's shape clips everything the
 face draws, and no image is drawn over the signed name's line, the badge, the expired
-label or the code panel. The footer sits on the face's ground above the white panel, never inside it. The
-strip has the primary fields' place, under the badge. An event ticket's background lies
-under the whole face: the name line, the badge and the fields are drawn over it, and the
+label or the code panel. The footer sits on the face's ground above the white panel,
+never inside it. The strip has the primary fields' place, under the badge. An event
+ticket's background lies under the whole face: the name line, the badge and the fields are drawn over it, and the
 code panel is opaque white over it. Which image draws depends on the pass file, the
 locale, the screen's density and whether the face is washed (section 5: no background,
-the others without their colours), never on signature status, and no parameter turns
-the images off apart from `showExpiredOverlay` restoring an expired pass's own. A
-refused logo gives its slot to the icon and a refused icon to the letter
-tile, and the face then draws as it does for a pass without that image. Any other
+the others without their colours), never on signature status. No parameter turns the
+images off, and only `showExpiredOverlay` changes them: off, an expired pass draws its
+own. A refused logo gives its slot to the icon and a refused icon to the letter tile,
+and the face then draws as it does for a pass without that image. Any other
 refused image leaves its slot empty at the size it had, so nothing else on the face
 moves. The footer is fitted whole in its strip. The thumbnail's slot takes the image's
 shape from its header, held between 2:3 and 3:2, and an image outside those shapes is
 cropped to the slot, never stretched. A strip's slot is as wide as the card and as high
 as PassKit's strip box for the style, whatever the image's header says and however much
 text stands over it. The image is cropped to it, never stretched, the field over it
-keeps the pass's colours, and a value too long for the slot runs on under it over the
-face's ground. So the largest sharp picture a pass can put on its face is that box, a
-row's gap under the badge, or with the badge off where the badge would stand. No image
+keeps the pass's colours, or takes the wash ink on a washed face, and a value too long
+for the slot runs on under it over the face's ground. So the largest sharp picture a
+pass can put on its face is that box, a row's gap under the badge, or with the badge off where the badge would stand. No image
 takes its size from its decoded pixels: each is measured at the size its slot fixed, so
 in a host that gives the face no width bound a strip or a footer, whose width is the
 face's, is not drawn. The background is cropped to the card and blurred by its decode
@@ -425,12 +444,14 @@ description.
 
 The line between a boarding pass's origin and destination, with the pictogram for its
 `transitType`, is not a pass image: the kernel draws it from paths compiled into it, in
-the pass's label colour, and decodes nothing for it.
+the pass's label colour or the wash ink on a washed face, and decodes nothing for it.
 
-Issuer text cannot take the kernel's parts of the face either. Every text in the header
-has a line cap, so the header is never taller than the logo slot or two lines of header
-text, whichever is taller, and that is the most a pass can lower the signed name and the
-badge. Every issuer text is cut a little past its own bounds, so marks stacked on a
+Issuer text cannot take the kernel's parts of the face either. Every issuer text in the
+header has a line cap, so the header is never taller than the logo slot or two lines of
+header text, whichever is taller, and that is the most a pass can lower the signed name
+and the badge. On a washed face the kernel's label has no cap: where the row is
+narrower than the label it wraps, and the header is taller by the label's own lines
+(section 5). Every issuer text is cut a little past its own bounds, so marks stacked on a
 letter are not drawn over the name line, the badge or another slot; a code's `altText`
 is cut short of the symbol above it; and inside the name line a user label and the
 signed name are each cut at the gap between them. Field text below the header has no
@@ -614,10 +635,9 @@ memory corruption. What a decode costs was measured only for the cases named her
   rounded shape; over a background, the badge in its own colours, the code panel white
   and the name line in the pass's label colour; an event ticket's thumbnail over its
   background; no background pixel on an event ticket that has a strip; a strip and a
-  background painted the same at every signature status. `PassFaceInstrumentedTest` reads
-  pixels on a device: the logo's own pixels
-  inside its slot, the tile in the face's colours at any name, one that opens with an
-  emoji included, the face cut to its rounded shape, the code panel white with black ink
+  background painted the same at every signature status. `PassFaceInstrumentedTest`
+  reads pixels on a device: the logo's own pixels inside its slot, the tile in the
+  face's colours at any name, one that opens with an emoji included, the face cut to its rounded shape, the code panel white with black ink
   under pass colours, the footer fitted on the face's ground with the panel under it
   still white, a thumbnail wider than its slot cropped to its rounded shape and not
   stretched, the route line in the pass's label colour with a pictogram of its own for

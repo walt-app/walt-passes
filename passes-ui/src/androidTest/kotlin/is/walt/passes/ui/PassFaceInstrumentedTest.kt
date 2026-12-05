@@ -78,7 +78,7 @@ class PassFaceInstrumentedTest : PassFaceDeviceTestBase() {
 
     @Test
     fun theLetterTileIsPaintedInTheFacesColoursWhateverTheNameOrStyle() {
-        val tileGround = PassFaceColors(GROUND, INK, LABEL).tileGround.compositeOver(GROUND)
+        val tileGround = PassFaceColors(GROUND, INK, LABEL, washed = false).tileGround.compositeOver(GROUND)
         // The last name would show a green tick if the tile took an emoji.
         val names = listOf("Acme Rail", "Zebra Lines", "\u00D8rsted", "\u2705 Bank")
         val faces = names.map { pass(organizationName = it) } + PassType.entries.map { pass(type = it) }

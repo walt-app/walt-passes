@@ -26,7 +26,7 @@ Pre-alpha. No releases yet.
 | Pass content never appears in logs or telemetry | `passes-core` - `TelemetryGuard` interface; structurally PII-forbidden by API shape |
 | Back-field URLs go through a visible-confirmation flow before opening | `passes-ui` - `B3UrlConfirmSheet` composable; the host shows it and opens the target only on confirm |
 | Pass deletion is irreversible; deleted content is overwritten in the database file (what can survive: `SECURITY.md`, Known residuals) | `passes-storage` - deletion logic; SQLCipher's `secure_delete` |
-| Expired passes show an "Expired" badge but are not auto-deleted | `passes-ui` + `passes-storage` |
+| Expired and voided passes are marked "Expired" or "Voided" but are not auto-deleted | `passes-ui` + `passes-storage` |
 | PDF document import is contained in an isolated renderer process; the kernel never extracts or parses fields from the bytes and builds no share intent for them | [`docs/PDF_THREAT_MODEL.md`](docs/PDF_THREAT_MODEL.md); [`docs/adr/0005-pdf-document-support.md`](docs/adr/0005-pdf-document-support.md); `passes-pdf` |
 
 ## Modules
@@ -38,7 +38,7 @@ Thirteen Gradle modules; [`docs/module-map.md`](docs/module-map.md) holds each o
 **In:**
 - All five PKPASS types: boarding pass, event ticket, coupon, store card, generic.
 - PKPASS file import via OS-level intent filter and in-app file picker.
-- Front + back fields displayed, values formatted by their date, number and currency styles; barcode/QR rendering; full localization (all locales retained, re-render on locale change); expired badge; visible-URL confirmation for back-field actionables.
+- Front + back fields displayed, values formatted by their date, number and currency styles; barcode/QR rendering; full localization (all locales retained, re-render on locale change); expired / voided wash and label; visible-URL confirmation for back-field actionables.
 - Encrypted local storage; irreversible deletion.
 - PDF document import (e.g., concert tickets distributed as PDF) as a sibling concept to PKPASS. Rendering happens in an isolated process; the kernel never extracts or parses fields from PDF bytes and builds no share intent for them. A host export that carries documents is the host's (ADR 0005 D8). See [`docs/PDF_THREAT_MODEL.md`](docs/PDF_THREAT_MODEL.md) and [`docs/adr/0005-pdf-document-support.md`](docs/adr/0005-pdf-document-support.md).
 - Image document import (PNG, JPEG, WebP). The original bytes decode only in an isolated process, as does reading a barcode out of the image.

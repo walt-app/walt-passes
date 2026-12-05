@@ -10,7 +10,7 @@ import `is`.walt.passes.ui.theme.toComposeColor
  * Every colour the pass face paints its ground and issuer text with; the code panel and the badge take none.
  * [washed] says they are the host's wash and not the pass's, which also strips the colour from images and emoji.
  */
-internal data class PassFaceColors(val ground: Color, val ink: Color, val label: Color, val washed: Boolean = false) {
+internal data class PassFaceColors(val ground: Color, val ink: Color, val label: Color, val washed: Boolean) {
     /** The letter tile's ground: the face's ink thinned over its ground, never a colour of the tile's own. */
     val tileGround: Color get() = ink.copy(alpha = TILE_GROUND_ALPHA)
 }
@@ -28,6 +28,7 @@ internal fun passFaceColors(colors: PassColors, surface: Color, onSurface: Color
         ground = colors.background?.toOpaqueColor() ?: surface,
         ink = ink,
         label = colors.label?.toOpaqueColor() ?: ink.copy(alpha = UNSTATED_LABEL_ALPHA),
+        washed = false,
     )
 }
 

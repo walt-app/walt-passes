@@ -73,10 +73,9 @@ public fun PassFront(
     val band = signatureStatus.toBand()
     val fieldValues = FieldValueContext(locale, TimeZone.getDefault().id, nowEpochMillis)
     // The state is computed here and nowhere else; the one switch draws an expired pass's face unwashed (D5).
-    val expired = remember(pass.voided, pass.expirationDate, showExpiredOverlay, fieldValues) {
-        val state = if (showExpiredOverlay) ExpiredOverlayState.from(pass, nowEpochMillis) else ExpiredOverlayState.None
-        expiredWords(state, locale, fieldValues.timeZoneId)
-    }
+    val state = if (showExpiredOverlay) ExpiredOverlayState.from(pass, nowEpochMillis) else ExpiredOverlayState.None
+    val zone = fieldValues.timeZoneId
+    val expired = remember(state, locale, zone) { expiredWords(state, locale, zone) }
     // Keyed on what each reads, never the pass: Pass.equals compares every image's bytes.
     val strings = remember(pass.locales, locale) { pass.resolveLocalizedStrings(locale) }
     LaunchedEffect(pass.type, pass.serialNumber, pass.organizationName, band) {
@@ -101,7 +100,8 @@ public fun PassFront(
             contentColor = colors.ink,
             shape = RoundedCornerShape(CARD_RADIUS),
         ) {
-            Box {
+            // Material tints a surface of the scheme's surface colour by its elevation; the wash ground takes none.
+            Box(if (colors.washed) Modifier.background(colors.ground) else Modifier) {
                 PassFaceBackground(pass, face, Modifier.matchParentSize())
                 PassFace(pass, band, userLabel, showSignatureBadge, face)
             }

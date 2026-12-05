@@ -2,15 +2,28 @@ package `is`.walt.passes.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Typography
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
@@ -20,6 +33,7 @@ import `is`.walt.passes.core.Pass
 import `is`.walt.passes.core.PassFields
 import `is`.walt.passes.core.PassInstant
 import `is`.walt.passes.core.PassType
+import `is`.walt.passes.core.SignatureStatus
 import `is`.walt.passes.core.TransitType
 import `is`.walt.passes.ui.PassFaceFixtures.GROUND
 import `is`.walt.passes.ui.PassFaceFixtures.HOST_SURFACE
@@ -41,6 +55,7 @@ import `is`.walt.passes.ui.internal.STRIP_HEIGHT
 import `is`.walt.passes.ui.internal.STRIP_WIDTH
 import `is`.walt.passes.ui.internal.THUMBNAIL_HEIGHT
 import `is`.walt.passes.ui.internal.THUMBNAIL_WIDTH
+import `is`.walt.passes.ui.theme.PassesTheme
 import `is`.walt.passes.ui.theme.toComposeColor
 import org.junit.Rule
 import org.junit.Test
@@ -208,7 +223,8 @@ class PassFaceWashInstrumentedTest : PassFaceDeviceTestBase() {
 
     @Test
     fun onAWashedFaceTheCodePanelIsWhiteWithBlackInkAndTheBadgeKeepsItsColours() {
-        show(expired(PassType.Generic).copy(barcode = qr(altText = "ALT 123")))
+        // A short face: on a small screen the panel of a tall one is below the window, where nothing is captured.
+        show(pass(barcode = qr(altText = "ALT 123"), expirationDate = EXPIRED))
 
         val panel = captured(composeRule.onNodeWithTag(PassFaceTags.CODE_PANEL))
         val altText = captured(composeRule.onNodeWithText(isolated("ALT 123"), useUnmergedTree = true))
@@ -250,11 +266,88 @@ class PassFaceWashInstrumentedTest : PassFaceDeviceTestBase() {
         // U+1F534, a red circle: in every emoji font since the first, and one flat colour.
         const val RED_CIRCLE = "\uD83D\uDD34"
 
-        // Before the fixed now of these tests.
-        val EXPIRED = PassInstant(-1L)
+        // The fixed now of these tests, which counts as expired, and the earliest instant the label dates.
+        val EXPIRED = PassInstant(0L)
 
         val BADGE_GROUND = PassFaceFixtures.semantics.signatureBadge.unsignedBackground.toComposeColor()
         val BADGE_INK = PassFaceFixtures.semantics.signatureBadge.unsignedForeground.toComposeColor()
+    }
+}
+
+/** A washed face under a host theme that would paint over it: the ground and the label stay as the wash sets them. */
+@RunWith(AndroidJUnit4::class)
+class PassFaceWashHostThemeInstrumentedTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    /** Material tints a surface in the scheme's own surface colour by its elevation; the wash ground takes no tint. */
+    @Test
+    fun aWashGroundThatIsTheHostsSurfaceColourIsDrawnUntintedOnAnElevatedSurface() {
+        composeRule.setContent {
+            MaterialTheme(colorScheme = lightColorScheme(surface = WASH_GROUND, surfaceTint = Color.Red)) {
+                PassesTheme(PassFaceFixtures.semantics) {
+                    Surface(tonalElevation = 12.dp, modifier = Modifier.testTag(AROUND)) {
+                        Box(Modifier.padding(24.dp).width(300.dp)) { WashedFace() }
+                    }
+                }
+            }
+        }
+
+        val around = captured(composeRule.onNodeWithTag(AROUND))
+        val face = captured(composeRule.onNodeWithTag(FACE))
+
+        // The control: this host's own surface does take the tint.
+        assertThat(around.at(2, 2)).isNotEqualTo(WASH_GROUND.toArgb())
+        assertThat(face.at(face.width / 2, 2)).isEqualTo(WASH_GROUND.toArgb())
+    }
+
+    @Test
+    fun aHostsTypePaintsNothingOfItsOwnOnTheLabel() {
+        val loud =
+            TextStyle(
+                background = Color.Red,
+                shadow = Shadow(Color.Red, Offset(6f, 6f), blurRadius = 2f),
+                textDecoration = TextDecoration.LineThrough,
+                drawStyle = Stroke(width = 1f),
+            )
+        val type =
+            Typography().run {
+                copy(
+                    labelSmall = labelSmall.merge(loud).copy(brush = SolidColor(Color.Red)),
+                    titleMedium = titleMedium.merge(loud).copy(brush = SolidColor(Color.Red)),
+                )
+            }
+        composeRule.setContent {
+            MaterialTheme(colorScheme = lightColorScheme(surface = HOST_SURFACE), typography = type) {
+                PassesTheme(PassFaceFixtures.semantics) { Box(Modifier.width(337.dp)) { WashedFace() } }
+            }
+        }
+
+        val label = captured(composeRule.onNodeWithTag(PassFaceTags.EXPIRED_LABEL, useUnmergedTree = true))
+
+        assertThat(label.pixels.all { it.isABlendOf(WASH_GROUND.toArgb(), WASH_INK.toArgb()) }).isTrue()
+        // Filled, not outlined: whole strokes of the larger line are in the whole ink.
+        assertThat(label.pixels.count { it.isNear(WASH_INK.toArgb()) }).isAtLeast(SOLID_INK_PIXELS)
+    }
+
+    @Composable
+    private fun WashedFace() {
+        PassFront(
+            pass = pass(fields = PassFields(header = listOf(field("gate"))), expirationDate = PassInstant(0L)),
+            signatureStatus = SignatureStatus.Unsigned,
+            telemetry = NoopUiTelemetryGuard,
+            modifier = Modifier.testTag(FACE),
+            nowEpochMillis = 0L,
+        )
+    }
+
+    private companion object {
+        const val FACE = "face"
+        const val AROUND = "around"
+
+        // More than the hairline of an outlined date would hold at the whole ink.
+        const val SOLID_INK_PIXELS = 60
     }
 }
 

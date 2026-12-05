@@ -1,5 +1,6 @@
 package `is`.walt.passes.ui.theme
 
+import java.util.Locale
 import kotlin.math.pow
 
 /**
@@ -45,9 +46,12 @@ public data class ExpiredBadgeStyle(
     public val washInk: ArgbColor,
 ) {
     init {
-        require(washGround.isOpaque() && washInk.isOpaque()) { "The wash ground and the wash ink must be opaque." }
-        require(wcagContrast(washGround, washInk) >= MIN_WASH_CONTRAST) {
-            "The wash ink must stand at least $MIN_WASH_CONTRAST to one against the wash ground."
+        val pair = "wash ground %08X, wash ink %08X".format(Locale.ROOT, washGround.argb, washInk.argb)
+        require(washGround.isOpaque() && washInk.isOpaque()) { "Both wash colours must be opaque: $pair." }
+        val contrast = wcagContrast(washGround, washInk)
+        val ratio = "%.2f".format(Locale.ROOT, contrast)
+        require(contrast >= MIN_WASH_CONTRAST) {
+            "The wash ink must stand $MIN_WASH_CONTRAST to one on its ground: $pair is $ratio."
         }
     }
 }

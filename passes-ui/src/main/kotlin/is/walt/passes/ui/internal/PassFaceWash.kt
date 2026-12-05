@@ -5,7 +5,6 @@ import android.icu.lang.UCharacterCategory
 import android.icu.lang.UProperty
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -20,14 +19,12 @@ internal val INK_MASK_SOURCE: Color = Color.Black
 
 /**
  * Draws what follows in [ink] alone, each pixel taking as much of it as the pixel is dark: text drawn black comes out
- * in the ink exactly, and a colour glyph, which takes no text colour, in tones of it. Reaches as far as the slot's cut.
+ * in the ink exactly, and a colour glyph, which takes no text colour, in tones of it. Holds what [clipToOwnSlot] keeps.
  */
 internal fun Modifier.inOneInk(ink: Color): Modifier =
     drawWithCache {
         val paint = Paint().apply { colorFilter = ColorFilter.colorMatrix(inkMask(ink)) }
-        val side = SLOT_SIDE.roundToPx().toFloat()
-        val rise = SLOT_RISE.roundToPx().toFloat()
-        val reach = Rect(-side, -rise, size.width + side, size.height + rise)
+        val reach = slotReach(size)
         onDrawWithContent {
             drawIntoCanvas { canvas ->
                 canvas.saveLayer(reach, paint)

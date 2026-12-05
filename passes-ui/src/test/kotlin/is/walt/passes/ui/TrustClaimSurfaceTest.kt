@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.compose.ui.test.performClick
@@ -23,6 +24,7 @@ import `is`.walt.passes.core.PassInstant
 import `is`.walt.passes.core.PassLocale
 import `is`.walt.passes.core.PassType
 import `is`.walt.passes.core.SignatureStatus
+import `is`.walt.passes.ui.internal.PassFaceTags
 import `is`.walt.passes.ui.internal.expiredWords
 import `is`.walt.passes.ui.theme.ArgbColor
 import `is`.walt.passes.ui.theme.ExpiredBadgeStyle
@@ -839,6 +841,30 @@ class TrustClaimSurfaceTest {
         }
         composeRule.onNodeWithText(expectedTitle).assertIsDisplayed()
         composeRule.onNodeWithText(expectedBody).assertIsDisplayed()
+    }
+
+    /** The confirm passes `PassFront` no switch and no clock, so a file past its date shows expired before a save. */
+    @Test
+    fun importConfirmShowsAnExpiredFileAsExpired() =
+        importConfirmLabels(passFixture(expirationDate = PassInstant(0L)), word = "Expired")
+
+    @Test
+    fun importConfirmShowsAVoidedFileAsVoided() = importConfirmLabels(passFixture(voided = true), word = "Voided")
+
+    private fun importConfirmLabels(pass: Pass, word: String) {
+        composeRule.setContent {
+            ThemedHost {
+                PassImportConfirm(
+                    pass = pass,
+                    signatureStatus = SignatureStatus.Unsigned,
+                    telemetry = telemetry,
+                    onConfirm = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.onNodeWithTag(PassFaceTags.EXPIRED_LABEL).assertIsDisplayed()
+        composeRule.onNodeWithText(word).assertIsDisplayed()
     }
 
     @Test

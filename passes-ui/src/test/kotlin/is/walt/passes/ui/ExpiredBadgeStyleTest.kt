@@ -43,6 +43,16 @@ class ExpiredBadgeStyleTest {
         assertThrows(IllegalArgumentException::class.java) { taken.copy(washGround = ArgbColor(0x80FFFFFF.toInt())) }
     }
 
+    /** A host whose theme is refused reads which pair failed and by how much. */
+    @Test
+    fun aRefusalNamesThePairAndItsRatio() {
+        val tooClose = assertThrows(IllegalArgumentException::class.java) { style(WHITE, GREY_JUST_UNDER) }
+        val notOpaque = assertThrows(IllegalArgumentException::class.java) { style(WHITE, 0x80000000.toInt()) }
+
+        assertThat(tooClose).hasMessageThat().contains("wash ground FFFFFFFF, wash ink FF777777 is 4.48")
+        assertThat(notOpaque).hasMessageThat().contains("wash ground FFFFFFFF, wash ink 80000000")
+    }
+
     /** A default would draw a washed face in colours the host never chose (ADR 0003 D3). */
     @Test
     fun theWashPairHasNoDefault() {

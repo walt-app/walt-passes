@@ -13,12 +13,15 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import `is`.walt.passes.core.PassField
@@ -36,8 +39,12 @@ internal data class PassFaceContext(
     val locale: PassLocale,
     val imageCache: PassImageCache?,
     val telemetry: UiTelemetryGuard,
-    val expired: ExpiredWords? = null,
-)
+    val expired: ExpiredWords?,
+) {
+    init {
+        require(colors.washed == (expired != null)) { "A face is washed exactly when it carries the expired label." }
+    }
+}
 
 /** Semantics tags on the parts of the face a test has no text to find by. */
 internal object PassFaceTags {
@@ -91,17 +98,16 @@ internal fun IssuerText(
  */
 internal fun Modifier.clipToOwnSlot(above: Dp = SLOT_RISE, below: Dp = SLOT_RISE, beside: Dp = SLOT_SIDE): Modifier =
     drawWithContent {
-        // Rounded as layout rounds a gap, so a cut that is a whole gap ends where the next box begins.
-        val side = beside.roundToPx().toFloat()
-        clipRect(
-            left = -side,
-            top = -above.roundToPx().toFloat(),
-            right = size.width + side,
-            bottom = size.height + below.roundToPx().toFloat(),
-        ) {
-            this@drawWithContent.drawContent()
-        }
+        val reach = slotReach(size, above, below, beside)
+        clipRect(reach.left, reach.top, reach.right, reach.bottom) { this@drawWithContent.drawContent() }
     }
+
+/** How far past a slot of [size] its content is drawn: where [clipToOwnSlot] cuts, and what a layer over it holds. */
+internal fun Density.slotReach(size: Size, above: Dp = SLOT_RISE, below: Dp = SLOT_RISE, beside: Dp = SLOT_SIDE): Rect {
+    // Rounded as layout rounds a gap, so a cut that is a whole gap ends where the next box begins.
+    val side = beside.roundToPx().toFloat()
+    return Rect(-side, -above.roundToPx().toFloat(), size.width + side, size.height + below.roundToPx().toFloat())
+}
 
 /**
  * A field's label over [value], read by TalkBack as one item; [valueAutoSize], when given, picks the value's size.
@@ -198,6 +204,6 @@ internal val FIELD_GAP = 16.dp
 internal val FACE_ROW_GAP = 12.dp
 
 // Less than the row gap above and below, and than the 10 dp or more between columns.
-internal val SLOT_RISE = 8.dp
-internal val SLOT_SIDE = 4.dp
+private val SLOT_RISE = 8.dp
+private val SLOT_SIDE = 4.dp
 private const val FIELDS_PER_ROW = 4

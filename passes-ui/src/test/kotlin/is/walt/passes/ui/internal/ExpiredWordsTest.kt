@@ -9,6 +9,7 @@ import `is`.walt.passes.ui.ExpiredOverlayState
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import java.time.OffsetDateTime
 
 /** The kernel's words for an expired or voided pass, on Robolectric's ICU; a device's date may differ in spacing. */
 @RunWith(AndroidJUnit4::class)
@@ -62,8 +63,33 @@ class ExpiredWordsTest {
             val words = expiredWords(ExpiredOverlayState.Expired(PassInstant(instant)), PassLocale(tag), zone)
 
             assertWithMessage("$instant $tag $zone").that(words?.word).isEqualTo("Expired")
-            assertWithMessage("$instant $tag $zone").that(words?.date.orEmpty().length).isAtMost(MAX_DATE_CHARS)
+            assertWithMessage("$instant $tag $zone").that(words?.date.orEmpty().length)
+                .isAtMost(MAX_EXPIRED_DATE_CHARS)
         }
+    }
+
+    /** A year before year 1 prints with no era, so "-2030" would read as a date nineteen years on. */
+    @Test
+    fun anExpiryBeforeNineteenSeventyIsStatedWithNoDate() {
+        val beforeYearOne = OffsetDateTime.parse("-2030-06-15T00:00:00Z").toInstant().toEpochMilli()
+
+        for (instant in listOf(Long.MIN_VALUE, beforeYearOne, -1L)) {
+            val words = expiredWords(ExpiredOverlayState.Expired(PassInstant(instant)), PassLocale("en-GB"), "UTC")
+
+            assertWithMessage("$instant").that(words).isEqualTo(ExpiredWords("Expired", date = null))
+        }
+        assertThat(expiredWords(ExpiredOverlayState.Expired(PassInstant(0L)), PassLocale("en-GB"), "UTC"))
+            .isEqualTo(ExpiredWords("Expired", "1 Jan 1970"))
+    }
+
+    /** No medium date is this long, so the bound is tested on a date written here. */
+    @Test
+    fun aDateOverTheBoundIsLeftOutAndOneAtItIsKept() {
+        val atTheBound = "9".repeat(MAX_EXPIRED_DATE_CHARS)
+
+        assertThat(expiredOn(atTheBound)).isEqualTo(ExpiredWords("Expired", atTheBound))
+        assertThat(expiredOn(atTheBound + "9")).isEqualTo(ExpiredWords("Expired", date = null))
+        assertThat(expiredOn(null)).isEqualTo(ExpiredWords("Expired", date = null))
     }
 
     private fun label(state: ExpiredOverlayState, tag: String, zone: String = "UTC"): String? =
@@ -72,8 +98,5 @@ class ExpiredWordsTest {
     private companion object {
         // 2026-12-20T23:30:00Z
         val EXPIRED = ExpiredOverlayState.Expired(PassInstant(1_797_809_400_000L))
-
-        // The longest date the label keeps.
-        const val MAX_DATE_CHARS = 32
     }
 }
