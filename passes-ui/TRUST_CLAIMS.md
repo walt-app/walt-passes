@@ -247,11 +247,14 @@ code review. All of this assumes the host passes the current time as `nowEpochMi
 
 **What the user sees.** Pass images (logo, icon, strip, background, thumbnail, footer,
 plus their @2x and @3x variants) are decoded to fit the bounds the caller of
-`BoundedImage` passes and drawn there. `PassFront` draws some of them itself, through
-the same decode: the pass's logo in a slot in its header, or its icon when the pass has
-no logo or the logo is refused; a boarding pass's footer in a strip under its fields,
-above the code; and a generic pass's thumbnail at the end of its first primary field. It
-draws no strip or background yet (ADR 0003, face amendment). With neither logo nor icon,
+`BoundedImage` passes and drawn there. `PassFront` draws them itself, through the same
+decode, each on the styles PassKit shows it on (ADR 0003, face amendment): the pass's
+logo in a slot in its header, or its icon when the pass has no logo or the logo is
+refused; a boarding pass's footer in a strip under its fields, above the code; a generic
+pass's thumbnail at the end of its first primary field; the strip of an event ticket, a
+store card or a coupon from edge to edge of the card, with the first primary field over
+its foot; and, on an event ticket with no strip, its thumbnail and its background, drawn
+soft behind the whole face. With neither logo nor icon,
 the logo's slot holds a letter tile: the signed name's first letter or digit in the
 face's own colours, never an emoji or a symbol. An image larger than its bounds is
 scaled down to fit. An image the decoder refuses draws nothing. In a list that keeps a
@@ -303,7 +306,10 @@ bytes were imported or stored under. No parameter loosens the first three.
 - **Output bound.** The bitmap handed to the UI never exceeds the caller's
   `ImageRenderBounds` (default 1920 x 1920). `PassFront` sets its own: twice the pixels
   of each image's box on this screen (the logo slot at its widest, the footer's strip at
-  286 x 15 dp, the thumbnail's box of 80 x 100 dp), and never over the default. A larger
+  286 x 15 dp, the thumbnail's box of 80 x 100 dp, a strip's box of 375 x 98 dp on an
+  event ticket and 375 x 144 dp on a store card and a coupon), and never over the
+  default. An event ticket's background has a fixed box of 18 x 22 pixels instead, far
+  under its slot: drawing so small a decode across the face is what blurs it. A larger
   source is decoded at its size divided by the smallest whole number that fits the
   bounds, keeping the middle pixel of each block, as the platform samples when asked for
   that size. On its tighter axis it comes back between half the bounds and the bounds,
@@ -322,19 +328,29 @@ the decode that no check names is refused as `Other`. An `OutOfMemoryError`
 propagates.
 
 **On the face.** `PassFront` decodes an image only when it draws it: the icon is not
-decoded while the logo draws, a footer is decoded only on a boarding pass and a
-thumbnail only on a generic pass, and no strip or background is decoded at all. Each
-image is clipped to its slot, the card's shape clips everything the face draws, and no
-image is drawn over the signed name's line, the badge or the code panel: the footer sits
-on the face's ground above the white panel, never inside it. Which image draws depends
-on the pass file, the locale and the screen's density, never on signature status, and no
-parameter turns the images off. A refused logo gives its slot to the icon and a refused
-icon to the letter tile, and the face then draws as it does for a pass without that
-image. A refused footer or thumbnail leaves its slot empty at the size it had, so
-nothing else on the face moves. The footer is fitted whole in its strip. The thumbnail's
-slot takes the image's shape from its header, held between 2:3 and 3:2, and an image
-outside those shapes is cropped to the slot, never stretched. The images carry no
-content description.
+decoded while the logo draws; a footer is decoded only on a boarding pass; a strip only
+on an event ticket, a store card or a coupon; a thumbnail only on a generic pass or an
+event ticket with no strip; and a background only on an event ticket with no strip. An
+event ticket's strip rules out its background and thumbnail whether the strip decodes or
+is refused. Each image is clipped to its slot, the card's shape clips everything the
+face draws, and no image is drawn over the signed name's line, the badge or the code
+panel. The footer sits on the face's ground above the white panel, never inside it. The
+strip has the primary fields' place, under the badge. An event ticket's background lies
+under the whole face: the name line, the badge and the fields are drawn over it, and the
+code panel is opaque white over it. Which image draws depends on the pass file, the
+locale and the screen's density, never on signature status, and no parameter turns the
+images off. A refused logo gives its slot to the icon and a refused icon to the letter
+tile, and the face then draws as it does for a pass without that image. Any other
+refused image leaves its slot empty at the size it had, so nothing else on the face
+moves. The footer is fitted whole in its strip. The thumbnail's slot takes the image's
+shape from its header, held between 2:3 and 3:2, and an image outside those shapes is
+cropped to the slot, never stretched. A strip's slot is as wide as the card and as high
+as PassKit's strip box for the style, taller only when the primary field over it needs
+the room, whatever the image's header says; the image is cropped to it, never stretched,
+and the field over it keeps the pass's colours. The background is cropped to the card
+and blurred by its decode alone: decoded inside 18 x 22 pixels and drawn scaled up, with
+no render effect and no other reader of its bytes. The images carry no content
+description.
 
 The line between a boarding pass's origin and destination, with the pictogram for its
 `transitType`, is not a pass image: the kernel draws it from paths compiled into it, in
@@ -392,9 +408,9 @@ import. A memory-safety bug in zlib that crafted data reaches is code execution 
 app process, with everything the process can reach (`SECURITY.md`, Known residuals).
 An image in a stored pass is inflated each time it is shown and not already cached, so
 at least once in each app run that shows it. `PassImportConfirm` draws `PassFront`, so
-it inflates the images the face draws (the logo or icon, a boarding pass's footer, a
-generic pass's thumbnail) of a file the user has not yet accepted, each time it shows
-one, with no cache. The decoder itself is Kotlin: a bug in it
+it inflates the images the face draws (the logo or icon, and what the pass's style
+draws: a footer, a strip, or a thumbnail and a background) of a file the user has not
+yet accepted, each time it shows one, with no cache. The decoder itself is Kotlin: a bug in it
 is a refusal, a wrong picture, or time and memory within the limits below, not memory
 corruption. What a decode costs was measured only for the cases named here:
 
@@ -491,16 +507,37 @@ corruption. What a decode costs was measured only for the cases named here:
   signed name where it was; that the images and the tile are silent to TalkBack; that
   `PassImportConfirm` runs the same decode; and that one pass draws the same face at
   every signature status. `PassFaceBodiesTest` pins the footer and the thumbnail: only a
-  boarding pass keeps a slot for a footer and only a generic pass for a thumbnail, and
-  each is decoded there; the footer sits under the fields and above the code panel, the
-  thumbnail at the end of the first primary field; neither overlaps the name line, the
-  badge or the code panel; a refused one leaves its slot empty and moves nothing, and
-  one declaring more than the ceiling is refused with the face still inside its shape;
-  both are silent to TalkBack and the same at every signature status.
+  boarding pass keeps a slot for a footer and only a generic pass or an event ticket for
+  a thumbnail, and each is decoded there; the footer sits under the fields and above the
+  code panel, the thumbnail at the end of the first primary field; neither overlaps the
+  name line, the badge or the code panel; a refused one leaves its slot empty and moves
+  nothing, and one declaring more than the ceiling is refused with the face still inside
+  its shape; both are silent to TalkBack and the same at every signature status.
+  `PassFaceRolesTest` pins the table of the image kinds each style draws, and that only
+  an event ticket with no strip draws a background. `PassFaceStripTest` pins the strip,
+  and an event ticket's background and thumbnail: the strip from edge to edge of the
+  face under the badge, as high as its style's box, with the first primary field over
+  its foot inside the face's insets; a long value making the slot taller and not cut; a
+  refused strip, or one whose header declares another shape, moving nothing; the strip
+  cut with the other rows in a face of capped height; a background across the whole
+  face; beside a strip, drawn or refused, an event ticket's background and thumbnail
+  never decoded; a refused background or thumbnail moving nothing, and one over the
+  ceiling refused with the face in its shape; the strip and the thumbnail overlapping
+  neither the name line, the badge nor the code panel; all of them silent to TalkBack
+  and the same at every signature status.
   `PassFaceImageBoundsTest` pins the face's bounds at twice the slot and never over the
-  default, at any density, and the thumbnail's slot between 2:3 and 3:2 whatever its
-  header declares. `LetterTileTest` pins the tile's letter: a letter or a digit, never
-  an emoji. `PassFaceInstrumentedTest` reads pixels on a device: the logo's own pixels
+  default, at any density, the thumbnail's slot between 2:3 and 3:2 whatever its
+  header declares, and the background's fixed box. `LetterTileTest` pins the tile's
+  letter: a letter or a digit, never an emoji. `PassFaceStripInstrumentedTest` reads
+  pixels on a device: a strip's own pixels from edge to edge of the face with the
+  primary field over it in the pass's colours and nothing between; a strip wider than
+  its slot cropped and not stretched; a refused one leaving the face's ground; no ink
+  added to the badge or the name line by marks stacked on a field that fills its strip;
+  a background's hard edge drawn as a ramp at least half as wide as one of its decoded
+  pixels is drawn, inside the card's rounded shape; over a background, the badge in its
+  own colours, the code panel white and the name line in the pass's label colour; an
+  event ticket's thumbnail over its background; and no background pixel on an event
+  ticket that has a strip. `PassFaceInstrumentedTest` reads pixels on a device: the logo's own pixels
   inside its slot, the tile in the face's colours at any name, one that opens with an
   emoji included, the face cut to its rounded shape, the code panel white with black ink
   under pass colours, the footer fitted on the face's ground with the panel under it

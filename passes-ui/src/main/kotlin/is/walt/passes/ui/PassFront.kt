@@ -33,6 +33,7 @@ import `is`.walt.passes.ui.internal.FieldValueContext
 import `is`.walt.passes.ui.internal.LocalFieldValueContext
 import `is`.walt.passes.ui.internal.LocalLocalizedStrings
 import `is`.walt.passes.ui.internal.PassCodePanel
+import `is`.walt.passes.ui.internal.PassFaceBackground
 import `is`.walt.passes.ui.internal.PassFaceContext
 import `is`.walt.passes.ui.internal.PassFaceHeader
 import `is`.walt.passes.ui.internal.PassFaceTags
@@ -89,6 +90,7 @@ public fun PassFront(
             shape = RoundedCornerShape(CARD_RADIUS),
         ) {
             Box {
+                PassFaceBackground(pass, face, Modifier.matchParentSize())
                 PassFace(pass, band, userLabel, showSignatureBadge, face)
                 if (showExpiredOverlay && expired !is ExpiredOverlayState.None) {
                     ExpiredOverlay(state = expired, modifier = Modifier.matchParentSize())

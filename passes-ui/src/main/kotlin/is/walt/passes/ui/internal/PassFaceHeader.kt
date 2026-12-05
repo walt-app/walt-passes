@@ -31,7 +31,6 @@ import `is`.walt.passes.core.ImageKind
 import `is`.walt.passes.core.Pass
 import `is`.walt.passes.core.PngHeader
 import `is`.walt.passes.core.lookupOrSelf
-import `is`.walt.passes.core.pickImage
 import `is`.walt.passes.ui.PassImage
 import `is`.walt.passes.ui.core.isolated
 import `is`.walt.passes.ui.rememberPassImage
@@ -83,12 +82,12 @@ internal fun PassFaceHeader(pass: Pass, logoText: String?, face: PassFaceContext
 private fun PassLogo(pass: Pass, face: PassFaceContext) {
     val density = LocalDensity.current
     val bounds = remember(density) { faceImageBounds(LOGO_MAX_WIDTH, LOGO_HEIGHT, density) }
-    val logoBytes = pass.pickImage(ImageKind.Logo, face.locale, density.density)?.bytes
+    val logoBytes = pass.faceImage(ImageKind.Logo, face.locale, density.density)
     val logo = logoBytes?.let { rememberPassImage(it, bounds, face.imageCache, face.telemetry) }
     // The icon is picked, and so decoded, only when it is drawn.
     val iconBytes =
         if (logoBytes == null || logo is PassImage.Refused) {
-            pass.pickImage(ImageKind.Icon, face.locale, density.density)?.bytes
+            pass.faceImage(ImageKind.Icon, face.locale, density.density)
         } else {
             null
         }

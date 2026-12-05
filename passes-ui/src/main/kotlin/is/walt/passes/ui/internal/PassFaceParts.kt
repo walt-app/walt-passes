@@ -45,6 +45,8 @@ internal object PassFaceTags {
     const val NAME = "pass-face-name"
     const val BADGE = "pass-face-badge"
     const val ROUTE_LINE = "pass-face-route-line"
+    const val STRIP = "pass-face-strip"
+    const val BACKGROUND = "pass-face-background"
     const val THUMBNAIL = "pass-face-thumbnail"
     const val FOOTER = "pass-face-footer"
     const val CODE_PANEL = "pass-face-code-panel"

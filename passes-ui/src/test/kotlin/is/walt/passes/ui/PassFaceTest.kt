@@ -216,11 +216,14 @@ class PassFaceTest : PassFaceTestBase() {
 
         for (type in PassType.entries) {
             // The logo draws, so the icon does not; the roles left out are the ones this style draws when it has them.
+            // What an event ticket's strip rules out is `PassFaceStripTest`'s.
             val drawn =
                 when (type) {
                     PassType.BoardingPass -> setOf(ImageKind.Logo, ImageKind.Footer)
                     PassType.Generic -> setOf(ImageKind.Logo, ImageKind.Thumbnail)
-                    else -> setOf(ImageKind.Logo)
+                    PassType.StoreCard, PassType.Coupon -> setOf(ImageKind.Logo, ImageKind.Strip)
+                    PassType.EventTicket ->
+                        setOf(ImageKind.Logo, ImageKind.Strip, ImageKind.Background, ImageKind.Thumbnail)
                 }
             val undrawn =
                 ImageRole.entries.filterNot { it.kind in drawn }.associateWith { PassFaceFixtures.notAPng(it.ordinal) }

@@ -80,4 +80,18 @@ class PassFaceImageBoundsTest {
         assertThat(faceImageBounds(FOOTER_WIDTH, FOOTER_HEIGHT, density)).isEqualTo(ImageRenderBounds(1_144, 60))
         assertThat(faceImageBounds(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT, density)).isEqualTo(ImageRenderBounds(320, 400))
     }
+
+    @Test
+    fun aStripDecodesAtTwiceItsStylesBox() {
+        val density = Density(2f)
+
+        assertThat(faceImageBounds(STRIP_WIDTH, STRIP_HEIGHT, density)).isEqualTo(ImageRenderBounds(1_500, 576))
+        assertThat(faceImageBounds(STRIP_WIDTH, EVENT_STRIP_HEIGHT, density)).isEqualTo(ImageRenderBounds(1_500, 392))
+    }
+
+    /** Small is the blur: a tenth of PassKit's 180 x 220 box, in pixels, whatever the screen's density. */
+    @Test
+    fun theBackgroundDecodesInAFixedBoxFarUnderAnySlot() {
+        assertThat(BACKGROUND_DECODE_BOUNDS).isEqualTo(ImageRenderBounds(maxWidthPx = 18, maxHeightPx = 22))
+    }
 }

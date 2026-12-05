@@ -348,8 +348,9 @@ class PassFaceBodiesTest : PassFaceTestBase() {
 
     // -- Both images: which style, what a refusal leaves, what they may not cover --------------
 
+    /** An event ticket's thumbnail is drawn only without a strip, which `PassFaceStripTest` holds. */
     @Test
-    fun onlyABoardingPassHasAFooterSlotAndOnlyAGenericPassAThumbnailSlot() {
+    fun onlyABoardingPassHasAFooterSlotAndOnlyAGenericPassOrAnEventTicketAThumbnailSlot() {
         val images = mapOf(ImageRole.Footer to FOOTER, ImageRole.Thumbnail to THUMBNAIL)
         show(pass(images = images))
 
@@ -361,25 +362,10 @@ class PassFaceBodiesTest : PassFaceTestBase() {
             val expected =
                 when (type) {
                     PassType.BoardingPass -> listOf(PassFaceTags.FOOTER, PassFaceTags.ROUTE_LINE)
-                    PassType.Generic -> listOf(PassFaceTags.THUMBNAIL)
+                    PassType.Generic, PassType.EventTicket -> listOf(PassFaceTags.THUMBNAIL)
                     else -> emptyList()
                 }
             assertWithMessage(type.name).that(drawn).isEqualTo(expected)
-        }
-    }
-
-    @Test
-    fun theOtherStylesStillStackTheirPrimaryFieldsInTheRegularSize() {
-        show(pass())
-
-        for (type in listOf(PassType.EventTicket, PassType.StoreCard, PassType.Coupon)) {
-            shown = pass(type = type, fields = route())
-            composeRule.waitForIdle()
-
-            assertWithMessage(type.name).that(lineHeightOf("LIS")).isWithin(1f).of(px(HEADLINE_SMALL_LINE))
-            assertWithMessage(type.name)
-                .that(boundsOfText("Porto").top)
-                .isAtLeast(boundsOfText("LIS").bottom)
         }
     }
 
@@ -490,30 +476,14 @@ class PassFaceBodiesTest : PassFaceTestBase() {
 
     private fun thumbnailBounds() = faceImageBounds(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT, composeRule.density)
 
-    private fun lineHeightOf(text: String): Float =
-        layoutOfText(text).let { it.getLineBottom(0) - it.getLineTop(0) }
-
     /** Where the baseline of [text]'s last line lies on the screen. */
     private fun baselineOf(text: String): Float =
         boundsOfText(text).top + layoutOfText(text).lastBaseline
-
-    private fun isDrawn(tag: String): Boolean = allNodes().any { it.tag() == tag }
-
-    private fun contentDescriptions(): List<List<String>> =
-        allNodes().mapNotNull { it.config.getOrNull(SemanticsProperties.ContentDescription) }
-
-    private fun assertNoOverlapWithTheKernelsSlots(slot: String) {
-        val image = boundsOf(slot)
-        for (kernelSlot in listOf(PassFaceTags.NAME, PassFaceTags.BADGE, PassFaceTags.CODE_PANEL)) {
-            assertWithMessage("$slot over $kernelSlot").that(image.overlaps(boundsOf(kernelSlot))).isFalse()
-        }
-    }
 
     private companion object {
         // Sizes of the default Material scale, which PassFaceHost leaves as it is.
         val DISPLAY_LARGE = 57.dp
         val HEADLINE_LARGE = 32.dp
-        val HEADLINE_SMALL_LINE = 32.dp
 
         // A line of the display style drawn at headlineSmall's 24 sp: as tall as the font asks, 28.5 dp.
         val HEADLINE_SMALL_NATURAL_LINE = 28.5.dp

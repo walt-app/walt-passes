@@ -462,8 +462,8 @@ drawing its words whole, as bound (b) below asks, stay the host's.
 never opens Details meets no signature status on the detail surface, and the list
 carries none either (condition 1). The control that opens Details may sit a scroll below
 the face. The face is issuer content and, as `PassFront` draws pass images (ADR 0003,
-face amendment; the logo or icon, a boarding pass's footer and a generic pass's
-thumbnail so far), carries the issuer's artwork. An unsigned pass
+face amendment: the logo or icon and the images of the pass's style, a strip or a
+background across the face among them), carries the issuer's artwork. An unsigned pass
 can then depict a seal, a pill reading "Verified" or verified wording at detail scale
 while its status sits folded away: nothing in view tells it from a signed original.
 Supplied text can print the row's exact words in host type as well: inside Details, in

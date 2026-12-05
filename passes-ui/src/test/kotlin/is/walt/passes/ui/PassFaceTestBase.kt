@@ -137,6 +137,21 @@ abstract class PassFaceTestBase {
         return checkNotNull(node.textLayout())
     }
 
+    /** How tall the first line of [text] is drawn, which follows the size its type was laid out at. */
+    protected fun lineHeightOf(text: String): Float = layoutOfText(text).let { it.getLineBottom(0) - it.getLineTop(0) }
+
+    protected fun isDrawn(tag: String): Boolean = allNodes().any { it.tag() == tag }
+
+    protected fun contentDescriptions(): List<List<String>> =
+        allNodes().mapNotNull { it.config.getOrNull(SemanticsProperties.ContentDescription) }
+
+    protected fun assertNoOverlapWithTheKernelsSlots(slot: String) {
+        val image = boundsOf(slot)
+        for (kernelSlot in listOf(PassFaceTags.NAME, PassFaceTags.BADGE, PassFaceTags.CODE_PANEL)) {
+            assertWithMessage("$slot over $kernelSlot").that(image.overlaps(boundsOf(kernelSlot))).isFalse()
+        }
+    }
+
     /** Every text on the face with where it sits, which is what a refused image must not move. */
     protected fun layoutOfTexts(): List<String> = allNodes().filter { it.texts().isNotEmpty() }.map { it.describe() }
 
