@@ -1,6 +1,14 @@
 package `is`.walt.passes.ui
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.onNodeWithTag
@@ -243,6 +251,28 @@ class PassFaceBodiesTest : PassFaceTestBase() {
         val footer = boundsOf(PassFaceTags.FOOTER)
 
         assertThat(footer.bottom).isAtMost(boundsOf(PassFaceTags.FOOT).top)
+    }
+
+    /** Its width is the face's: with none to fill it takes none from its picture, and lays out as a refused one. */
+    @Test
+    fun inAHostThatGivesNoWidthBoundAFooterTakesNoSizeFromItsPicture() {
+        var footer by mutableStateOf(PassFaceFixtures.notAPng())
+        composeRule.setContent {
+            PassFaceHost {
+                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    val shown = boarding(images = mapOf(ImageRole.Footer to footer), barcode = qr())
+                    PassFront(shown, status, telemetry, Modifier.testTag(FACE), nowEpochMillis = 0L, imageCache = cache)
+                }
+            }
+        }
+        awaitRefusals(1)
+        val refused = allNodes().map { it.describe() }
+
+        footer = FOOTER
+        awaitDecodeOf(FOOTER, cache, footerBounds())
+
+        assertThat(allNodes().map { it.describe() }).isEqualTo(refused)
+        assertThat(boundsOf(PassFaceTags.FOOTER).width).isEqualTo(0f)
     }
 
     @Test

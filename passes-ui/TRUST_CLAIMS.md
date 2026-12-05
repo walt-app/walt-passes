@@ -347,7 +347,7 @@ cropped to the slot, never stretched. A strip's slot is as wide as the card and 
 as PassKit's strip box for the style, whatever the image's header says and however much
 text stands over it. The image is cropped to it, never stretched, the field over it
 keeps the pass's colours, and a value too long for the slot runs on under it over the
-face's ground. So the largest picture a pass can put on its face sharp is that box, a
+face's ground. So the largest sharp picture a pass can put on its face is that box, a
 row's gap under the badge, or with the badge off where the badge would stand. No image
 takes its size from its decoded pixels: each is measured at the size its slot fixed, so
 in a host that gives the face no width bound a strip or a footer, whose width is the
@@ -518,7 +518,8 @@ memory corruption. What a decode costs was measured only for the cases named her
   code panel, the thumbnail at the end of the first primary field; neither overlaps the
   name line, the badge or the code panel; a refused one leaves its slot empty and moves
   nothing, and one declaring more than the ceiling is refused with the face still inside
-  its shape; both are silent to TalkBack and the same at every signature status.
+  its shape; both are silent to TalkBack and the same at every signature status; and in
+  a host with no width bound a footer takes no width from its picture.
   `PassFaceRolesTest` pins the table of the image kinds each style draws: that only an
   event ticket with no strip draws a background, and that a strip found only among one
   locale's images rules the background and thumbnail out for every locale.
