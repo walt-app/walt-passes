@@ -15,15 +15,8 @@ import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import kotlin.math.max
 import kotlin.math.min
-import `is`.walt.passes.core.PassInstant
 import `is`.walt.passes.core.ScannableCard
-import `is`.walt.passes.core.ScannableCardCreateInput
-import `is`.walt.passes.core.ScannableCardCreateResult
-import `is`.walt.passes.core.ScannableCardId
-import `is`.walt.passes.core.ScannableCardInputValidator
 import `is`.walt.passes.core.ScannableFormat
-import kotlin.reflect.full.primaryConstructor
-import kotlin.reflect.jvm.isAccessible
 import `is`.walt.passes.ui.theme.ArgbColor
 import `is`.walt.passes.ui.theme.ExpiredBadgeStyle
 import `is`.walt.passes.ui.theme.PassesSemantics
@@ -255,7 +248,7 @@ class ScannableCardTrustSurfaceTest {
         // When the encoder fails the payload must still render, so the user can read it out.
         // An 11-digit EAN-13 trips the encoder; the validator would reject it, hence the fixture.
         composeRule.setContent {
-            ThemedHost { ScannableCardScreen(card = encoderRejectedEan13Fixture()) }
+            ThemedHost { ScannableCardScreen(card = encoderRejectedEan13Card()) }
         }
         composeRule.onNodeWithText("⁨12345678901⁩").assertIsDisplayed()
     }
@@ -265,68 +258,9 @@ class ScannableCardTrustSurfaceTest {
         MaterialTheme { PassesTheme(semantics = semantics, content = content) }
     }
 
-    private fun qrFixture(label: String = "Membership"): ScannableCard = card(
-        format = ScannableFormat.Qr,
-        payload = "WALT-MEMBER-12345",
-        label = label,
-    )
+    private fun qrFixture(label: String = "Membership"): ScannableCard = ScannableFixtures.card(label = label)
 
-    private fun code128Fixture(): ScannableCard = card(
-        format = ScannableFormat.Code128,
-        payload = "ABCDE12345",
-        label = "Gym",
-    )
-
-    private fun card(
-        format: ScannableFormat,
-        payload: String,
-        label: String,
-    ): ScannableCard {
-        val result = ScannableCardInputValidator.validate(
-            input = ScannableCardCreateInput(
-                payload = payload,
-                format = format,
-                label = label,
-            ),
-            id = ScannableCardId("test"),
-            createdAt = PassInstant(0L),
-        )
-        return (result as ScannableCardCreateResult.Success).card
-    }
-
-    /**
-     * Bypasses [ScannableCardInputValidator] so the test can hand
-     * [ScannableCardView] a payload that ZXing's writer rejects. The validator
-     * exists precisely to prevent this state in production, so the only way to
-     * reach the encoder-failure UI branch from a unit test is to invoke the
-     * type's internal constructor directly via kotlin-reflect. Limit usage to
-     * tests that need to assert behaviour of that defensive path.
-     *
-     * Bound by parameter name via `callBy` rather than positional `call`: a
-     * future add / remove / reorder of a primary-constructor parameter surfaces
-     * as a clear missing-key failure at test time, not a same-typed-field swap
-     * that quietly tests the wrong assertion.
-     */
-    private fun encoderRejectedEan13Fixture(): ScannableCard {
-        val ctor = requireNotNull(ScannableCard::class.primaryConstructor) {
-            "ScannableCard has no primary constructor"
-        }
-        ctor.isAccessible = true
-        val args = mapOf(
-            "id" to ScannableCardId("test"),
-            "payload" to "12345678901",
-            "format" to ScannableFormat.Ean13,
-            "label" to "Library card",
-            "createdAt" to PassInstant(0L),
-        )
-        val byName = ctor.parameters.associateBy { it.name }
-        val missing = args.keys - byName.keys
-        require(missing.isEmpty()) {
-            "ScannableCard primary constructor drifted; unknown params: $missing. " +
-                "Update encoderRejectedEan13Fixture before changing the data class."
-        }
-        return ctor.callBy(args.mapKeys { (name, _) -> byName.getValue(name) })
-    }
+    private fun code128Fixture(): ScannableCard = ScannableFixtures.card(ScannableFormat.Code128, label = "Gym")
 
     /** WCAG 2.x relative-luminance contrast ratio, ordered lighter-over-darker. */
     private fun contrastRatio(a: Color, b: Color): Float {

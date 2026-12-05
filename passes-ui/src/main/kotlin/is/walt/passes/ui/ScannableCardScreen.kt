@@ -98,9 +98,8 @@ private fun CodeCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                // POS-scan fallback for GH #102; only the detail surface is large enough.
-                // Sits on the face, not the code panel, so the panel stays a pure scan
-                // target.
+                // What a person reads out when a scan fails. On this surface it sits on the face,
+                // under the code panel.
                 SelectionContainer {
                     Text(
                         text = isolated(card.payload),

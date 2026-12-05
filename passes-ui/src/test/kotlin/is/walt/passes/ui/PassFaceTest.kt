@@ -490,6 +490,17 @@ class PassFaceTest {
     }
 
     @Test
+    fun aCodeWithNoAltTextSitsBetweenEqualInsets() {
+        show(pass(barcode = qr(altText = null)))
+
+        val code = composeRule.onNodeWithContentDescription("QR code", useUnmergedTree = true).bounds()
+        val panel = composeRule.onNodeWithTag(PassFaceTags.CODE_PANEL).fetchSemanticsNode().boundsInRoot
+
+        assertThat(code.top - panel.top).isWithin(1f).of(px(14.dp))
+        assertThat(panel.bottom - code.bottom).isWithin(1f).of(px(14.dp))
+    }
+
+    @Test
     fun aCodeThatCannotBeEncodedLeavesADescribedBlankOfItsSize() {
         show(pass(barcode = Barcode(BarcodeFormat.QR, "message", "x-no-such-charset", altText = null)))
 

@@ -11,13 +11,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertWithMessage
-import `is`.walt.passes.core.PassInstant
 import `is`.walt.passes.core.ScannableCard
-import `is`.walt.passes.core.ScannableCardCreateInput
-import `is`.walt.passes.core.ScannableCardCreateResult
-import `is`.walt.passes.core.ScannableCardId
-import `is`.walt.passes.core.ScannableCardInputValidator
-import `is`.walt.passes.core.ScannableFormat
 import `is`.walt.passes.ui.theme.ArgbColor
 import `is`.walt.passes.ui.theme.ExpiredBadgeStyle
 import `is`.walt.passes.ui.theme.PassesSemantics
@@ -161,18 +155,7 @@ class ScannableCardFaceTintInstrumentedTest {
         ),
     )
 
-    private fun qrFixture(): ScannableCard {
-        val result = ScannableCardInputValidator.validate(
-            input = ScannableCardCreateInput(
-                payload = "WALT-MEMBER-12345",
-                format = ScannableFormat.Qr,
-                label = "Membership",
-            ),
-            id = ScannableCardId("test"),
-            createdAt = PassInstant(0L),
-        )
-        return (result as ScannableCardCreateResult.Success).card
-    }
+    private fun qrFixture(): ScannableCard = ScannableFixtures.card(label = "Membership")
 
     private companion object {
         // Off-palette on purpose: none is a Material default or a 26.08.08 tint.
