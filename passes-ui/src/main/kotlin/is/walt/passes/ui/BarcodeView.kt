@@ -23,8 +23,8 @@ import `is`.walt.passes.core.BarcodeFormat
 import `is`.walt.passes.ui.internal.encodePassBarcodeMatrix
 
 /**
- * [barcode]'s symbol at no less than 240 x 240 dp (QR, Aztec) or 320 x 96 dp (PDF417, Code 128), with its `altText`
- * under it. A message that cannot be encoded as declared draws a blank of that size, never an altered payload.
+ * [barcode]'s symbol at no less than 240 x 240 dp (QR, Aztec) or 320 x 96 dp (PDF417, Code 128), its `altText` under
+ * it. A blank of that size, never an altered payload, for a message that cannot be encoded or a symbol too large.
  */
 @Composable
 public fun BarcodeView(
@@ -68,7 +68,7 @@ internal fun BarcodeFormat.minSizeDp(): Pair<Int, Int> =
         BarcodeFormat.PDF417, BarcodeFormat.Code128 -> 320 to 96
     }
 
-/** [barcode]'s symbol, three pixels to the dp of its minimum size, or null when its message cannot be encoded. */
+/** [barcode]'s symbol, three pixels to the dp of its minimum size, or null: see [encodePassBarcodeMatrix]. */
 @Composable
 internal fun rememberPassBarcodeBitmap(barcode: Barcode): Bitmap? {
     val zxingFormat = barcode.format.toZxing()

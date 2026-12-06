@@ -28,6 +28,8 @@ import `is`.walt.passes.core.resolveLocalizedStrings
 import `is`.walt.passes.ui.internal.FieldValueContext
 import `is`.walt.passes.ui.internal.LocalFieldValueContext
 import `is`.walt.passes.ui.internal.LocalLocalizedStrings
+import `is`.walt.passes.ui.internal.MAX_BACK_HEIGHT_PX
+import `is`.walt.passes.ui.internal.noTallerThan
 import java.util.TimeZone
 
 /**
@@ -44,6 +46,7 @@ import java.util.TimeZone
  *
  * Values print as [formatFieldValue] gives them for [locale], the device's zone and the time
  * the back was first composed; a value its style formatted is not scanned for links.
+ * Laid out at most 131,071 px tall where the host leaves the height open (ADR 0003).
  *
  * @param locale Drives `pass.strings` substitution via [Pass.resolveLocalizedStrings]
  *   and value formatting.
@@ -77,8 +80,9 @@ public fun PassBack(
             color = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.onSurface,
         ) {
+            // Held outside the padding, for the back as a whole, and inside it, where the fields are added up.
             Column(
-                modifier = Modifier.padding(20.dp),
+                modifier = Modifier.noTallerThan(MAX_BACK_HEIGHT_PX).padding(20.dp).noTallerThan(MAX_BACK_HEIGHT_PX),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 pass.backFields.forEach { field ->

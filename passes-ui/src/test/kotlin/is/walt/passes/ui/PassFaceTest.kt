@@ -478,6 +478,15 @@ class PassFaceTest : PassFaceTestBase() {
     }
 
     @Test
+    fun aCodeTooLargeToDrawLeavesADescribedBlankOfItsSize() {
+        show(pass(barcode = Barcode(BarcodeFormat.Code128, "A".repeat(8192), "iso-8859-1", altText = null)))
+
+        composeRule.onNodeWithContentDescription(BARCODE_RENDER_FAILURE_DESCRIPTION, useUnmergedTree = true)
+            .assertWidthIsEqualTo(320.dp)
+            .assertHeightIsEqualTo(96.dp)
+    }
+
+    @Test
     fun aPassWithNoCodeEndsInAFoot() {
         show(pass(barcode = null))
 
