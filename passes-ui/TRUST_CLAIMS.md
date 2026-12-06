@@ -457,11 +457,35 @@ narrower than the label it wraps, and the header is taller by the label's own li
 letter are not drawn over the name line, the badge or another slot; a code's `altText`
 is cut short of the symbol above it; and inside the name line a user label and the
 signed name are each cut at the gap between them. Field text below the header has no
-line cap, and long values or many fields push the code panel down the face. The code
+line cap, and long values or many fields push the code panel down the face, as far as
+the face's tallest height (below). The code
 panel is literally white with its `altText` painted black, whatever colours the pass
 declares and whatever the host's type carries, and the `altText` cannot be selected; a
 colour glyph in it, such as an emoji, keeps its own colours. A washed face's panel is
 the same white, undimmed (section 5).
+
+Where the host sets the width, a pass's text cannot set a height, or its code a bitmap,
+that the platform refuses to lay out or draw. Compose throws on a layout of 16,777,216 px or more on a side, and on a
+fixed size over 262,142 px tall beside a width under 8,191 px, which a child that fills
+its parent is given, as the face's background is. So where a host leaves the height
+open, as a vertical scroll does, `PassFront` is laid out at most 32,766 px tall and
+`PassBack` at most 131,071 px; a smaller height from the host stands, and a host that
+asks either for its intrinsic height is told no more than the bound. A row that starts
+past the bound is given no height and the row that crosses it is cut there: on a face
+the fields past it and then the code panel, on a back the fields past it and any link
+in them, with nothing to mark the cut. The signed name, the badge and a washed face's
+label are among the face's first rows and are drawn as on any face. Android throws on
+drawing a bitmap of over 100 MB, and ZXing's Code 128 writer widens its matrix with the
+message, so a pass's code is drawn from a bitmap of at most 1,048,576 pixels: a matrix
+over that is not made into a bitmap, a Code 128 message too long for any symbol of it
+to fit is never encoded, and the panel shows the described blank of a code that cannot
+be encoded. Two things these do not hold. The width: a face with no width bound takes
+its content's width, so the host gives `PassFront`, `PassBack` and `PassImportConfirm`
+a width of its own, never an open one and never their intrinsic width (`SECURITY.md`,
+the app's controls). And the work: every field is still composed and
+measured, and a code is encoded on the thread that composes it, so the time and memory
+a pass costs have no ceiling (`SECURITY.md`, Known residuals; ADR 0003, "a face and a
+back have a tallest height").
 
 A host may give `PassesTheme` a display face: a text style and a predicate saying which
 code points its font draws (ADR 0003, display face). The face draws `logoText` and
@@ -667,6 +691,32 @@ memory corruption. What a decode costs was measured only for the cases named her
   stacks those marks further than the cut allows. `OnlyBoundedImageTakesImageBytesTest`
   reads the sources: `BoundedImage` is the only public function, constructor or property
   in `passes-ui` whose signature names `ImageBytes`.
+- `PassSurfaceHeightTest` pins the tallest heights under Robolectric, in a vertical
+  scroll: a face with a background, a face and a back whose text is taller than any
+  size Compose lays out, and every style with such text in every field, each laid out
+  no taller than its bound, and the first three short of it by less than a line; a face
+  and a back in a row sized by its least or its greatest intrinsic height, the same,
+  and the row told no more; the signed name, the badge
+  and a washed face's label drawn inside a face at its bound, and its code panel left
+  less than a line; a face and a back under their bounds as tall as what they hold; and
+  a host's smaller height standing. `SurfaceHeightTest` pins the bounds against
+  Compose: each is a fixed size it takes, the face's beside a width of 65,534 px and
+  the back's beside 8,190 px; twice the back's is one too, and a pixel more is not; a
+  smaller height from the host stands; an open width is left open; beside a wider
+  width the height, and what an intrinsic height is held to, is one Compose pairs with
+  it; and a sum of rows that wraps past the largest Int is held as one too tall.
+  `PassBarcodeMatrixTest` pins
+  the code's budget against the pinned ZXing: a Code 128 symbol over it is refused,
+  whether its message is never encoded or the writer's matrix comes back too large; one
+  inside it is the writer's own matrix; no QR, Aztec or PDF417 symbol the writer
+  returns is refused; and a Code 128 message is refused unencoded only when its
+  smallest symbol, all digits, is over the budget. `PassFaceTest` pins that such a code
+  leaves the described blank of its size. `PassSurfaceLimitsInstrumentedTest` runs on a
+  device, where the platform's refusals are: a face with a Code 128 of the longest
+  message, and one whose message changes code set at every character, shows the
+  described blank and draws; `BarcodeView` draws a blank of its minimum size for the
+  second; a face at its bound over a background draws; and a back at its bound draws.
+  None pins a host's width, or the time or memory a pass costs.
 - `PassFaceDisplayFaceTest` pins the host's display face under Robolectric, with a
   predicate that refuses everything but printable Basic Latin, the isolates included:
   on `logoText` and every primary value of every style, on `PassImportConfirm`'s face

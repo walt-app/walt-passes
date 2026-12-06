@@ -9,8 +9,8 @@ import `is`.walt.passes.core.BarcodeMessageEncoding
 import java.nio.charset.Charset
 
 /**
- * Encodes an issuer barcode so the symbol carries [message] in the pass's declared [messageEncoding].
- * Null, never an altered payload, when [BarcodeMessageEncoding] refuses the charset or it cannot carry [message].
+ * An issuer barcode's symbol, carrying [message] in the pass's declared [messageEncoding]. Null, never an altered
+ * payload, when the charset is refused or cannot carry [message], the writer refuses it, or it is over the budget.
  */
 internal fun encodePassBarcodeMatrix(
     message: String,
@@ -25,9 +25,12 @@ internal fun encodePassBarcodeMatrix(
     // Without an ECI a scanner cannot know the charset, so the symbol would decode to other text.
     val announceable = hint == null || CharacterSetECI.getCharacterSetECI(charset) != null
     val hints = hint?.let { mapOf(EncodeHintType.CHARACTER_SET to it) }
+    val canFit = format != ZxingFormat.CODE_128 || code128CanFit(message.length, heightPx)
     // ZXing writers also throw unchecked exceptions on edge inputs; none may reach composition.
-    return if (encodable && announceable) {
-        runCatching { MultiFormatWriter().encode(message, format, widthPx, heightPx, hints) }.getOrNull()
+    return if (encodable && announceable && canFit) {
+        runCatching { MultiFormatWriter().encode(message, format, widthPx, heightPx, hints) }
+            .getOrNull()
+            ?.takeIf { it.width.toLong() * it.height <= MAX_CODE_MATRIX_PIXELS }
     } else {
         null
     }
@@ -50,6 +53,21 @@ private fun charsetHint(
     val unhinted = sameAsDefault || format == ZxingFormat.CODE_128
     return if (unhinted) null else charset.name()
 }
+
+/**
+ * Whether some Code 128 symbol of [chars] characters could fit the budget at [heightPx]: a symbol is 11 modules wide
+ * and holds two characters at most. A message that cannot is never encoded, so the writer builds no matrix for it.
+ */
+internal fun code128CanFit(chars: Int, heightPx: Int): Boolean =
+    CODE_128_SYMBOL_MODULES * ((chars + 1L) / 2) * maxOf(heightPx, 1) <= MAX_CODE_MATRIX_PIXELS
+
+/**
+ * The most pixels a matrix may have to be made into a bitmap, about twice the largest size the face asks for. ZXing's
+ * QR, Aztec and PDF417 writers refuse a message before they reach it; its Code 128 writer widens with the message.
+ */
+internal const val MAX_CODE_MATRIX_PIXELS: Long = 1L shl 20
+
+private const val CODE_128_SYMBOL_MODULES = 11L
 
 private fun BarcodeMessageEncoding.charset(): Charset =
     when (this) {

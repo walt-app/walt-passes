@@ -125,6 +125,12 @@ type scale. With one (ADR 0003, display face):
  *   only where the face is, with its `altText` under it in black. A pass without a code
  *   ends in a short foot.
  *
+ * Where the host leaves the height open, as a vertical scroll does, the face is laid
+ * out at most 32,766 px tall, so no text of a pass's makes it taller than Compose can
+ * lay out. Rows past that, the code panel last, are not drawn (ADR 0003, "a face and
+ * a back have a tallest height"). The host gives the face a width of its own, never an
+ * open one and never its intrinsic width (`SECURITY.md`, the app's controls).
+ *
  * Of a pass's images the face draws the logo or the icon; a boarding pass's footer; a
  * generic pass's thumbnail; the strip of an event ticket, a store card or a coupon;
  * and, on an event ticket with no strip, its thumbnail and its background, which lies
@@ -204,6 +210,10 @@ public fun signatureStatusWords(status: SignatureStatus, locale: PassLocale): St
  * [SecurityIntent]; passes-ui never invokes the host's outbound Intent directly. The
  * host's expected wiring is to display the corresponding confirmation sheet and call
  * `Intent.ACTION_VIEW` (or `ACTION_DIAL`, `ACTION_SENDTO`) only on confirm.
+ *
+ * Where the host leaves the height open, the back is laid out at most 131,071 px
+ * tall; fields past that are not drawn. The host gives the back a width of its own,
+ * never an open one and never its intrinsic width (`SECURITY.md`, the app's controls).
  */
 @Composable
 public fun PassBack(
@@ -306,6 +316,9 @@ public data class LinkSpan internal constructor(
  *
  * `altText`, when present in the [Barcode], is rendered below the barcode for
  * accessibility and as a fallback for scanners that fail.
+ *
+ * A message that cannot be encoded as declared, or whose matrix is over 1,048,576
+ * pixels, draws a blank of the minimum size, never an altered payload.
  */
 @Composable
 public fun BarcodeView(

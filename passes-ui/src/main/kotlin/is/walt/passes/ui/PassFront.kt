@@ -34,6 +34,7 @@ import `is`.walt.passes.ui.internal.FieldValueContext
 import `is`.walt.passes.ui.internal.INK_MASK_SOURCE
 import `is`.walt.passes.ui.internal.LocalFieldValueContext
 import `is`.walt.passes.ui.internal.LocalLocalizedStrings
+import `is`.walt.passes.ui.internal.MAX_FACE_HEIGHT_PX
 import `is`.walt.passes.ui.internal.PassCodePanel
 import `is`.walt.passes.ui.internal.PassFaceBackground
 import `is`.walt.passes.ui.internal.PassFaceContext
@@ -45,6 +46,7 @@ import `is`.walt.passes.ui.internal.PassPrimaryFields
 import `is`.walt.passes.ui.internal.clipToOwnSlot
 import `is`.walt.passes.ui.internal.expiredWords
 import `is`.walt.passes.ui.internal.inOneInk
+import `is`.walt.passes.ui.internal.noTallerThan
 import `is`.walt.passes.ui.internal.passFaceColors
 import `is`.walt.passes.ui.internal.toBand
 import `is`.walt.passes.ui.internal.washedFaceColors
@@ -121,9 +123,13 @@ private fun PassFace(
     showSignatureBadge: Boolean,
     face: PassFaceContext,
 ) {
-    Column {
+    // Held twice: the face as a whole, and the rows' column inside its padding. A host that sizes by intrinsic height
+    // asks for the rows' sum, and the padding around them cannot pass on one taller than Compose lays out.
+    Column(Modifier.noTallerThan(MAX_FACE_HEIGHT_PX)) {
         Column(
-            modifier = Modifier.padding(start = CARD_PADDING, end = CARD_PADDING, top = FACE_TOP_PADDING),
+            modifier = Modifier
+                .padding(start = CARD_PADDING, end = CARD_PADDING, top = FACE_TOP_PADDING)
+                .noTallerThan(MAX_FACE_HEIGHT_PX),
             verticalArrangement = Arrangement.spacedBy(FACE_ROW_GAP),
         ) {
             PassFaceHeader(pass, logoTextToDraw(pass, userLabel), face)
