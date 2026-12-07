@@ -32,10 +32,8 @@ public interface PdfRendererBinder {
     public suspend fun probe(pdf: ParcelFileDescriptor): ProbeResult
 
     /**
-     * Rasterise [page] of the PDF behind [pdf] into a [widthPx]x[heightPx] ARGB_8888
-     * buffer. [sourceRect] selects a portion of the page in normalised [0, 1] page
-     * coordinates; invalid rects are rejected by the renderer (`wpass-f4b`). ADR 0005
-     * D7's 4 MP cap applies to the output size and is unchanged by the sub-rect.
+     * Rasterise [page] of [pdf] into at most [widthPx] x [heightPx] ARGB_8888 pixels, the page or the
+     * [sourceRect] region of it; an invalid rect or a size over ADR 0005 D7's 4 MP cap is rejected.
      */
     public suspend fun render(
         pdf: ParcelFileDescriptor,
@@ -58,7 +56,7 @@ public sealed interface RenderSourceRect {
     /**
      * Sub-rectangle in normalised page coordinates: `(0, 0)` is top-left, `(1, 1)` is
      * bottom-right. Invalid rects (outside the unit square, zero area, reversed) are
-     * rejected by the renderer with [DocumentRejectedKind.RendererFailed].
+     * rejected by the renderer with [DocumentRejectedKind.RendererFailed]. Rasterised white to its edges.
      */
     public data class SubRect(
         public val left: Float,

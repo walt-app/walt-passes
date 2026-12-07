@@ -23,8 +23,11 @@ class ThumbnailPngTest {
         for (y in 30 until 50) for (x in 0 until 60) render.setPixel(x, y, Color.WHITE)
         render.setPixel(30, 40, Color.BLACK)
 
-        val png = thumbnailPng(render)
-        render.recycle()
+        val png = try {
+            thumbnailPng(render)
+        } finally {
+            render.recycle()
+        }
         val stored = BitmapFactory.decodeByteArray(png, 0, png.size)
         try {
             assertThat(stored.width).isEqualTo(60)

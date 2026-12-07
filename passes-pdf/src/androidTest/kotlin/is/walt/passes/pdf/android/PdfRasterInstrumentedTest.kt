@@ -2,6 +2,7 @@ package `is`.walt.passes.pdf.android
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
@@ -23,28 +24,19 @@ import java.io.File
  * transparent, and the stored thumbnail the whole box on white.
  */
 @RunWith(AndroidJUnit4::class)
-class FullPageRasterInstrumentedTest {
+class PdfRasterInstrumentedTest {
+    private val written = mutableListOf<File>()
     private lateinit var pdf: File
 
     @Before
     fun writeLandscapePdf() {
-        val cacheDir = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
-        pdf = File.createTempFile("landscape", ".pdf", cacheDir)
         // A 400x200 pt page with no background drawn and a black square at its centre.
-        val document = PdfDocument()
-        try {
-            val page = document.startPage(PdfDocument.PageInfo.Builder(PAGE_W, PAGE_H, 1).create())
-            page.canvas.drawRect(190f, 90f, 210f, 110f, Paint().apply { color = Color.BLACK })
-            document.finishPage(page)
-            pdf.outputStream().use(document::writeTo)
-        } finally {
-            document.close()
-        }
+        pdf = writePdf(PAGE_W, PAGE_H) { drawRect(190f, 90f, 210f, 110f, black) }
     }
 
     @After
-    fun deletePdf() {
-        pdf.delete()
+    fun deletePdfs() {
+        written.forEach(File::delete)
     }
 
     @Test
@@ -82,6 +74,34 @@ class FullPageRasterInstrumentedTest {
     }
 
     @Test
+    fun inkPastThePageEdgeStaysOutOfTheBars() {
+        // Hand-written, since PdfDocument keeps ink inside the page: a bar from 100 pt below the
+        // page to 100 pt above it, across its centre column.
+        pdf = writeRawPdf("0 g 190 -100 20 400 re f")
+        val bitmap = render().toBitmap()
+        try {
+            assertThat(bitmap.getPixel(150, 200)).isEqualTo(Color.TRANSPARENT)
+            assertThat(bitmap.getPixel(150, 400)).isEqualTo(Color.TRANSPARENT)
+            assertThat(bitmap.getPixel(150, 300)).isEqualTo(Color.BLACK)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    @Test
+    fun pageTooThinForAPixelRendersClear() {
+        pdf = writePdf(3, 14_400) { drawRect(0f, 0f, 3f, 14_400f, black) }
+        val bitmap = render().toBitmap()
+        try {
+            val pixels = IntArray(SLOT_W * SLOT_H)
+            bitmap.getPixels(pixels, 0, SLOT_W, 0, 0, SLOT_W, SLOT_H)
+            assertThat(pixels.distinct()).containsExactly(Color.TRANSPARENT)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    @Test
     fun storedThumbnailOfTheSameRenderIsWhiteToTheBoxEdges() {
         val png = PngThumbnailEncoder.encode(render())
         val stored = BitmapFactory.decodeByteArray(png, 0, png.size)
@@ -113,6 +133,43 @@ class FullPageRasterInstrumentedTest {
         }
         return bitmap
     }
+
+    private fun writePdf(width: Int, height: Int, draw: Canvas.() -> Unit): File {
+        val cacheDir = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+        val file = File.createTempFile("page", ".pdf", cacheDir).also(written::add)
+        val document = PdfDocument()
+        try {
+            val page = document.startPage(PdfDocument.PageInfo.Builder(width, height, 1).create())
+            page.canvas.draw()
+            document.finishPage(page)
+            file.outputStream().use(document::writeTo)
+        } finally {
+            document.close()
+        }
+        return file
+    }
+
+    // One page of PAGE_W x PAGE_H pt whose content stream is [content], with an exact xref.
+    private fun writeRawPdf(content: String): File {
+        val objects = listOf(
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 $PAGE_W $PAGE_H] /Contents 4 0 R >>",
+            "<< /Length ${content.length} >>\nstream\n$content\nendstream",
+        )
+        val pdfText = StringBuilder("%PDF-1.4\n")
+        val offsets = objects.mapIndexed { i, body ->
+            pdfText.length.also { pdfText.append("${i + 1} 0 obj\n$body\nendobj\n") }
+        }
+        val xref = pdfText.length
+        pdfText.append("xref\n0 ${objects.size + 1}\n0000000000 65535 f \n")
+        offsets.forEach { pdfText.append("%010d 00000 n \n".format(it)) }
+        pdfText.append("trailer\n<< /Size ${objects.size + 1} /Root 1 0 R >>\nstartxref\n$xref\n%%EOF\n")
+        val cacheDir = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+        return File.createTempFile("raw", ".pdf", cacheDir).also(written::add).apply { writeText(pdfText.toString()) }
+    }
+
+    private val black = Paint().apply { color = Color.BLACK }
 
     private object NoKill : ProcessKiller {
         override fun killSelf() = Unit

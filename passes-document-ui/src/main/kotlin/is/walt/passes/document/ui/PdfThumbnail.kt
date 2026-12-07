@@ -76,6 +76,7 @@ internal data class CachedPage(val bitmap: Bitmap, val pageAspect: Float)
 /**
  * Renders page [page] through the caller's isolated renderer binder (ADR 0005 D4), owning
  * cancellation and bitmap lifetime. [pdfFile] is the caller's and must outlive the composition.
+ * The page is white and its letterbox bars transparent, so draw the image over the frame colour.
  */
 @Composable
 @Suppress("LongParameterList")

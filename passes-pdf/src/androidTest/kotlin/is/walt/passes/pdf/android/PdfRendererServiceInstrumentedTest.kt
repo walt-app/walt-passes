@@ -6,8 +6,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Stubs for the on-device renderer service checks the unit suite cannot make, @Ignore'd until their
- * fixture PDFs land. [FullPageRasterInstrumentedTest] covers the page fill with a PDF it builds.
+ * On-device renderer service checks, @Ignore'd until their fixture PDFs land; [PdfRasterInstrumentedTest]
+ * builds its own. This module has no managed-device leg, so CI runs neither.
  */
 @RunWith(AndroidJUnit4::class)
 class PdfRendererServiceInstrumentedTest {

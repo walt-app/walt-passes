@@ -112,12 +112,8 @@ internal suspend fun doRender(
 }
 
 /**
- * Output bitmap dimensions for a sub-rect render. The sub-rect is rasterised at a single
- * uniform [scale] so the page region keeps its native aspect ratio; the output is the
- * largest such bitmap fitting within the requested [maxWidthPx] x [maxHeightPx] bound
- * (already clamped under the 4 MP cap by the caller). [widthPx] / [heightPx] therefore
- * carry the region's own aspect, never the slot's — drawing them undistorted is what
- * makes the wpass-fdh stretch impossible by construction.
+ * A sub-rect render's output: the largest bitmap at the region's own aspect, one [scale] on both
+ * axes, within the requested bound, so drawing it undistorted can never stretch the page.
  */
 internal data class SubRectOutputDims(val widthPx: Int, val heightPx: Int, val scale: Float)
 
@@ -159,10 +155,8 @@ private fun renderToSharedMemory(
     sourceRect: RenderSourceRect,
 ): RenderResult =
     PdfRenderer(pdf).use { renderer ->
-        // Defense-in-depth: doProbe also enforces MAX_PAGES, but the binder does not
-        // require probe before render and there is no per-document state. Re-checking
-        // here means a 5 000-page PDF cannot be rasterised even if the consumer skips
-        // probe or asks for a page beyond MAX_PAGES.
+        // doProbe enforces MAX_PAGES too, but render does not require a probe first, so a
+        // caller that skips it still cannot rasterise a page past the cap.
         val pageCountOk = renderer.pageCount in 0..PdfRendererService.MAX_PAGES
         val pageOk = page in 0 until renderer.pageCount && page < PdfRendererService.MAX_PAGES
         if (!pageCountOk || !pageOk) {
