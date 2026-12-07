@@ -155,8 +155,8 @@ private fun renderToSharedMemory(
     sourceRect: RenderSourceRect,
 ): RenderResult =
     PdfRenderer(pdf).use { renderer ->
-        // doProbe enforces MAX_PAGES too, but render does not require a probe first, so a
-        // caller that skips it still cannot rasterise a page past the cap.
+        // Re-checks doProbe's cap, since render needs no probe first: an over-cap document renders
+        // no page at all, and no page index past the cap renders.
         val pageCountOk = renderer.pageCount in 0..PdfRendererService.MAX_PAGES
         val pageOk = page in 0 until renderer.pageCount && page < PdfRendererService.MAX_PAGES
         if (!pageCountOk || !pageOk) {

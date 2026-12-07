@@ -26,6 +26,7 @@ import java.io.File
 @RunWith(AndroidJUnit4::class)
 class PdfRasterInstrumentedTest {
     private val written = mutableListOf<File>()
+    private val black = Paint().apply { color = Color.BLACK }
     private lateinit var pdf: File
 
     @Before
@@ -154,7 +155,7 @@ class PdfRasterInstrumentedTest {
         val objects = listOf(
             "<< /Type /Catalog /Pages 2 0 R >>",
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 $PAGE_W $PAGE_H] /Contents 4 0 R >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 $PAGE_W $PAGE_H] /Resources << >> /Contents 4 0 R >>",
             "<< /Length ${content.length} >>\nstream\n$content\nendstream",
         )
         val pdfText = StringBuilder("%PDF-1.4\n")
@@ -163,13 +164,11 @@ class PdfRasterInstrumentedTest {
         }
         val xref = pdfText.length
         pdfText.append("xref\n0 ${objects.size + 1}\n0000000000 65535 f \n")
-        offsets.forEach { pdfText.append("%010d 00000 n \n".format(it)) }
+        offsets.forEach { pdfText.append("${it.toString().padStart(10, '0')} 00000 n \n") }
         pdfText.append("trailer\n<< /Size ${objects.size + 1} /Root 1 0 R >>\nstartxref\n$xref\n%%EOF\n")
         val cacheDir = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
         return File.createTempFile("raw", ".pdf", cacheDir).also(written::add).apply { writeText(pdfText.toString()) }
     }
-
-    private val black = Paint().apply { color = Color.BLACK }
 
     private object NoKill : ProcessKiller {
         override fun killSelf() = Unit

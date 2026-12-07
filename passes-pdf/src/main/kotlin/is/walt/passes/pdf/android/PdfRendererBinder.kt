@@ -54,9 +54,8 @@ public sealed interface RenderSourceRect {
     public data object FullPage : RenderSourceRect
 
     /**
-     * Sub-rectangle in normalised page coordinates: `(0, 0)` is top-left, `(1, 1)` is
-     * bottom-right. Invalid rects (outside the unit square, zero area, reversed) are
-     * rejected by the renderer with [DocumentRejectedKind.RendererFailed]. Rasterised white to its edges.
+     * A region in normalised page coordinates, `(0, 0)` top-left, rasterised white to its edges.
+     * Outside the unit square, zero-area or reversed: rejected with [DocumentRejectedKind.RendererFailed].
      */
     public data class SubRect(
         public val left: Float,
