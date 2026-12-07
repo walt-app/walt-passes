@@ -3,8 +3,10 @@ package `is`.walt.passes.pdf.android
 import android.app.Service
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
+import android.graphics.Paint
 import android.graphics.pdf.PdfRenderer
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
@@ -175,33 +177,30 @@ private fun rasterise(
     heightPx: Int,
     sourceRect: RenderSourceRect,
 ): RenderResult.Ok {
-    // Output dimensions and transform both derive from the source rect. FullPage fills
-    // the requested bitmap (letterbox bars are the caller's eraseColor). SubRect sizes
-    // the bitmap to the region's own aspect ratio and scales it uniformly, so the page
-    // can never be stretched at the source (wpass-fdh).
+    // FullPage fills the requested bitmap, letterboxed. SubRect sizes the bitmap to the region's
+    // own aspect and scales it uniformly, so the page is never stretched at the source (wpass-fdh).
     val outWidth: Int
     val outHeight: Int
     val transform: Matrix
+    val pageRect: PixelRect
     when (sourceRect) {
         is RenderSourceRect.FullPage -> {
+            val placement = fullPagePlacement(p.width, p.height, widthPx, heightPx)
             outWidth = widthPx
             outHeight = heightPx
-            transform = fullPageMatrix(p.width, p.height, widthPx, heightPx)
+            transform = placement.matrix()
+            pageRect = placement.pageRect
         }
         is RenderSourceRect.SubRect -> {
             val dims = subRectOutputDims(sourceRect, p.width, p.height, widthPx, heightPx)
             outWidth = dims.widthPx
             outHeight = dims.heightPx
             transform = subRectMatrix(sourceRect, p.width, p.height, dims.scale)
+            pageRect = PixelRect(0, 0, outWidth, outHeight)
         }
     }
-    val bitmap = Bitmap.createBitmap(outWidth, outHeight, Bitmap.Config.ARGB_8888)
+    val bitmap = pageBitmap(outWidth, outHeight, pageRect)
     try {
-        // PdfRenderer.Page.render() draws PDF content on top of existing pixels without
-        // clearing them. Pages that rely on the implicit white page background otherwise
-        // rasterise as content-on-transparent and compose against the host's dark surface,
-        // hiding white-on-page artwork (GitHub #92: QR codes vanish in dark mode).
-        bitmap.eraseColor(Color.WHITE)
         p.render(bitmap, null, transform, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
         val pageAspect = p.width.toFloat() / p.height.toFloat()
         return RenderResult.Ok(
@@ -215,19 +214,45 @@ private fun rasterise(
     }
 }
 
-// Aspect-preserving fit of the whole page into the requested bitmap; letterbox bars come
-// from the caller's eraseColor, matching the consumer's pageRectInSlot assumption.
-private fun fullPageMatrix(pageWidth: Int, pageHeight: Int, widthPx: Int, heightPx: Int): Matrix {
-    val scale = minOf(
-        widthPx.toFloat() / pageWidth.toFloat(),
-        heightPx.toFloat() / pageHeight.toFloat(),
+/** A pixel rect, right and bottom exclusive. */
+internal data class PixelRect(val left: Int, val top: Int, val right: Int, val bottom: Int)
+
+/** The page fitted whole into a slot, aspect kept and centred, and the rect it covers there. */
+internal data class FullPagePlacement(val scale: Float, val dx: Float, val dy: Float, val pageRect: PixelRect) {
+    fun matrix(): Matrix =
+        Matrix().apply {
+            setScale(scale, scale)
+            postTranslate(dx, dy)
+        }
+}
+
+internal fun fullPagePlacement(pageWidth: Int, pageHeight: Int, slotWidth: Int, slotHeight: Int): FullPagePlacement {
+    val scale = minOf(slotWidth.toFloat() / pageWidth.toFloat(), slotHeight.toFloat() / pageHeight.toFloat())
+    val width = pageWidth * scale
+    val height = pageHeight * scale
+    val dx = (slotWidth - width) / 2f
+    val dy = (slotHeight - height) / 2f
+    val rect = PixelRect(
+        left = dx.roundToInt().coerceIn(0, slotWidth),
+        top = dy.roundToInt().coerceIn(0, slotHeight),
+        right = (dx + width).roundToInt().coerceIn(0, slotWidth),
+        bottom = (dy + height).roundToInt().coerceIn(0, slotHeight),
     )
-    val dx = (widthPx - pageWidth * scale) / 2f
-    val dy = (heightPx - pageHeight * scale) / 2f
-    return Matrix().apply {
-        setScale(scale, scale)
-        postTranslate(dx, dy)
-    }
+    return FullPagePlacement(scale, dx, dy, rect)
+}
+
+// PdfRenderer draws no page background, so white page artwork vanished on a dark host (GitHub #92).
+// Only the page is filled: the letterbox bars stay transparent for the host's frame colour.
+internal fun pageBitmap(width: Int, height: Int, pageRect: PixelRect): Bitmap {
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    Canvas(bitmap).drawRect(
+        pageRect.left.toFloat(),
+        pageRect.top.toFloat(),
+        pageRect.right.toFloat(),
+        pageRect.bottom.toFloat(),
+        Paint().apply { color = Color.WHITE },
+    )
+    return bitmap
 }
 
 // Single uniform scale (the same factor on both axes) maps the sub-rect onto a bitmap

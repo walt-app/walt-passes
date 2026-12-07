@@ -13,7 +13,8 @@ import org.junit.runner.RunWith
  * `wpass-5v9` and land with the on-device CI configuration.
  *
  * The tests are @Ignore'd stubs until the fixtures land; nothing in CI runs them, and this
- * module has no managed-device leg yet.
+ * module has no managed-device leg yet. The page fill and letterbox bars of a full-page render
+ * are covered by [FullPageRasterInstrumentedTest], which builds its own PDF.
  */
 @RunWith(AndroidJUnit4::class)
 class PdfRendererServiceInstrumentedTest {
@@ -49,15 +50,5 @@ class PdfRendererServiceInstrumentedTest {
     @Ignore("Pending fixture set + on-device CI wiring (wpass-5v9 follow-up)")
     fun elevenPagePdfRejectsAtProbe() {
         // bind, probe 11-page PDF, expect ProbeResult.Rejected(TooManyPages).
-    }
-
-    @Test
-    @Ignore("Pending fixture set + on-device CI wiring (wpass-5v9 follow-up)")
-    fun pageBackgroundRasterisesWhiteNotTransparent() {
-        // bind, send a PDF whose page draws only a small centred glyph on the implicit
-        // white background, render(0, 800, 1200), reconstruct ARGB_8888 bitmap from
-        // SharedMemory, assert corner pixels == Color.WHITE (not transparent / not
-        // ColorScheme.background). Regression for GitHub #92: QR codes were invisible
-        // in dark mode because the renderer left the page background transparent.
     }
 }
