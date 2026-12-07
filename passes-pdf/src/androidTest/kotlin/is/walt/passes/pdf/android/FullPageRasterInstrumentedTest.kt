@@ -19,8 +19,8 @@ import org.junit.runner.RunWith
 import java.io.File
 
 /**
- * A full-page render through the device's PDFium: the page white (GitHub #92), the letterbox bars
- * transparent, and the stored thumbnail the whole box on white. No CI leg runs it yet.
+ * Renders through the device's PDFium: the page white (GitHub #92), a full page's letterbox bars
+ * transparent, and the stored thumbnail the whole box on white.
  */
 @RunWith(AndroidJUnit4::class)
 class FullPageRasterInstrumentedTest {
@@ -28,7 +28,8 @@ class FullPageRasterInstrumentedTest {
 
     @Before
     fun writeLandscapePdf() {
-        pdf = File.createTempFile("landscape", ".pdf", InstrumentationRegistry.getInstrumentation().targetContext.cacheDir)
+        val cacheDir = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+        pdf = File.createTempFile("landscape", ".pdf", cacheDir)
         // A 400x200 pt page with no background drawn and a black square at its centre.
         val document = PdfDocument()
         try {
@@ -66,6 +67,21 @@ class FullPageRasterInstrumentedTest {
     }
 
     @Test
+    fun zoomedRegionIsWhiteToItsEdges() {
+        // The region is 80x40 pt at scale 3.75, so 300x150 with the square at its centre.
+        val bitmap = render(RenderSourceRect.SubRect(0.4f, 0.4f, 0.6f, 0.6f)).toBitmap()
+        try {
+            assertThat(bitmap.width).isEqualTo(300)
+            assertThat(bitmap.height).isEqualTo(150)
+            assertThat(bitmap.getPixel(0, 0)).isEqualTo(Color.WHITE)
+            assertThat(bitmap.getPixel(299, 149)).isEqualTo(Color.WHITE)
+            assertThat(bitmap.getPixel(150, 75)).isEqualTo(Color.BLACK)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    @Test
     fun storedThumbnailOfTheSameRenderIsWhiteToTheBoxEdges() {
         val png = PngThumbnailEncoder.encode(render())
         val stored = BitmapFactory.decodeByteArray(png, 0, png.size)
@@ -78,12 +94,13 @@ class FullPageRasterInstrumentedTest {
         }
     }
 
-    private fun render(): RenderResult.Ok =
-        ParcelFileDescriptor.open(pdf, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
-            runBlocking {
-                doRender(pfd, 0, SLOT_W, SLOT_H, RenderSourceRect.FullPage, RenderWatchdog(TIMEOUT_MS, NoKill))
-            }
-        } as RenderResult.Ok
+    private fun render(sourceRect: RenderSourceRect = RenderSourceRect.FullPage): RenderResult.Ok {
+        val result = ParcelFileDescriptor.open(pdf, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+            runBlocking { doRender(pfd, 0, SLOT_W, SLOT_H, sourceRect, RenderWatchdog(TIMEOUT_MS, NoKill)) }
+        }
+        assertThat(result).isInstanceOf(RenderResult.Ok::class.java)
+        return result as RenderResult.Ok
+    }
 
     private fun RenderResult.Ok.toBitmap(): Bitmap {
         val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)

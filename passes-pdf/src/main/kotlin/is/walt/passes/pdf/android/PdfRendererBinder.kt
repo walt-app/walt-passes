@@ -52,7 +52,7 @@ public interface PdfRendererBinder {
  * rendering) is a deliberate change in all three.
  */
 public sealed interface RenderSourceRect {
-    /** Rasterise the entire page. The pre-`wpass-f4b` behaviour. */
+    /** Rasterise the entire page, letterboxed into the requested size: white under the page, bars transparent. */
     public data object FullPage : RenderSourceRect
 
     /**

@@ -6,15 +6,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Instrumented coverage for the renderer service. Each scenario is the on-device half
- * of an assertion the unit suite cannot make: the actual PDFium decoder, the actual
- * isolated-process binder, the actual SharedMemory handoff. Test fixtures (benign PDF,
- * JS-laden PDF, malformed PDF, encrypted PDF, 11-page PDF) are tracked separately under
- * `wpass-5v9` and land with the on-device CI configuration.
- *
- * The tests are @Ignore'd stubs until the fixtures land; nothing in CI runs them, and this
- * module has no managed-device leg yet. The page fill and letterbox bars of a full-page render
- * are covered by [FullPageRasterInstrumentedTest], which builds its own PDF.
+ * Stubs for the on-device renderer service checks the unit suite cannot make, @Ignore'd until their
+ * fixture PDFs land. [FullPageRasterInstrumentedTest] covers the page fill with a PDF it builds.
  */
 @RunWith(AndroidJUnit4::class)
 class PdfRendererServiceInstrumentedTest {
