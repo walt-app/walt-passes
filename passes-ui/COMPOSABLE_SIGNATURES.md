@@ -188,12 +188,12 @@ What each optional parameter is for:
 ## Signature status words
 
 Not a composable: the kernel's words for a pass's signature status, wherever a host
-that shows no `PassFront` badge states the status in words: its own row, an import
-surface, a notice that a save replaced a pass (`TRUST_CLAIMS.md` section 1). The host
-passes the pass's own status and the user's locale, as it does to `PassFront`, never a
-locale the pass supplies or one that varies with the status, and draws the result whole,
-as one string. It never maps a status to words itself. English is the only language so
-far, and any other locale gets it.
+that shows no `PassFront` badge states the status in words, its own row or an import
+surface among them (`TRUST_CLAIMS.md` section 1). The host passes the pass's own status
+and the user's locale, as it does to `PassFront`, never a locale the pass supplies or
+one that varies with the status, and draws the result whole, as one string. It never
+maps a status to words itself. English is the only language so far, and any other
+locale gets it.
 
 ```kotlin
 public fun signatureStatusWords(status: SignatureStatus, locale: PassLocale): String

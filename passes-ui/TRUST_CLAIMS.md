@@ -39,9 +39,9 @@ without stating the band breaks the contract.
 reviewer conversation if anyone adds a further suppression parameter.
 
 **The host's source for the words.** `signatureStatusWords(status, locale)` returns the
-kernel's words for a status. Wherever a host states the band in words (its row, an
-import surface that shows no badge, a notice that a save replaced a pass), it draws
-what the function returns, never a mapping of its own:
+kernel's words for a status. Wherever a host states the band in words, its row and an
+import surface that shows no badge among them, it draws what the function returns,
+never a mapping of its own:
 
 | Status                | Words                                   |
 |-----------------------|-----------------------------------------|
