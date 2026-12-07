@@ -74,8 +74,8 @@ public class PdfThumbnailCache(maxSize: Int = DEFAULT_PAGE_WINDOW) {
 internal data class CachedPage(val bitmap: Bitmap, val pageAspect: Float)
 
 /**
- * Renders page [page] through the caller's isolated renderer binder (ADR 0005 D4), owning
- * cancellation and bitmap lifetime. [pdfFile] is the caller's and must outlive the composition.
+ * Renders [page] through the caller's isolated renderer (ADR 0005 D4); [pdfFile] must outlive the composition.
+ * The page is white and its bars transparent: draw it over `DocumentSemantics.frameBackground`.
  */
 @Composable
 @Suppress("LongParameterList")

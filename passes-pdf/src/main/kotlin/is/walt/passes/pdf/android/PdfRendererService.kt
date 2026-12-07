@@ -3,8 +3,11 @@ package `is`.walt.passes.pdf.android
 import android.app.Service
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.pdf.PdfRenderer
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
@@ -109,12 +112,8 @@ internal suspend fun doRender(
 }
 
 /**
- * Output bitmap dimensions for a sub-rect render. The sub-rect is rasterised at a single
- * uniform [scale] so the page region keeps its native aspect ratio; the output is the
- * largest such bitmap fitting within the requested [maxWidthPx] x [maxHeightPx] bound
- * (already clamped under the 4 MP cap by the caller). [widthPx] / [heightPx] therefore
- * carry the region's own aspect, never the slot's — drawing them undistorted is what
- * makes the wpass-fdh stretch impossible by construction.
+ * A sub-rect render's output: the largest bitmap at the region's own aspect, one [scale] on both
+ * axes, within the requested bound, so drawing it undistorted can never stretch the page.
  */
 internal data class SubRectOutputDims(val widthPx: Int, val heightPx: Int, val scale: Float)
 
@@ -156,10 +155,8 @@ private fun renderToSharedMemory(
     sourceRect: RenderSourceRect,
 ): RenderResult =
     PdfRenderer(pdf).use { renderer ->
-        // Defense-in-depth: doProbe also enforces MAX_PAGES, but the binder does not
-        // require probe before render and there is no per-document state. Re-checking
-        // here means a 5 000-page PDF cannot be rasterised even if the consumer skips
-        // probe or asks for a page beyond MAX_PAGES.
+        // Re-checks doProbe's cap, since render needs no probe first: an over-cap document renders
+        // no page at all, and no page index past the cap renders.
         val pageCountOk = renderer.pageCount in 0..PdfRendererService.MAX_PAGES
         val pageOk = page in 0 until renderer.pageCount && page < PdfRendererService.MAX_PAGES
         if (!pageCountOk || !pageOk) {
@@ -175,39 +172,16 @@ private fun rasterise(
     heightPx: Int,
     sourceRect: RenderSourceRect,
 ): RenderResult.Ok {
-    // Output dimensions and transform both derive from the source rect. FullPage fills
-    // the requested bitmap (letterbox bars are the caller's eraseColor). SubRect sizes
-    // the bitmap to the region's own aspect ratio and scales it uniformly, so the page
-    // can never be stretched at the source (wpass-fdh).
-    val outWidth: Int
-    val outHeight: Int
-    val transform: Matrix
-    when (sourceRect) {
-        is RenderSourceRect.FullPage -> {
-            outWidth = widthPx
-            outHeight = heightPx
-            transform = fullPageMatrix(p.width, p.height, widthPx, heightPx)
-        }
-        is RenderSourceRect.SubRect -> {
-            val dims = subRectOutputDims(sourceRect, p.width, p.height, widthPx, heightPx)
-            outWidth = dims.widthPx
-            outHeight = dims.heightPx
-            transform = subRectMatrix(sourceRect, p.width, p.height, dims.scale)
-        }
-    }
-    val bitmap = Bitmap.createBitmap(outWidth, outHeight, Bitmap.Config.ARGB_8888)
+    val plan = rasterPlan(sourceRect, p.width, p.height, widthPx, heightPx)
+    val bitmap = pageBitmap(plan.widthPx, plan.heightPx, plan.pageRect)
     try {
-        // PdfRenderer.Page.render() draws PDF content on top of existing pixels without
-        // clearing them. Pages that rely on the implicit white page background otherwise
-        // rasterise as content-on-transparent and compose against the host's dark surface,
-        // hiding white-on-page artwork (GitHub #92: QR codes vanish in dark mode).
-        bitmap.eraseColor(Color.WHITE)
-        p.render(bitmap, null, transform, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+        // Clipped to the page, so nothing a PDF draws outside its page box lands in the bars.
+        p.render(bitmap, plan.pageRect.toRect(), plan.transform, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
         val pageAspect = p.width.toFloat() / p.height.toFloat()
         return RenderResult.Ok(
-            sharedMemory = packIntoSharedMemory(bitmap, outWidth, outHeight),
-            widthPx = outWidth,
-            heightPx = outHeight,
+            sharedMemory = packIntoSharedMemory(bitmap, plan.widthPx, plan.heightPx),
+            widthPx = plan.widthPx,
+            heightPx = plan.heightPx,
             pageAspect = pageAspect,
         )
     } finally {
@@ -215,25 +189,74 @@ private fun rasterise(
     }
 }
 
-// Aspect-preserving fit of the whole page into the requested bitmap; letterbox bars come
-// from the caller's eraseColor, matching the consumer's pageRectInSlot assumption.
-private fun fullPageMatrix(pageWidth: Int, pageHeight: Int, widthPx: Int, heightPx: Int): Matrix {
-    val scale = minOf(
-        widthPx.toFloat() / pageWidth.toFloat(),
-        heightPx.toFloat() / pageHeight.toFloat(),
-    )
-    val dx = (widthPx - pageWidth * scale) / 2f
-    val dy = (heightPx - pageHeight * scale) / 2f
-    return Matrix().apply {
-        setScale(scale, scale)
-        postTranslate(dx, dy)
+/** The output bitmap's size, the page-to-bitmap transform, and the page's rect in the bitmap. */
+internal data class RasterPlan(val widthPx: Int, val heightPx: Int, val transform: Matrix, val pageRect: PixelRect)
+
+// FullPage letterboxes the page into the requested size. SubRect sizes the bitmap to the region's
+// aspect at one scale, so the page is never stretched, and the region fills it.
+internal fun rasterPlan(
+    sourceRect: RenderSourceRect,
+    pageWidth: Int,
+    pageHeight: Int,
+    widthPx: Int,
+    heightPx: Int,
+): RasterPlan =
+    when (sourceRect) {
+        is RenderSourceRect.FullPage -> {
+            val placement = fullPagePlacement(pageWidth, pageHeight, widthPx, heightPx)
+            RasterPlan(widthPx, heightPx, placement.matrix(), placement.pageRect)
+        }
+        is RenderSourceRect.SubRect -> {
+            val dims = subRectOutputDims(sourceRect, pageWidth, pageHeight, widthPx, heightPx)
+            val transform = subRectMatrix(sourceRect, pageWidth, pageHeight, dims.scale)
+            RasterPlan(dims.widthPx, dims.heightPx, transform, PixelRect(0, 0, dims.widthPx, dims.heightPx))
+        }
     }
+
+/** A pixel rect, right and bottom exclusive. */
+internal data class PixelRect(val left: Int, val top: Int, val right: Int, val bottom: Int) {
+    fun toRect(): Rect = Rect(left, top, right, bottom)
 }
 
-// Single uniform scale (the same factor on both axes) maps the sub-rect onto a bitmap
-// sized to the region's aspect ratio. The pre-wpass-fdh code scaled X and Y
-// independently to fill a fixed bitmap, which stretched the page whenever the visible
-// region's aspect differed from the requested bitmap's.
+/** The page fitted whole into a slot, aspect kept and centred, and the rect it covers there. */
+internal data class FullPagePlacement(val scale: Float, val dx: Float, val dy: Float, val pageRect: PixelRect) {
+    fun matrix(): Matrix =
+        Matrix().apply {
+            setScale(scale, scale)
+            postTranslate(dx, dy)
+        }
+}
+
+internal fun fullPagePlacement(pageWidth: Int, pageHeight: Int, slotWidth: Int, slotHeight: Int): FullPagePlacement {
+    val scale = minOf(slotWidth.toFloat() / pageWidth.toFloat(), slotHeight.toFloat() / pageHeight.toFloat())
+    val width = pageWidth * scale
+    val height = pageHeight * scale
+    val dx = (slotWidth - width) / 2f
+    val dy = (slotHeight - height) / 2f
+    val rect = PixelRect(
+        left = dx.roundToInt().coerceIn(0, slotWidth),
+        top = dy.roundToInt().coerceIn(0, slotHeight),
+        right = (dx + width).roundToInt().coerceIn(0, slotWidth),
+        bottom = (dy + height).roundToInt().coerceIn(0, slotHeight),
+    )
+    return FullPagePlacement(scale, dx, dy, rect)
+}
+
+// PdfRenderer paints no page background: white under the page keeps white artwork visible on a
+// dark host (GitHub #92), and the bars stay transparent for the host's frame colour.
+internal fun pageBitmap(width: Int, height: Int, pageRect: PixelRect): Bitmap {
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    Canvas(bitmap).drawRect(
+        pageRect.left.toFloat(),
+        pageRect.top.toFloat(),
+        pageRect.right.toFloat(),
+        pageRect.bottom.toFloat(),
+        Paint().apply { color = Color.WHITE },
+    )
+    return bitmap
+}
+
+// One scale on both axes, so the region keeps its aspect.
 private fun subRectMatrix(
     sourceRect: RenderSourceRect.SubRect,
     pageWidth: Int,
